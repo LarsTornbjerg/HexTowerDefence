@@ -4,6 +4,10 @@ A mobile-first tower defence game on a hex grid, built around mazing: towers are
 
 This is a web (HTML5/JS) prototype. The first playable uses debug art and no sound.
 
+## Play it
+
+https://larstornbjerg.github.io/HexTowerDefence/ (rebuilt and published automatically whenever `main` changes; the tests must pass first)
+
 ## Documents
 
 - [Game Design Document](https://claude.ai/artifact/6H2zHjj4eCCgYexrZquKpd): the source of truth for rules and scope
