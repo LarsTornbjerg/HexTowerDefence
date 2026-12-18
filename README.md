@@ -22,6 +22,13 @@ npm run build    # builds the deployable folder: dist/
 
 Code lives in `src/`; every tuning number lives in `src/config.js`.
 
+## Playing the maze (M1)
+
+- Every map comes from a seed. Open `http://localhost:5173/?seed=ABC123` to get the same map every time; without `?seed=` a random one is made and put in the address. The **New map** button makes a fresh one.
+- Drag the tower from the tray (bottom bar) onto a normal or buff tile. Drag a placed tower to move it, or drag it back onto the bottom bar to take it off. Tap a placed tower to see its range.
+- Towers are walls: a drop that would leave no route to the castle is refused with "Path blocked".
+- The white line is the enemies' route; the badge on it is its length in time units.
+
 ## Working rules
 
 - Each feature gets its own branch from an up-to-date `main`; `main` only holds approved work.
