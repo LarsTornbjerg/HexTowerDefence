@@ -1,0 +1,60 @@
+/* Page layout: a toolbar on top, the canvas in the middle, an info line at the bottom. */
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #14181f;
+  color: #dfe6ee;
+  font-family: system-ui, sans-serif;
+  /* Stop the browser from scrolling or zooming when the player drags on the map */
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh; /* dvh = the visible height, even with a phone's address bar */
+}
+
+#toolbar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 8px;
+}
+
+#toolbar button {
+  min-height: 40px; /* GDD: tap targets are at least 40 px */
+  padding: 0 14px;
+  font-size: 14px;
+  color: inherit;
+  background: #2a3342;
+  border: 1px solid #44516a;
+  border-radius: 6px;
+}
+
+#stage {
+  flex: 1; /* take all the space that is left */
+  min-height: 0; /* lets the stage shrink below the canvas size */
+  position: relative;
+}
+
+canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* Tell the browser that touches on the map are ours: no scroll, no zoom */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#info {
+  min-height: 24px;
+  padding: 8px;
+  font-size: 14px;
+  text-align: center;
+}

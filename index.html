@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- viewport: makes the page as wide as the phone screen, and stops pinch-zoom -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <title>Hex Maze Defence</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <!-- Top strip: a debug button to show or hide tile coordinates -->
+    <div id="toolbar">
+      <button id="coords-button" type="button">Coordinates: off</button>
+    </div>
+
+    <!-- The game is drawn on this canvas. #stage fills the space between the bars. -->
+    <div id="stage">
+      <canvas id="game"></canvas>
+    </div>
+
+    <!-- Bottom strip: shows what was tapped -->
+    <div id="info">Tap a tile</div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
