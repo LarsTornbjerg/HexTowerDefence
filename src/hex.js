@@ -61,6 +61,28 @@ export function distance(colA, rowA, colB, rowB) {
   return Math.max(Math.abs(a.q - b.q), Math.abs(a.r - b.r), Math.abs(a.s - b.s));
 }
 
+// The radius of the circle that is drawn for a tower with this range, measured in tile
+// widths (two neighbouring tiles have their centres 1 apart).
+//
+// Tile centres lie at fixed distances from a tower: for example 3, 3.46, 4, 4.36 ... tile
+// widths. The circle edge is put exactly halfway between the farthest tile that is IN range
+// and the nearest tile that is OUT of range. So the circle holds exactly the tiles in range
+// and its edge never runs through the middle of a tile.
+export function rangeRadius(range) {
+  let inner = 0; // the centre distance of the farthest tile in range
+  let outer = Infinity; // the centre distance of the nearest tile just out of range
+  for (let q = -range - 1; q <= range + 1; q++) {
+    for (let r = -range - 1; r <= range + 1; r++) {
+      const ring = Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)); // hex distance
+      const centerDistance = Math.sqrt(q * q + q * r + r * r);
+      if (ring <= range) inner = Math.max(inner, centerDistance);
+      else if (ring === range + 1) outer = Math.min(outer, centerDistance);
+    }
+  }
+  // For big ranges the rings overlap and no circle fits exactly: use a plain half-tile margin
+  return outer > inner ? (inner + outer) / 2 : range + 0.5;
+}
+
 // --- Pixels <-> hexes ---
 // `size` is the distance from a hex centre to one of its corners, in pixels.
 // A pointy-top hex is  size * sqrt(3) wide  and  size * 2 tall.

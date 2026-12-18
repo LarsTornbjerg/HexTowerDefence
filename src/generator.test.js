@@ -1,0 +1,115 @@
+// Tests for the map generator. Run them with:  npm test
+import { describe, it, expect } from 'vitest';
+import { CONFIG } from './config.js';
+import { TILE } from './grid.js';
+import { generateMap, validateMap } from './generator.js';
+
+// Count how many tiles of a type a map has
+function countOf(map, type) {
+  return map.tiles.flat().filter((t) => t === type).length;
+}
+
+// 60 different seeds are enough to catch a rule that only fails sometimes
+const SEEDS = Array.from({ length: 60 }, (_, i) => 'TEST' + i);
+// Make them once, so every test below can look at the same 60 maps
+const MAPS = SEEDS.map((seed) => generateMap(seed));
+
+describe('generateMap', () => {
+  it('gives the same map for the same seed', () => {
+    const a = generateMap('SAMESEED');
+    const b = generateMap('SAMESEED');
+    expect(b.tiles).toEqual(a.tiles);
+    expect(b.spawns).toEqual(a.spawns);
+  });
+
+  it('gives different maps for different seeds', () => {
+    const a = generateMap('SEED-ONE');
+    const b = generateMap('SEED-TWO');
+    expect(b.tiles).not.toEqual(a.tiles);
+  });
+
+  it('is 7 columns by 12 rows (GDD)', () => {
+    const map = generateMap('SIZE');
+    expect(map.tiles).toHaveLength(12);
+    for (const row of map.tiles) expect(row).toHaveLength(7);
+  });
+
+  it('always puts the castle on the middle tile of the bottom row (GDD)', () => {
+    for (const map of MAPS) {
+      expect(map.castle).toEqual({ col: 3, row: 11 });
+    }
+  });
+
+  it('puts the first spawn point on the top edge, on normal ground', () => {
+    for (const map of MAPS) {
+      expect(map.spawns).toHaveLength(1);
+      expect(map.spawns[0].row).toBe(0);
+      expect(map.tiles[0][map.spawns[0].col]).toBe(TILE.NORMAL);
+    }
+  });
+
+  it('keeps the castle tile normal ground', () => {
+    for (const map of MAPS) {
+      expect(map.tiles[map.castle.row][map.castle.col]).toBe(TILE.NORMAL);
+    }
+  });
+
+  it('uses the terrain shares from the GDD', () => {
+    const total = CONFIG.mapCols * CONFIG.mapRows;
+    for (const map of MAPS) {
+      for (const type of ['rock', 'water', 'lava', 'buff']) {
+        const [low, high] = CONFIG.generator.share[type];
+        const share = countOf(map, type) / total;
+        expect(share).toBeGreaterThanOrEqual(low);
+        expect(share).toBeLessThanOrEqual(high);
+      }
+    }
+  });
+
+  it('only makes maps that pass every rule (route, 14-20 steps, 40 buildable, 4 buff near the route)', () => {
+    for (const map of MAPS) {
+      expect(validateMap(map)).toEqual([]);
+    }
+  });
+
+  it('finds a map quickly: well inside the attempt limit', () => {
+    let worst = 0;
+    for (const map of MAPS) {
+      worst = Math.max(worst, map.attempts);
+    }
+    expect(worst).toBeLessThan(CONFIG.generator.maxAttempts / 2);
+  });
+});
+
+describe('validateMap', () => {
+  // A hand-made map that is wide open: the route is only 11 steps
+  function openMap() {
+    const tiles = [];
+    for (let row = 0; row < CONFIG.mapRows; row++) {
+      tiles.push(new Array(CONFIG.mapCols).fill(TILE.NORMAL));
+    }
+    return { tiles, castle: { col: 3, row: 11 }, spawns: [{ col: 3, row: 0 }] };
+  }
+
+  it('rejects a route that is too short (not enough to extend)', () => {
+    const problems = validateMap(openMap());
+    expect(problems.some((p) => p.includes('starting route'))).toBe(true);
+  });
+
+  it('rejects a map where the spawn cannot reach the castle', () => {
+    const map = openMap();
+    for (let col = 0; col < CONFIG.mapCols; col++) map.tiles[5][col] = TILE.ROCK;
+    const problems = validateMap(map);
+    expect(problems).toContain('no route from the first spawn point');
+  });
+
+  it('rejects a map with too few buildable tiles', () => {
+    const map = openMap();
+    // Fill most of the map with water (not buildable) but keep a path open
+    for (let row = 1; row < CONFIG.mapRows - 1; row++) {
+      for (let col = 0; col < CONFIG.mapCols; col++) map.tiles[row][col] = TILE.WATER;
+    }
+    const problems = validateMap(map);
+    expect(problems.some((p) => p.includes('buildable'))).toBe(true);
+  });
+});

@@ -1,25 +1,34 @@
 // main.js - starts the game and connects the pieces:
-//   config.js (numbers)  grid.js (the map)  hex.js (maths)
-//   render.js (drawing)  input.js (touch and mouse)
+//   config.js (numbers)      rng.js (seeded random)   generator.js (the map)
+//   hex.js (maths)           pathing.js (routes)      towers.js (towers and rules)
+//   render.js (drawing)      controller.js (what touches mean)   input.js (raw touches)
 
-import { makeDebugGrid } from './grid.js';
-import { pixelToHex } from './hex.js';
-import { computeLayout, draw, screenToMap } from './render.js';
-import { attachInput } from './input.js';
+import { generateMap } from './generator.js';
+import { randomSeed } from './rng.js';
+import { createGameState } from './towers.js';
+import { computeLayout, draw } from './render.js';
+import { createController } from './controller.js';
 
 const canvas = document.getElementById('game');
 const stage = document.getElementById('stage');
-const infoLine = document.getElementById('info');
+const seedLabel = document.getElementById('seed-label');
 const coordsButton = document.getElementById('coords-button');
+const newMapButton = document.getElementById('new-map-button');
+const messageEl = document.getElementById('message');
+const bottomBar = document.getElementById('bottom-bar');
+const trayTower = document.getElementById('tray-tower');
+const trayCount = document.getElementById('tray-count');
 const ctx = canvas.getContext('2d');
 
-const grid = makeDebugGrid();
+// The game: the map, the towers and the routes (see towers.js). Set by startGame().
+let state = null;
 
-// What the player currently sees. The drawing code reads this.
+// What the player currently sees on top of the game. The drawing code reads this.
 const view = {
-  selected: null, // the tapped tile, or null
-  trail: [], // tiles passed over during the current / last drag
   showCoords: false,
+  selectedTower: null, // the tapped tower, or null
+  previewRoutes: null, // routes shown while dragging, or null
+  drag: null, // the tower being dragged, or null
 };
 
 // Canvas size in CSS pixels and the map layout. Set by resize().
@@ -47,68 +56,88 @@ function resize() {
 }
 
 function redraw() {
-  draw(ctx, width, height, layout, grid, view);
+  if (!state || !layout) return;
+  draw(ctx, width, height, layout, state, view);
 }
 
-// --- Info line ---------------------------------------------------------------
+// --- Screen updates ------------------------------------------------------------
 
-function describeTile(tile) {
-  const kind = grid.tiles[tile.row][tile.col];
-  let text = 'Tile ' + tile.col + ',' + tile.row + ' (' + kind + ')';
-  if (grid.castle.col === tile.col && grid.castle.row === tile.row) text += ' - castle';
-  for (const spawn of grid.spawns) {
-    if (spawn.col === tile.col && spawn.row === tile.row) text += ' - spawn point';
-  }
-  return text;
+// The tray shows how many towers are left, and the bar lights up when a tower from the map
+// is dragged over it.
+function updateTray() {
+  trayCount.textContent = 'x' + state.stock;
+  trayTower.classList.toggle('empty', state.stock === 0);
+  bottomBar.classList.toggle('drop-target', !!(view.drag && view.drag.fromTile && view.drag.overTray));
 }
 
-function updateInfo() {
-  if (!view.selected) {
-    infoLine.textContent = 'Tap a tile';
-  } else if (view.trail.length > 1) {
-    infoLine.textContent =
-      'Dragged over ' + view.trail.length + ' tiles. Now on: ' + describeTile(view.selected);
-  } else {
-    infoLine.textContent = describeTile(view.selected);
-  }
+// The message over the map ("Path blocked", "Cannot build here"). It shows while the
+// dragged tower hovers over a tile that is refused, and goes away when that stops.
+function showMessage(text) {
+  messageEl.textContent = text;
+  messageEl.classList.add('visible');
+}
+
+function hideMessage() {
+  messageEl.classList.remove('visible');
+}
+
+function refresh() {
+  redraw();
+  updateTray();
 }
 
 // --- Input -------------------------------------------------------------------
 
-// Which tile is under this canvas position? (null if none)
-function getTileAt(x, y) {
-  const p = screenToMap(x, y, layout);
-  return pixelToHex(p.x, p.y, layout.size);
-}
-
-attachInput(canvas, getTileAt, {
-  // Finger down: start a new selection and a new trail
-  onPress(tile) {
-    view.selected = tile;
-    view.trail = tile ? [tile] : [];
-    updateInfo();
-    redraw();
-  },
-  // Finger moved onto a different tile: add it to the trail
-  onDrag(tile) {
-    if (tile) {
-      view.selected = tile;
-      view.trail.push(tile);
-    }
-    updateInfo();
-    redraw();
-  },
-  // Finger up: nothing to do yet. The last tile stays highlighted.
-  onRelease() {},
+const controller = createController({
+  canvas,
+  trayTowerEl: trayTower,
+  bottomBarEl: bottomBar,
+  getState: () => state,
+  getLayout: () => layout,
+  view,
+  ui: { refresh, showMessage, hideMessage },
 });
 
-// The coordinates button turns the overlay on and off.
+// --- Starting a game -----------------------------------------------------------
+
+// Make the map for `seed` and start with an empty maze. The seed goes into the address
+// bar, so the page can be reloaded or shared and gives the same map.
+function startGame(seed) {
+  let map;
+  try {
+    map = generateMap(seed);
+  } catch (error) {
+    // Should never happen (see generator.test.js), but never leave the player with a blank screen
+    console.error(error);
+    seed = randomSeed();
+    map = generateMap(seed);
+  }
+
+  state = createGameState(map);
+  controller.reset();
+  hideMessage();
+  seedLabel.textContent = 'Seed: ' + seed;
+
+  const url = new URL(window.location.href);
+  url.searchParams.set('seed', seed);
+  window.history.replaceState(null, '', url);
+
+  refresh();
+}
+
+// The buttons in the top bar.
 coordsButton.addEventListener('click', () => {
   view.showCoords = !view.showCoords;
-  coordsButton.textContent = 'Coordinates: ' + (view.showCoords ? 'on' : 'off');
+  coordsButton.textContent = 'Coords: ' + (view.showCoords ? 'on' : 'off');
   redraw();
 });
 
+newMapButton.addEventListener('click', () => startGame(randomSeed()));
+
 // Redraw whenever the window changes size (or the phone is rotated).
 window.addEventListener('resize', resize);
+
+// Start with the seed from the address (?seed=...), or a new random one.
+const seedFromUrl = (new URLSearchParams(window.location.search).get('seed') || '').trim().slice(0, 20);
+startGame(seedFromUrl || randomSeed());
 resize();

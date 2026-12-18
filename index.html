@@ -11,18 +11,30 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <!-- Top strip: a debug button to show or hide tile coordinates -->
+    <!-- Top bar: the seed (GDD: wave number and castle HP join it in M2),
+         and two debug buttons -->
     <div id="toolbar">
-      <button id="coords-button" type="button">Coordinates: off</button>
+      <span id="seed-label">Seed: -</span>
+      <button id="coords-button" type="button">Coords: off</button>
+      <button id="new-map-button" type="button">New map</button>
     </div>
 
     <!-- The game is drawn on this canvas. #stage fills the space between the bars. -->
     <div id="stage">
       <canvas id="game"></canvas>
+      <!-- A short message such as "Path blocked" -->
+      <div id="message"></div>
     </div>
 
-    <!-- Bottom strip: shows what was tapped -->
-    <div id="info">Tap a tile</div>
+    <!-- Bottom bar: the tower tray. Letting go of a dragged tower anywhere on this bar
+         puts it back in the tray. -->
+    <div id="bottom-bar">
+      <div id="tray-tower" role="button" aria-label="Arrow tower">
+        <span class="tower-icon"></span>
+        <span id="tray-count">x0</span>
+      </div>
+      <div id="tray-hint">Drag a tower onto the map. Drag it back here to take it off.</div>
+    </div>
 
     <script type="module" src="/src/main.js"></script>
   </body>

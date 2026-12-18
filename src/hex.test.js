@@ -1,7 +1,7 @@
 // Tests for the hex maths. Run them with:  npm test
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
-import { neighbors, distance, hexToPixel, pixelToHex, isInBounds } from './hex.js';
+import { neighbors, distance, hexToPixel, pixelToHex, isInBounds, hexWidth, rangeRadius } from './hex.js';
 
 describe('neighbors', () => {
   it('gives six neighbours for a tile in the middle', () => {
@@ -84,5 +84,41 @@ describe('isInBounds', () => {
     expect(isInBounds(7, 0)).toBe(false);
     expect(isInBounds(0, 12)).toBe(false);
     expect(isInBounds(-1, 5)).toBe(false);
+  });
+});
+
+describe('rangeRadius (the circle drawn for a tower range)', () => {
+  // Look at a patch of tiles around the middle tile (20, 20), using the same pixel maths as the game
+  const middle = { col: 20, row: 20 };
+  const centre = hexToPixel(middle.col, middle.row, 1);
+
+  // Distance from the middle tile's centre to another tile's centre, in tile widths
+  function centreDistance(col, row) {
+    const p = hexToPixel(col, row, 1);
+    return Math.hypot(p.x - centre.x, p.y - centre.y) / hexWidth(1);
+  }
+
+  for (const range of [1, 2, 3, 4, 5, 6]) {
+    it('for range ' + range + ' holds every tile in range and no tile out of range', () => {
+      const radius = rangeRadius(range);
+      for (let row = 20 - range - 3; row <= 20 + range + 3; row++) {
+        for (let col = 20 - range - 3; col <= 20 + range + 3; col++) {
+          const inRange = distance(middle.col, middle.row, col, row) <= range;
+          expect(centreDistance(col, row) < radius).toBe(inRange);
+        }
+      }
+    });
+  }
+
+  it('keeps the circle edge clear of every tile centre for the ranges we use (3 and 4)', () => {
+    // At least 0.15 of a tile width from the nearest tile centre, so it never runs through a middle
+    for (const range of [3, 4]) {
+      const radius = rangeRadius(range);
+      for (let row = 10; row <= 30; row++) {
+        for (let col = 10; col <= 30; col++) {
+          expect(Math.abs(centreDistance(col, row) - radius)).toBeGreaterThan(0.15);
+        }
+      }
+    }
   });
 });

@@ -1,7 +1,10 @@
-// grid.js - what is on each tile of the map.
+// grid.js - the tile types and small helpers for tiles.
 //
-// For M0 the map is a hand-drawn DEBUG map so every tile type can be seen.
-// In M1 a seeded generator replaces it.
+// A map is made by generator.js. It looks like this:
+//   { tiles, castle, spawns, seed }
+//     tiles[row][col] = tile type (a string from TILE)
+//     castle = { col, row }
+//     spawns = list of { col, row }
 
 import { CONFIG } from './config.js';
 
@@ -14,64 +17,24 @@ export const TILE = {
   BUFF: 'buff',
 };
 
-// The debug map as text, one string per row (row 0 is the top).
-// Each letter is one tile:
-//   .  normal    R  rock    W  water    L  lava    B  buff
-//   C  castle (on normal ground)    S  spawn point (on normal ground)
-const DEBUG_MAP = [
-  '...S...',
-  '..R....',
-  '.WW...B',
-  '......R',
-  '.B.LL..',
-  '...L..W',
-  'R....BW',
-  '..W....',
-  '.WW.LL.',
-  '...B..R',
-  'R......',
-  '...C...', // the castle is always the middle tile of the bottom row (GDD)
-];
+// Every tile gets one number: 0 is the top-left tile, then along the row, then the next row.
+// We use it to store tiles in lists and to break ties in the same way every time.
+export function tileIndex(col, row) {
+  return row * CONFIG.mapCols + col;
+}
 
-const LETTER_TO_TILE = {
-  '.': TILE.NORMAL,
-  R: TILE.ROCK,
-  W: TILE.WATER,
-  L: TILE.LAVA,
-  B: TILE.BUFF,
-  C: TILE.NORMAL,
-  S: TILE.NORMAL,
-};
+// The opposite of tileIndex: the { col, row } of tile number `index`.
+export function tileFromIndex(index) {
+  return { col: index % CONFIG.mapCols, row: Math.floor(index / CONFIG.mapCols) };
+}
 
-// Build the grid from the text map.
-// Result: { tiles, castle, spawns }
-//   tiles[row][col] = tile type (a string from TILE)
-//   castle = { col, row }
-//   spawns = list of { col, row }
-export function makeDebugGrid() {
-  if (DEBUG_MAP.length !== CONFIG.mapRows) {
-    throw new Error('DEBUG_MAP must have ' + CONFIG.mapRows + ' rows');
-  }
+// Can a tower stand on this kind of ground? (GDD: normal and buff tiles only)
+export function isBuildableTerrain(type) {
+  return type === TILE.NORMAL || type === TILE.BUFF;
+}
 
-  const tiles = [];
-  let castle = null;
-  const spawns = [];
-
-  for (let row = 0; row < CONFIG.mapRows; row++) {
-    const line = DEBUG_MAP[row];
-    if (line.length !== CONFIG.mapCols) {
-      throw new Error('DEBUG_MAP row ' + row + ' must have ' + CONFIG.mapCols + ' letters');
-    }
-
-    const tileRow = [];
-    for (let col = 0; col < CONFIG.mapCols; col++) {
-      const letter = line[col];
-      tileRow.push(LETTER_TO_TILE[letter]);
-      if (letter === 'C') castle = { col, row };
-      if (letter === 'S') spawns.push({ col, row });
-    }
-    tiles.push(tileRow);
-  }
-
-  return { tiles, castle, spawns };
+// Are these two tiles the same one? (Either can be null.)
+export function sameTile(a, b) {
+  if (a === null || b === null) return a === b;
+  return a.col === b.col && a.row === b.row;
 }

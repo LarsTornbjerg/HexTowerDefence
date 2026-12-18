@@ -1,55 +1,50 @@
-// input.js - pointer input for touch AND mouse.
+// input.js - the lowest layer of pointer input, for touch AND mouse.
 //
 // "Pointer events" are one browser feature that covers a finger, a mouse and a pen,
 // so we write the code once and it works on a phone and on a desktop.
 //
-// What we report to the game (through the callbacks you pass in):
-//   onPress(tile)  - a finger or mouse button went down on a tile (tile can be null)
-//   onDrag(tile)   - the pointer moved onto a NEW tile while pressed
-//   onRelease()    - the finger or mouse button went up
+// This file only reports raw presses. What a press MEANS (a tap, a drag, a drop) is decided
+// in controller.js. Every callback gets { x, y, pointerType }, where x and y are the
+// position on the PAGE (clientX / clientY), even if the finger has left the element.
 //
-// `getTileAt(x, y)` is a function that turns a canvas position into a tile.
+//   onDown(info)    a finger or mouse button went down on the element
+//   onMove(info)    the pointer moved while pressed (a mouse that only hovers is ignored)
+//   onUp(info)      the finger or mouse button went up
+//   onCancel(info)  the browser took the touch away (for example a phone call)
 
-export function attachInput(canvas, getTileAt, { onPress, onDrag, onRelease }) {
-  let pressed = false; // is a finger / button currently down?
-  let lastTile = null; // the tile we saw most recently while pressed
+export function attachGestures(element, { onDown, onMove, onUp, onCancel }) {
+  let activeId = null; // we follow ONE finger at a time; a second finger is ignored
 
-  // Position of the pointer relative to the top-left of the canvas
-  function positionOf(event) {
-    const box = canvas.getBoundingClientRect();
-    return { x: event.clientX - box.left, y: event.clientY - box.top };
+  function infoOf(event) {
+    return { x: event.clientX, y: event.clientY, pointerType: event.pointerType };
   }
 
-  function sameTile(a, b) {
-    if (a === null || b === null) return a === b;
-    return a.col === b.col && a.row === b.row;
-  }
-
-  canvas.addEventListener('pointerdown', (event) => {
-    pressed = true;
-    // "Capture" keeps sending us events even if the finger leaves the canvas
-    canvas.setPointerCapture(event.pointerId);
-    const pos = positionOf(event);
-    lastTile = getTileAt(pos.x, pos.y);
-    onPress(lastTile);
+  element.addEventListener('pointerdown', (event) => {
+    if (activeId !== null) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return; // left button only
+    activeId = event.pointerId;
+    // "Capture" keeps sending us events even if the finger leaves the element
+    element.setPointerCapture(event.pointerId);
+    onDown(infoOf(event));
   });
 
-  canvas.addEventListener('pointermove', (event) => {
-    if (!pressed) return; // we ignore a mouse that is only hovering (GDD: no hover states)
-    const pos = positionOf(event);
-    const tile = getTileAt(pos.x, pos.y);
-    if (!sameTile(tile, lastTile)) {
-      lastTile = tile;
-      onDrag(tile);
-    }
+  element.addEventListener('pointermove', (event) => {
+    if (event.pointerId !== activeId) return;
+    onMove(infoOf(event));
   });
 
-  function stop() {
-    if (!pressed) return;
-    pressed = false;
-    lastTile = null;
-    onRelease();
-  }
-  canvas.addEventListener('pointerup', stop);
-  canvas.addEventListener('pointercancel', stop);
+  element.addEventListener('pointerup', (event) => {
+    if (event.pointerId !== activeId) return;
+    activeId = null;
+    onUp(infoOf(event));
+  });
+
+  element.addEventListener('pointercancel', (event) => {
+    if (event.pointerId !== activeId) return;
+    activeId = null;
+    onCancel(infoOf(event));
+  });
+
+  // A long press on a phone would open a context menu and cancel our drag. Block that.
+  element.addEventListener('contextmenu', (event) => event.preventDefault());
 }
