@@ -19,18 +19,18 @@ export const TILE = {
 //   .  normal    R  rock    W  water    L  lava    B  buff
 //   C  castle (on normal ground)    S  spawn point (on normal ground)
 const DEBUG_MAP = [
-  '...S....',
-  '..R.....',
-  '.WW...B.',
-  '......R.',
-  '.B.LL...',
-  '...L...W',
-  'R....BWW',
-  '..W.....',
-  '.WW.LL..',
-  '...B...R',
-  'R.......',
-  '...C....',
+  '...S...',
+  '..R....',
+  '.WW...B',
+  '......R',
+  '.B.LL..',
+  '...L..W',
+  'R....BW',
+  '..W....',
+  '.WW.LL.',
+  '...B..R',
+  'R......',
+  '...C...', // the castle is always the middle tile of the bottom row (GDD)
 ];
 
 const LETTER_TO_TILE = {

@@ -4,8 +4,8 @@
 // health growth, spawn waves and so on.)
 
 export const CONFIG = {
-  // --- Map size (GDD: 8 columns by 12 rows = 96 tiles) ---
-  mapCols: 8,
+  // --- Map size (GDD: 7 columns by 12 rows = 84 tiles) ---
+  mapCols: 7,
   mapRows: 12,
 
   // --- Screen scaling ---

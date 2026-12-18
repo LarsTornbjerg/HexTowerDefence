@@ -11,7 +11,7 @@ describe('neighbors', () => {
 
   it('gives fewer neighbours at the corners of the map', () => {
     expect(neighbors(0, 0)).toHaveLength(2); // top-left: only east and south-east
-    expect(neighbors(7, 11)).toHaveLength(2); // bottom-right: only west and north-west
+    expect(neighbors(6, 11)).toHaveLength(2); // bottom-right: only west and north-west
     expect(neighbors(0, 1)).toHaveLength(5); // left edge of an odd row loses just one
   });
 
@@ -44,13 +44,13 @@ describe('distance', () => {
   });
 
   it('is the same in both directions', () => {
-    expect(distance(0, 0, 7, 11)).toBe(distance(7, 11, 0, 0));
+    expect(distance(0, 0, 6, 11)).toBe(distance(6, 11, 0, 0));
   });
 
   it('counts steps along a row and down the map', () => {
     expect(distance(0, 0, 5, 0)).toBe(5); // straight along a row
     expect(distance(0, 0, 0, 2)).toBe(2); // two rows down
-    expect(distance(0, 0, 7, 11)).toBe(11 + 2); // known corner to corner value
+    expect(distance(0, 0, 6, 11)).toBe(12); // corner to corner: 11 rows down, 1 column over
   });
 });
 
@@ -80,8 +80,8 @@ describe('pixels and hexes', () => {
 describe('isInBounds', () => {
   it('accepts tiles on the map and refuses tiles off it', () => {
     expect(isInBounds(0, 0)).toBe(true);
-    expect(isInBounds(7, 11)).toBe(true);
-    expect(isInBounds(8, 0)).toBe(false);
+    expect(isInBounds(6, 11)).toBe(true);
+    expect(isInBounds(7, 0)).toBe(false);
     expect(isInBounds(0, 12)).toBe(false);
     expect(isInBounds(-1, 5)).toBe(false);
   });
