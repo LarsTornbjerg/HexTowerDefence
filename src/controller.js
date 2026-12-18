@@ -132,21 +132,29 @@ export function createController({ canvas, trayTowerEl, bottomBarEl, getState, g
 
   function onDown(source, info) {
     const state = getState();
-    if (source === 'tray' && state.stock <= 0) return; // nothing to drag
+    if (source === 'tray' && (state.stock <= 0 || state.phase !== 'build')) return; // nothing to drag
     const tile = source === 'map' ? tileAtCanvas(toCanvas(info).x, toCanvas(info).y) : null;
     gesture = {
       source,
       startX: info.x,
       startY: info.y,
       tile,
-      // Only a tower on the map can be picked up from the map
-      fromTile: source === 'map' && tile && hasTower(state, tile) ? tile : null,
+      // Only a tower on the map can be picked up from the map, and only in the build phase
+      // (during a wave a tap still shows a tower's range)
+      fromTile: source === 'map' && tile && state.phase === 'build' && hasTower(state, tile) ? tile : null,
       dragging: false,
     };
   }
 
   function onMove(info) {
     if (!gesture) return;
+    if (getState().phase !== 'build') {
+      // A wave started in the middle of a drag: drop it
+      gesture = null;
+      endDrag();
+      ui.refresh();
+      return;
+    }
     if (!gesture.dragging) {
       const canDrag = gesture.source === 'tray' || gesture.fromTile !== null;
       const moved = Math.hypot(info.x - gesture.startX, info.y - gesture.startY);

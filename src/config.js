@@ -54,17 +54,65 @@ export const CONFIG = {
     minBuildable: 40,
     // At least `count` buff tiles must lie within `distance` tiles of the starting route
     buffNearPath: { count: 4, distance: 3 },
-    // M3 will add spawn points on the map edge, at least `minDistance` tiles from each other.
-    // So a valid map must leave room for `count` spawn points in total (the first one included).
-    spread: { count: 4, minDistance: 5 },
+    // The map has `count` spawn points in total (the first one included), all on the map edge.
+    // They are at least `minDistance` tiles from each other (GDD) and at least
+    // `minCastleDistance` tiles from the castle, so no route is trivially short. (The edge of a
+    // 7 x 12 map is small: with 5 spawn points, a distance of 5 from the castle is impossible.)
+    // `tries` = how many times we pick new places before we give the terrain up.
+    // `spawnSchedule` (below) says when each one starts sending Grunts.
+    spread: { count: 5, minDistance: 5, minCastleDistance: 4, tries: 40 },
   },
+
+  // --- When the spawn points open (M3) ---
+  // All spawn points are marked on the map from the start, but only the open ones send Grunts.
+  // `wave` = the first wave in which `count` more spawn points are open. They open in the
+  // order the map lists them. The counts must add up to generator.spread.count.
+  spawnSchedule: [
+    { wave: 1, count: 1 },
+    { wave: 4, count: 2 },
+    { wave: 8, count: 2 },
+  ],
 
   // --- Towers (GDD: Towers, Economy) ---
   startingTowers: 8,
+  towersPerWave: 2, // towers added to the tray when a wave ends
   tower: {
     range: 3, // hex distance
     buffRangeBonus: 1, // extra range for a tower standing on a buff tile
+    damage: 10, // per shot, single target
+    shotsPerSecond: 1,
   },
+
+  // --- Enemies and waves (GDD: Enemies and waves) ---
+  castleHp: 20,
+  grunt: {
+    hp: 30, // health at wave 1
+    hpGrowth: 0.12, // each wave the health grows by this share (compound)
+    tilesPerSecond: 1, // speed on normal ground
+    lavaDamage: 0.1, // share of max HP lost on entering each lava tile
+    castleDamage: 1, // castle HP lost per Grunt that arrives
+  },
+  // How long a Grunt needs to cross ONE tile at speed 1, in seconds. This is NOT the same as
+  // terrainCost: the cost only decides which way enemies go. Water is half speed. Lava is
+  // walked at full speed (its cost of 4 includes a +3 "avoid it" penalty, see GDD: Terrain).
+  walkTime: {
+    normal: 1,
+    buff: 1,
+    water: 2,
+    lava: 1,
+    rock: Infinity,
+  },
+  wave: {
+    baseCount: 6, // Grunts in a wave: baseCount + perWave * wave number
+    perWave: 2,
+    spawnInterval: 0.8, // seconds between Grunts from one spawn point
+  },
+  speedOptions: [1, 2], // the speed toggle during the enemy phase
+
+  // --- Simulation and effects ---
+  tick: 1 / 60, // the game logic moves in steps of this many seconds (same result on every phone)
+  shotDuration: 0.12, // how long the line of a shot stays visible, in game seconds
+  hitFlash: 0.12, // how long a Grunt or the castle flashes after a hit, in game seconds
 
   // --- Touch feel ---
   // A press that moves less than this many pixels counts as a tap, not a drag
@@ -81,7 +129,9 @@ export const CONFIG = {
     buff: '#d1b84a', // gold
     buffMark: '#7a5f0f', // the "+" on a buff tile
     castle: '#8a4fb3', // purple
-    spawn: '#b8323c', // red
+    spawn: '#b8323c', // red: a spawn point that is open
+    spawnClosed: '#5b3a40', // a spawn point that has not opened yet (dim, with its wave number)
+    routeNext: 'rgba(255, 255, 255, 0.6)', // the dashed route of the spawn points that open next
     selected: '#ffffff', // outline of the selected tower
     coordText: '#0b0e13',
     tower: '#e9e2cf', // tower body
@@ -98,5 +148,12 @@ export const CONFIG = {
     routeOutline: 'rgba(11, 14, 19, 0.85)',
     badgeFill: '#ffffff',
     badgeText: '#0b0e13',
+    grunt: '#f2c14e', // the enemy (yellow, so it stands out on green, blue and orange)
+    gruntOutline: '#2b2b30',
+    gruntHpBack: 'rgba(11, 14, 19, 0.85)', // health bar background
+    gruntHpFill: '#5fe08a',
+    flash: '#ffffff', // a Grunt that was just hit
+    shot: '#ffffff',
+    castleHit: 'rgba(255, 60, 60, 0.7)', // the castle flashes this colour when a Grunt arrives
   },
 };

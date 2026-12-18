@@ -162,7 +162,43 @@ function buildCandidate(seed, attempt) {
   );
   if (!placeTerrain(TILE.BUFF, nearRoute)) return null;
 
-  return { tiles, castle, spawns: [spawn] };
+  // The other spawn points go on the map edge, now that the terrain is final.
+  const spawns = pickSpawns(tiles, castle, spawn, rng);
+  if (spawns === null) return null;
+
+  return { tiles, castle, spawns };
+}
+
+// Pick the other spawn points (the first one is already chosen). Returns the whole list of
+// spawn points in the order they open, or null if no good places were found.
+// A spawn point must be: on the map edge, on normal ground, able to reach the castle,
+// far enough from the castle, and far enough from every other spawn point (GDD: 5 tiles).
+function pickSpawns(tiles, castle, firstSpawn, rng) {
+  const settings = CONFIG.generator.spread;
+  const field = computeFlowField(tiles, castle, new Set());
+
+  const candidates = allTiles().filter(
+    (t) =>
+      isEdge(t) &&
+      tiles[t.row][t.col] === TILE.NORMAL &&
+      field[tileIndex(t.col, t.row)] !== Infinity &&
+      distance(t.col, t.row, castle.col, castle.row) >= settings.minCastleDistance &&
+      !(t.col === firstSpawn.col && t.row === firstSpawn.row)
+  );
+
+  // Picking at random can paint us into a corner, so we may start over a few times.
+  for (let attempt = 0; attempt < settings.tries; attempt++) {
+    const spawns = [firstSpawn];
+    while (spawns.length < settings.count) {
+      const options = candidates.filter((t) =>
+        spawns.every((s) => distance(t.col, t.row, s.col, s.row) >= settings.minDistance)
+      );
+      if (options.length === 0) break;
+      spawns.push(rng.pick(options));
+    }
+    if (spawns.length === settings.count) return spawns;
+  }
+  return null;
 }
 
 // Check a map against the GDD rules. Returns a list of problems (empty list = the map is good).
@@ -218,21 +254,26 @@ export function validateMap(map) {
     if (nearBuff < settings.buffNearPath.count) problems.push('only ' + nearBuff + ' buff tiles near the route');
   }
 
-  // 4. Room for the later spawn points (M3): enough edge tiles that can reach the castle
-  //    and are far enough from each other. We pick them greedily, lowest tile index first.
-  const spawnsSoFar = [...map.spawns];
-  for (const t of allTiles()) {
-    if (!isEdge(t) || map.tiles[t.row][t.col] !== TILE.NORMAL) continue;
-    if (field[tileIndex(t.col, t.row)] === Infinity) continue; // no route to the castle
-    if (t.col === map.castle.col && t.row === map.castle.row) continue;
-    const farEnough = spawnsSoFar.every(
-      (s) => distance(t.col, t.row, s.col, s.row) >= settings.spread.minDistance
-    );
-    if (farEnough) spawnsSoFar.push(t);
+  // 4. All the spawn points (M3): the right number, each on the edge, on normal ground, with a
+  //    route to the castle, far from the castle and far from each other (GDD).
+  const spread = settings.spread;
+  if (map.spawns.length !== spread.count) {
+    problems.push(map.spawns.length + ' spawn points instead of ' + spread.count);
   }
-  if (spawnsSoFar.length < settings.spread.count) {
-    problems.push('room for only ' + spawnsSoFar.length + ' spawn points');
-  }
+  map.spawns.forEach((s, i) => {
+    if (i > 0 && field[tileIndex(s.col, s.row)] === Infinity) problems.push('no route from spawn point ' + (i + 1));
+    if (i > 0 && !isEdge(s)) problems.push('spawn point ' + (i + 1) + ' is not on the edge');
+    if (map.tiles[s.row][s.col] !== TILE.NORMAL) problems.push('spawn point ' + (i + 1) + ' is not on normal ground');
+    if (distance(s.col, s.row, map.castle.col, map.castle.row) < spread.minCastleDistance && map.spawns.length > 1) {
+      problems.push('spawn point ' + (i + 1) + ' is too close to the castle');
+    }
+    for (let j = i + 1; j < map.spawns.length; j++) {
+      const other = map.spawns[j];
+      if (distance(s.col, s.row, other.col, other.row) < spread.minDistance) {
+        problems.push('spawn points ' + (i + 1) + ' and ' + (j + 1) + ' are too close');
+      }
+    }
+  });
 
   return problems;
 }

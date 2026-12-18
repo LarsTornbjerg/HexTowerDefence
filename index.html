@@ -11,12 +11,19 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <!-- Top bar: the seed (GDD: wave number and castle HP join it in M2),
-         and two debug buttons -->
+    <!-- Top bar. First line: the plain-text HUD (GDD: wave number, castle HP, towers in stock).
+         Second line: the seed and two debug buttons. -->
     <div id="toolbar">
-      <span id="seed-label">Seed: -</span>
-      <button id="coords-button" type="button">Coords: off</button>
-      <button id="new-map-button" type="button">New map</button>
+      <div id="hud">
+        <span id="hud-wave">Wave 1</span>
+        <span id="hud-hp">Castle 20/20</span>
+        <span id="hud-towers">Towers 8</span>
+      </div>
+      <div id="toolbar-row">
+        <span id="seed-label">Seed: -</span>
+        <button id="coords-button" type="button">Coords: off</button>
+        <button id="new-map-button" type="button">New map</button>
+      </div>
     </div>
 
     <!-- The game is drawn on this canvas. #stage fills the space between the bars. -->
@@ -24,14 +31,26 @@
       <canvas id="game"></canvas>
       <!-- A short message such as "Path blocked" -->
       <div id="message"></div>
+      <!-- Shown when the castle has fallen -->
+      <div id="game-over" hidden>
+        <div id="game-over-box">
+          <div id="game-over-title">Game over</div>
+          <div id="game-over-score">Waves survived: 0</div>
+          <button id="restart-button" type="button">Restart</button>
+        </div>
+      </div>
     </div>
 
-    <!-- Bottom bar: the tower tray. Letting go of a dragged tower anywhere on this bar
-         puts it back in the tray. -->
+    <!-- Bottom bar: the tower tray and the big wave button. Letting go of a dragged tower
+         anywhere on this bar puts it back in the tray. -->
     <div id="bottom-bar">
-      <div id="tray-tower" role="button" aria-label="Arrow tower">
-        <span class="tower-icon"></span>
-        <span id="tray-count">x0</span>
+      <div id="bottom-row">
+        <div id="tray-tower" role="button" aria-label="Arrow tower">
+          <span class="tower-icon"></span>
+          <span id="tray-count">x0</span>
+        </div>
+        <!-- "Start wave" in the build phase, the 1x / 2x speed toggle during a wave -->
+        <button id="action-button" type="button">Start wave</button>
       </div>
       <div id="tray-hint">Drag a tower onto the map. Drag it back here to take it off.</div>
     </div>

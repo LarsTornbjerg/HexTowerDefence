@@ -5,6 +5,8 @@ import { CONFIG } from './config.js';
 import { hexToPixel, hexCorners, hexWidth, mapPixelSize, rangeRadius } from './hex.js';
 import { tileFromIndex } from './grid.js';
 import { towerRange } from './towers.js';
+import { enemyPosition } from './combat.js';
+import { spawnStatus, spawnOpensAt } from './spawns.js';
 
 // Work out how big to draw the map so it fits the space we have.
 // `width` and `height` are the canvas size in CSS pixels.
@@ -109,6 +111,13 @@ export function draw(ctx, width, height, layout, state, view) {
     return { x: p.x + offsetX, y: p.y + offsetY };
   }
 
+  // Helper: the screen position of a Grunt (or a shot's target) between two tiles
+  function pointOnRoute({ from, to, t }) {
+    const a = centerOf(from.col, from.row);
+    const b = centerOf(to.col, to.row);
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+  }
+
   // 1. Every tile: a coloured hexagon
   ctx.lineWidth = 1;
   ctx.strokeStyle = colors.tileOutline;
@@ -140,24 +149,6 @@ export function draw(ctx, width, height, layout, state, view) {
     }
   }
 
-  // 2. Castle and spawn points: a smaller coloured hexagon with a letter
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = 'bold ' + Math.round(size * 0.7) + 'px system-ui, sans-serif';
-
-  function drawMarker(tile, fillColor, letter) {
-    const c = centerOf(tile.col, tile.row);
-    hexPath(ctx, c.x, c.y, size * 0.7);
-    ctx.fillStyle = fillColor;
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(letter, c.x, c.y + 1);
-  }
-  drawMarker(map.castle, colors.castle, 'C');
-  for (const spawn of map.spawns) {
-    drawMarker(spawn, colors.spawn, 'S');
-  }
-
   // 3. Range of the tower being dragged (around the tile it would land on) or of the
   //    tapped tower: a circle with a clear outline.
   //    The game measures range in whole tiles (hex distance). rangeRadius gives the circle
@@ -183,10 +174,18 @@ export function draw(ctx, width, height, layout, state, view) {
 
   // 4. The route from each spawn point to the castle, with its length badge.
   //    While dragging, this is the preview route for the tower's new place.
+  //    During a wave the route fades (GDD: art) and the badges are left out.
   const routes = view.previewRoutes || state.routes;
+  const building = state.phase === 'build';
+  //    Open spawn points get a solid route. The group that opens next gets a dashed route as
+  //    a warning. Spawn points further away show only their marker.
+  ctx.globalAlpha = building ? 1 : 0.3;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  for (const { route } of routes) {
+  routes.forEach(({ route }, index) => {
+    const status = spawnStatus(state.wave, index);
+    if (status === 'later') return;
+    const dashed = status === 'next';
     ctx.beginPath();
     route.forEach((tile, i) => {
       const c = centerOf(tile.col, tile.row);
@@ -194,16 +193,42 @@ export function draw(ctx, width, height, layout, state, view) {
       else ctx.lineTo(c.x, c.y);
     });
     // A dark line under a bright one keeps it readable on every terrain colour
-    ctx.lineWidth = Math.max(5, size * 0.28);
+    ctx.setLineDash(dashed ? [size * 0.35, size * 0.3] : []);
+    ctx.lineWidth = Math.max(5, size * (dashed ? 0.2 : 0.28));
     ctx.strokeStyle = colors.routeOutline;
     ctx.stroke();
-    ctx.lineWidth = Math.max(3, size * 0.14);
-    ctx.strokeStyle = colors.route;
+    ctx.lineWidth = Math.max(3, size * (dashed ? 0.09 : 0.14));
+    ctx.strokeStyle = dashed ? colors.routeNext : colors.route;
     ctx.stroke();
+    ctx.setLineDash([]);
+  });
+  // 4a. Castle and spawn points: a smaller coloured hexagon with a letter. They are drawn on top
+  //     of the route lines, so the letters stay readable (the length badges go on top of them).
+  ctx.globalAlpha = 1; // only the route lines fade during a wave
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold ' + Math.round(size * 0.7) + 'px system-ui, sans-serif';
+
+  function drawMarker(tile, fillColor, letter) {
+    const c = centerOf(tile.col, tile.row);
+    hexPath(ctx, c.x, c.y, size * 0.7);
+    ctx.fillStyle = fillColor;
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(letter, c.x, c.y + 1);
   }
+  drawMarker(map.castle, colors.castle, 'C');
+  // An open spawn point shows "S". One that has not opened yet is dim and shows the wave
+  // in which it opens (GDD: every spawn point is marked in advance).
+  map.spawns.forEach((spawn, i) => {
+    if (spawnStatus(state.wave, i) === 'open') drawMarker(spawn, colors.spawn, 'S');
+    else drawMarker(spawn, colors.spawnClosed, String(spawnOpensAt(i)));
+  });
+
   // The badge sits on the middle tile of the route and shows its length in time units.
   ctx.font = 'bold ' + Math.round(size * 0.55) + 'px system-ui, sans-serif';
-  for (const { route, cost } of routes) {
+  for (const [index, { route, cost }] of (building ? routes : []).entries()) {
+    if (spawnStatus(state.wave, index) !== 'open') continue; // badges only for open spawn points
     const middle = route[Math.floor(route.length / 2)];
     const c = centerOf(middle.col, middle.row);
     const label = String(cost);
@@ -217,6 +242,15 @@ export function draw(ctx, width, height, layout, state, view) {
     ctx.stroke();
     ctx.fillStyle = colors.badgeText;
     ctx.fillText(label, c.x, c.y + 1);
+  }
+  ctx.globalAlpha = 1;
+
+  // 4b. The castle flashes red for a moment when a Grunt arrives
+  if (state.castleFlash > 0) {
+    const c = centerOf(map.castle.col, map.castle.row);
+    hexPath(ctx, c.x, c.y, size);
+    ctx.fillStyle = colors.castleHit;
+    ctx.fill();
   }
 
   // 5. The towers. A tower being dragged from the map leaves a dashed circle behind.
@@ -235,6 +269,41 @@ export function draw(ctx, width, height, layout, state, view) {
     } else {
       drawTowerShape(ctx, c.x, c.y, size, colors.tower);
     }
+  }
+
+  // 5b. The shots: a short line from the tower to where the Grunt was hit
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = colors.shot;
+  for (const shot of state.shots) {
+    const from = centerOf(shot.from.col, shot.from.row);
+    const to = pointOnRoute(shot.at);
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+  }
+
+  // 5c. The Grunts: yellow circles (white for a moment when hit) with a small health bar
+  for (const enemy of state.enemies) {
+    const p = pointOnRoute(enemyPosition(enemy));
+    const radius = size * 0.32;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = enemy.flash > 0 ? colors.flash : colors.grunt;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = colors.gruntOutline;
+    ctx.stroke();
+
+    const barW = size * 0.8;
+    const barH = Math.max(3, size * 0.1);
+    const barX = p.x - barW / 2;
+    const barY = p.y - radius - barH - 2;
+    ctx.fillStyle = colors.gruntHpBack;
+    ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+    ctx.fillStyle = colors.gruntHpFill;
+    ctx.fillRect(barX, barY, barW * Math.max(0, enemy.hp / enemy.maxHp), barH);
   }
 
   // 6. The tapped tower: a thick white outline

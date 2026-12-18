@@ -1,7 +1,9 @@
 // Tests for the map generator. Run them with:  npm test
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
-import { TILE } from './grid.js';
+import { TILE, tileIndex } from './grid.js';
+import { distance } from './hex.js';
+import { computeFlowField } from './pathing.js';
 import { generateMap, validateMap } from './generator.js';
 
 // Count how many tiles of a type a map has
@@ -42,9 +44,45 @@ describe('generateMap', () => {
 
   it('puts the first spawn point on the top edge, on normal ground', () => {
     for (const map of MAPS) {
-      expect(map.spawns).toHaveLength(1);
       expect(map.spawns[0].row).toBe(0);
       expect(map.tiles[0][map.spawns[0].col]).toBe(TILE.NORMAL);
+    }
+  });
+
+  it('has 5 spawn points on the map edge, on normal ground, no two on the same tile (M3)', () => {
+    for (const map of MAPS) {
+      expect(map.spawns).toHaveLength(CONFIG.generator.spread.count);
+      const keys = new Set(map.spawns.map((s) => s.col + ',' + s.row));
+      expect(keys.size).toBe(5);
+      for (const s of map.spawns) {
+        const onEdge = s.col === 0 || s.row === 0 || s.col === CONFIG.mapCols - 1 || s.row === CONFIG.mapRows - 1;
+        expect(onEdge).toBe(true);
+        expect(map.tiles[s.row][s.col]).toBe(TILE.NORMAL);
+      }
+    }
+  });
+
+  it('keeps every spawn point at least 5 tiles from the others and 4 from the castle', () => {
+    for (const map of MAPS) {
+      for (let i = 0; i < map.spawns.length; i++) {
+        const a = map.spawns[i];
+        expect(distance(a.col, a.row, map.castle.col, map.castle.row)).toBeGreaterThanOrEqual(
+          CONFIG.generator.spread.minCastleDistance
+        );
+        for (let j = i + 1; j < map.spawns.length; j++) {
+          const b = map.spawns[j];
+          expect(distance(a.col, a.row, b.col, b.row)).toBeGreaterThanOrEqual(CONFIG.generator.spread.minDistance);
+        }
+      }
+    }
+  });
+
+  it('gives every spawn point a route to the castle on the empty map', () => {
+    for (const map of MAPS) {
+      const field = computeFlowField(map.tiles, map.castle, new Set());
+      for (const s of map.spawns) {
+        expect(field[tileIndex(s.col, s.row)]).not.toBe(Infinity);
+      }
     }
   });
 
@@ -94,6 +132,17 @@ describe('validateMap', () => {
   it('rejects a route that is too short (not enough to extend)', () => {
     const problems = validateMap(openMap());
     expect(problems.some((p) => p.includes('starting route'))).toBe(true);
+  });
+
+  it('rejects a map with fewer spawn points than the schedule needs', () => {
+    const problems = validateMap(openMap());
+    expect(problems.some((p) => p.includes('spawn points instead of'))).toBe(true);
+  });
+
+  it('rejects spawn points that are too close to each other', () => {
+    const map = openMap();
+    map.spawns = [{ col: 3, row: 0 }, { col: 4, row: 0 }, { col: 0, row: 5 }, { col: 6, row: 5 }, { col: 0, row: 8 }];
+    expect(validateMap(map).some((p) => p.includes('too close'))).toBe(true);
   });
 
   it('rejects a map where the spawn cannot reach the castle', () => {

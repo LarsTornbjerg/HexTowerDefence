@@ -10,6 +10,11 @@
 //   stock  = towers still in the tray
 //   field  = the flow field (cost to castle per tile) with the current towers
 //   routes = a list of { spawn, route, cost }, one per spawn point
+//
+// And the fight (combat.js changes these):
+//   phase  = 'build' (towers can be moved), 'enemy' (a wave is running) or 'gameover'
+//   wave   = the wave number: the one being fought, or the next one to start
+//   wavesSurvived, castleHp, speed (1 or 2), enemies, spawners, shots, cooldowns, castleFlash
 
 import { CONFIG } from './config.js';
 import { TILE, tileIndex, isBuildableTerrain } from './grid.js';
@@ -23,6 +28,19 @@ export function createGameState(map) {
     stock: CONFIG.startingTowers,
     field: null,
     routes: [],
+    // The fight
+    phase: 'build',
+    wave: 1,
+    wavesSurvived: 0,
+    castleHp: CONFIG.castleHp,
+    speed: 1,
+    enemies: [], // Grunts on the map
+    spawners: [], // per spawn point: how many Grunts are still to come
+    shots: [], // the lines of recent shots (drawn for a moment)
+    cooldowns: new Map(), // tower tile index -> seconds until it can shoot again
+    castleFlash: 0, // seconds left of the red flash after a Grunt arrives
+    nextEnemyId: 1,
+    timeBank: 0, // real time not yet turned into game steps (see combat.js)
   };
   refreshRoutes(state);
   return state;
@@ -70,9 +88,11 @@ export function previewRoutes(state, fromTile, toTile) {
 
 // Can a tower go on `tile`? `fromTile` is the tile it is being moved from (null if it
 // comes from the tray). Returns { ok: true } or { ok: false, reason } where reason is
-// 'outside', 'castle', 'spawn', 'terrain', 'occupied' or 'blocked'.
+// 'locked', 'outside', 'castle', 'spawn', 'terrain', 'occupied' or 'blocked'.
 export function checkPlacement(state, tile, fromTile) {
   const { map } = state;
+  // Towers can only be changed in the build phase (GDD: placement is locked during a wave)
+  if (state.phase !== 'build') return { ok: false, reason: 'locked' };
   if (!tile) return { ok: false, reason: 'outside' };
 
   if (tile.col === map.castle.col && tile.row === map.castle.row) {
@@ -121,6 +141,7 @@ export function moveTower(state, from, to) {
 // Take the tower on `tile` off the map and back into the tray. Always allowed:
 // removing a wall can never close a route.
 export function removeTower(state, tile) {
+  if (state.phase !== 'build') return false;
   if (!hasTower(state, tile)) return false;
   state.towers.delete(tileIndex(tile.col, tile.row));
   state.stock += 1;

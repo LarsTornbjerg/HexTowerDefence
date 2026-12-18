@@ -33,6 +33,22 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 - Towers are walls: a drop that would leave no route to the castle is refused with "Path blocked".
 - The white line is the enemies' route; the badge on it is its length in time units.
 
+## Playing a wave (M2)
+
+- Press **Start wave** (bottom bar) to leave the build phase. Grunts leave the red spawn point, follow the route and hurt the castle (20 HP, 1 per Grunt). Your towers shoot the Grunt furthest along its route.
+- Towers are locked during a wave and the tray is greyed out. Tapping a tower still shows its range.
+- During a wave the big button becomes a **Speed** toggle (1× / 2×).
+- When every Grunt is dead or has arrived, you get 2 towers and the build phase starts again. The top line shows the wave, the castle HP and the towers in stock.
+- When the castle reaches 0 HP the game is over and shows the waves survived. **Restart** replays the same map; **New map** (top bar) makes a different one.
+- The fight rules are in `src/combat.js`, and all its numbers (HP, speed, damage, wave size) are in `src/config.js`.
+
+## Spawn points (M3)
+
+- The map has 5 spawn points on its edge, all marked from the start. Only the open ones send Grunts: 1 open at wave 1, 2 more at wave 4 and 2 more at wave 8 (`spawnSchedule` in `src/config.js`).
+- An open spawn point shows a red **S** and a solid route with a length badge. The group that opens next shows a dim marker with its wave number and a **dashed** route as a warning. Later ones show only the marker. The line under the tray also announces new spawn points in the build phase.
+- Each wave's Grunts are shared evenly between the open spawn points, and they all send at the same time.
+- The block rule counts all 5 spawn points from the start, so none can be walled off, open or not.
+
 ## Working rules
 
 - Each feature gets its own branch from an up-to-date `main`; `main` only holds approved work.

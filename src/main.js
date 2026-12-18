@@ -2,12 +2,16 @@
 //   config.js (numbers)      rng.js (seeded random)   generator.js (the map)
 //   hex.js (maths)           pathing.js (routes)      towers.js (towers and rules)
 //   render.js (drawing)      controller.js (what touches mean)   input.js (raw touches)
+//   combat.js (waves, Grunts, shots)
 
+import { CONFIG } from './config.js';
 import { generateMap } from './generator.js';
 import { randomSeed } from './rng.js';
 import { createGameState } from './towers.js';
 import { computeLayout, draw } from './render.js';
 import { createController } from './controller.js';
+import { startWave, toggleSpeed, advance } from './combat.js';
+import { spawnNotice } from './spawns.js';
 
 const canvas = document.getElementById('game');
 const stage = document.getElementById('stage');
@@ -18,6 +22,14 @@ const messageEl = document.getElementById('message');
 const bottomBar = document.getElementById('bottom-bar');
 const trayTower = document.getElementById('tray-tower');
 const trayCount = document.getElementById('tray-count');
+const trayHint = document.getElementById('tray-hint');
+const hudWave = document.getElementById('hud-wave');
+const hudHp = document.getElementById('hud-hp');
+const hudTowers = document.getElementById('hud-towers');
+const actionButton = document.getElementById('action-button');
+const gameOverEl = document.getElementById('game-over');
+const gameOverScore = document.getElementById('game-over-score');
+const restartButton = document.getElementById('restart-button');
 const ctx = canvas.getContext('2d');
 
 // The game: the map, the towers and the routes (see towers.js). Set by startGame().
@@ -62,12 +74,37 @@ function redraw() {
 
 // --- Screen updates ------------------------------------------------------------
 
+// The text on the screen around the map: the HUD, the tray, the big button, the game over box.
 // The tray shows how many towers are left, and the bar lights up when a tower from the map
 // is dragged over it.
-function updateTray() {
+function updateUi() {
+  const building = state.phase === 'build';
+
+  // HUD (plain text)
+  hudWave.textContent = 'Wave ' + state.wave;
+  hudHp.textContent = 'Castle ' + state.castleHp + '/' + CONFIG.castleHp;
+  hudTowers.textContent = 'Towers ' + state.stock;
+
+  // Tray: greyed out and locked while the enemies are out
   trayCount.textContent = 'x' + state.stock;
   trayTower.classList.toggle('empty', state.stock === 0);
+  bottomBar.classList.toggle('locked', !building);
   bottomBar.classList.toggle('drop-target', !!(view.drag && view.drag.fromTile && view.drag.overTray));
+  // In the build phase the hint warns when new spawn points open, otherwise it says how to play
+  if (building) {
+    trayHint.textContent = spawnNotice(state.wave) || 'Drag a tower onto the map. Drag it back here to take it off.';
+  }
+  else if (state.phase === 'enemy') trayHint.textContent = 'Towers are locked while enemies are out.';
+  else trayHint.textContent = 'The castle has fallen.';
+
+  // The big button: Start wave, or the speed toggle during a wave
+  actionButton.hidden = state.phase === 'gameover';
+  actionButton.classList.toggle('speed', state.phase === 'enemy');
+  actionButton.textContent = building ? 'Start wave' : 'Speed: ' + state.speed + '\u00d7';
+
+  // Game over box
+  gameOverEl.hidden = state.phase !== 'gameover';
+  gameOverScore.textContent = 'Waves survived: ' + state.wavesSurvived;
 }
 
 // The message over the map ("Path blocked", "Cannot build here"). It shows while the
@@ -83,7 +120,30 @@ function hideMessage() {
 
 function refresh() {
   redraw();
-  updateTray();
+  updateUi();
+}
+
+// --- The frame loop ---------------------------------------------------------------
+
+// While a wave is running we redraw about 60 times a second and let the game move forward.
+// In the build phase nothing moves, so we only redraw when something changes (saves battery).
+let looping = false;
+let lastFrame = 0;
+
+function frame(now) {
+  const seconds = (now - lastFrame) / 1000;
+  lastFrame = now;
+  advance(state, seconds); // does nothing unless a wave is running
+  refresh();
+  if (state.phase === 'enemy') requestAnimationFrame(frame);
+  else looping = false;
+}
+
+function startLoop() {
+  if (looping) return;
+  looping = true;
+  lastFrame = performance.now();
+  requestAnimationFrame(frame);
 }
 
 // --- Input -------------------------------------------------------------------
@@ -124,6 +184,27 @@ function startGame(seed) {
 
   refresh();
 }
+
+// The big button: Start wave in the build phase, the speed toggle during a wave.
+actionButton.addEventListener('click', () => {
+  if (state.phase === 'build') {
+    startWave(state);
+    controller.reset(); // forget any half-finished drag or selected tower
+    hideMessage();
+    startLoop();
+  } else if (state.phase === 'enemy') {
+    toggleSpeed(state);
+  }
+  refresh();
+});
+
+// Restart plays the same map again from wave 1 (the New map button makes a different one).
+restartButton.addEventListener('click', () => {
+  state = createGameState(state.map);
+  controller.reset();
+  hideMessage();
+  refresh();
+});
 
 // The buttons in the top bar.
 coordsButton.addEventListener('click', () => {

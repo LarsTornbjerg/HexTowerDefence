@@ -21,10 +21,22 @@ body {
 /* --- Top bar --- */
 
 #toolbar {
+  padding: 4px 8px;
+}
+
+/* The HUD: plain text, three values spread across the width */
+#hud {
+  display: flex;
+  justify-content: space-between;
+  font-size: 15px;
+  font-weight: bold;
+  padding: 2px 2px 4px;
+}
+
+#toolbar-row {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
 }
 
 #seed-label {
@@ -91,14 +103,16 @@ canvas {
 /* --- Bottom bar with the tower tray --- */
 
 #bottom-bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
   box-sizing: border-box;
-  min-height: 72px;
   padding: 8px 12px;
   background: #1b212b;
   border-top: 1px solid #2f3a4d;
+}
+
+#bottom-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 /* While a tower from the map is dragged over the bar, the bar lights up: "let go to put it back" */
@@ -146,7 +160,80 @@ canvas {
 }
 
 #tray-hint {
-  flex: 1;
+  margin-top: 6px;
   font-size: 12px;
   opacity: 0.7;
+}
+
+/* During a wave the tray is greyed out: towers are locked */
+#bottom-bar.locked #tray-tower {
+  opacity: 0.35;
+  cursor: default;
+  pointer-events: none;
+}
+
+/* The big button: "Start wave", then the speed toggle */
+#action-button {
+  flex: 1;
+  height: 56px;
+  font-size: 20px;
+  font-weight: bold;
+  color: #fff;
+  background: #2f8f4e;
+  border: 2px solid #5fe08a;
+  border-radius: 8px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#action-button.speed {
+  background: #2a3342;
+  border-color: #7db2ff;
+}
+
+#action-button[hidden] {
+  display: none;
+}
+
+/* --- Game over --- */
+
+#game-over {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(11, 14, 19, 0.7);
+}
+
+#game-over[hidden] {
+  display: none;
+}
+
+#game-over-box {
+  padding: 24px 32px;
+  text-align: center;
+  background: #1b212b;
+  border: 2px solid #44516a;
+  border-radius: 12px;
+}
+
+#game-over-title {
+  font-size: 28px;
+  font-weight: bold;
+}
+
+#game-over-score {
+  margin: 10px 0 18px;
+  font-size: 18px;
+}
+
+#restart-button {
+  min-width: 140px;
+  min-height: 52px;
+  font-size: 20px;
+  font-weight: bold;
+  color: #fff;
+  background: #2f8f4e;
+  border: 2px solid #5fe08a;
+  border-radius: 8px;
 }

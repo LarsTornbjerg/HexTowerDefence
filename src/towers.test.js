@@ -234,3 +234,17 @@ describe('tower range (GDD: 3, and 4 on a buff tile)', () => {
     expect(tileIndex(0, 0)).toBe(0); // (just checks the helper we use above exists)
   });
 });
+
+describe('the block rule counts every spawn point, open or not (M3)', () => {
+  it('refuses a placement that walls off a spawn point that has not opened yet', () => {
+    const state = makeState();
+    // A second spawn point in the top-left corner that opens later
+    state.map.spawns.push({ col: 0, row: 0 });
+    // Wall off that corner: its neighbours are (1,0), (0,1) and (1,1)? (odd rows shift right)
+    const tilesAround = [{ col: 1, row: 0 }, { col: 0, row: 1 }];
+    expect(placeTower(state, tilesAround[0]).ok).toBe(true);
+    // The last free neighbour of (0,0) is (0,1): closing it would trap the corner spawn point
+    const result = placeTower(state, tilesAround[1]);
+    expect(result).toEqual({ ok: false, reason: 'blocked' });
+  });
+});
