@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
 import { TILE, tileIndex } from './grid.js';
-import { distance } from './hex.js';
+import { distance, neighbors } from './hex.js';
 import { computeFlowField } from './pathing.js';
 import { generateMap, validateMap } from './generator.js';
 
@@ -111,10 +111,38 @@ describe('generateMap', () => {
     }
   });
 
-  it('only makes maps that pass every rule (route, 14-20 steps, 40 buildable, 4 buff near the route)', () => {
+  it('only makes maps that pass every rule (route, 14-20 steps, 40 buildable, 3 buff near the route)', () => {
     for (const map of MAPS) {
       expect(validateMap(map)).toEqual([]);
     }
+  });
+
+  it('has only 4 or 5 buff tiles (fewer buff tiles)', () => {
+    for (const map of MAPS) {
+      expect(countOf(map, 'buff')).toBeGreaterThanOrEqual(4);
+      expect(countOf(map, 'buff')).toBeLessThanOrEqual(5);
+    }
+  });
+
+  it('never puts a rock next to the castle or a spawn point (water, lava and buff may be there)', () => {
+    for (const map of MAPS) {
+      for (const special of [map.castle, ...map.spawns]) {
+        for (const n of neighbors(special.col, special.row)) {
+          expect(map.tiles[n.row][n.col]).not.toBe(TILE.ROCK);
+        }
+      }
+    }
+  });
+
+  it('still lets water, lava and buff appear next to the castle or a spawn point', () => {
+    // Over 60 maps at least one of each shows up there (the rule only bans rock)
+    const seen = new Set();
+    for (const map of MAPS) {
+      for (const special of [map.castle, ...map.spawns]) {
+        for (const n of neighbors(special.col, special.row)) seen.add(map.tiles[n.row][n.col]);
+      }
+    }
+    expect(seen.has(TILE.WATER) || seen.has(TILE.LAVA) || seen.has(TILE.BUFF)).toBe(true);
   });
 
   it('finds a map quickly: well inside the attempt limit', () => {
@@ -163,6 +191,17 @@ describe('validateMap', () => {
     for (let col = 0; col < CONFIG.mapCols; col++) map.tiles[5][col] = TILE.ROCK;
     const problems = validateMap(map);
     expect(problems).toContain('no route from the first spawn point');
+  });
+
+  it('rejects a rock next to the castle or a spawn point, but not water', () => {
+    const map = openMap();
+    map.tiles[10][3] = TILE.ROCK; // next to the castle at (3, 11)
+    expect(validateMap(map).some((p) => p.includes('a rock touches'))).toBe(true);
+
+    const withWater = openMap();
+    withWater.tiles[10][3] = TILE.WATER;
+    withWater.tiles[1][3] = TILE.LAVA; // next to the spawn at (3, 0)
+    expect(validateMap(withWater).some((p) => p.includes('a rock touches'))).toBe(false);
   });
 
   it('rejects a map with too few buildable tiles', () => {

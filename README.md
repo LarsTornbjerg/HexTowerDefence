@@ -81,6 +81,12 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 - An upgrade can never block a route. A map-to-map upgrade also frees the tile the dragged tower stood on, so it reshapes the maze.
 - A moved tower keeps its level. An upgraded tower cannot be dragged back to the tray (the tray only remembers types, so the upgrade would be lost): the bar shows a message instead.
 
+## Map generation (terrain)
+
+- Each map is built from its seed in attempts (`seed#1`, `seed#2` ...); a candidate that breaks a rule is thrown away. Rock, water and lava are placed in clusters that start near the straight line from spawn to castle (to bend the route), then buff tiles are placed in clusters near the real route, and finally the other spawn points. Sizes and shares are in `generator` in `src/config.js`.
+- Buff tiles are rare: 4 or 5 per map (4-6% of the tiles), and at least 3 of them lie within 3 tiles of the starting route.
+- No rock ever touches the castle or a spawn point, so they can't be walled in. Water, lava and buff tiles may be next to them.
+
 ## Working rules
 
 - Each feature gets its own branch from an up-to-date `main`; `main` only holds approved work.

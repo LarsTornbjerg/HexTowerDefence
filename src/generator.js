@@ -31,6 +31,13 @@ function isEdge(tile) {
   );
 }
 
+// Does any tile next to `tile` hold a rock?
+// Rule: no rock may touch the castle or a spawn point, so they are never walled in.
+// (Water, lava and buff tiles may touch them.)
+function touchesRock(tiles, tile) {
+  return neighbors(tile.col, tile.row).some((n) => tiles[n.row][n.col] === TILE.ROCK);
+}
+
 // Split `total` tiles into cluster sizes between minSize and maxSize.
 // Example: 7 water tiles with sizes 2 to 5 could become [3, 4] or [2, 5] or [5, 2].
 function planClusterSizes(total, minSize, maxSize, rng) {
@@ -78,9 +85,17 @@ function buildCandidate(seed, attempt) {
     return tiles[tile.row][tile.col] === TILE.NORMAL && !keepClear.has(tileIndex(tile.col, tile.row));
   }
 
+  // The tiles that touch the castle or the first spawn point: no rock goes there.
+  // (The other spawn points are picked later, and pickSpawns avoids tiles that touch a rock.)
+  const noRock = new Set();
+  for (const special of [castle, spawn]) {
+    for (const n of neighbors(special.col, special.row)) noRock.add(tileIndex(n.col, n.row));
+  }
+
   // Rocks should be scattered singles and pairs, so a rock may not touch another cluster of rocks.
   // `cluster` is the tiles of the rock cluster we are building right now.
   function rockFits(tile, cluster) {
+    if (noRock.has(tileIndex(tile.col, tile.row))) return false;
     for (const n of neighbors(tile.col, tile.row)) {
       const inCluster = cluster.some((c) => c.col === n.col && c.row === n.row);
       if (tiles[n.row][n.col] === TILE.ROCK && !inCluster) return false;
@@ -171,9 +186,9 @@ function buildCandidate(seed, attempt) {
 
 // Pick the other spawn points (the first one is already chosen). Returns the whole list of
 // spawn points in the order they open, or null if no good places were found.
-// A spawn point must be: on the map edge, in the top half of the map, on normal ground, able to
-// reach the castle, far enough from the castle, and far enough from every other spawn point
-// (4 tiles, see config.js).
+// A spawn point must be: on the map edge, in the top half of the map, on normal ground with no
+// rock next to it, able to reach the castle, far enough from the castle, and far enough from
+// every other spawn point (4 tiles, see config.js).
 function pickSpawns(tiles, castle, firstSpawn, rng) {
   const settings = CONFIG.generator.spread;
   const field = computeFlowField(tiles, castle, new Set());
@@ -184,6 +199,7 @@ function pickSpawns(tiles, castle, firstSpawn, rng) {
       t.row <= settings.lastRow &&
       tiles[t.row][t.col] === TILE.NORMAL &&
       field[tileIndex(t.col, t.row)] !== Infinity &&
+      !touchesRock(tiles, t) &&
       distance(t.col, t.row, castle.col, castle.row) >= settings.minCastleDistance &&
       !(t.col === firstSpawn.col && t.row === firstSpawn.row)
   );
@@ -233,6 +249,13 @@ export function validateMap(map) {
     }
   }
 
+  // 1c. No rock touches the castle or a spawn point.
+  for (const special of [map.castle, ...map.spawns]) {
+    if (touchesRock(map.tiles, special)) {
+      problems.push('a rock touches the tile at ' + special.col + ',' + special.row);
+    }
+  }
+
   // 2. Enough tiles to build on (normal or buff, not counting the castle and spawn points).
   let buildable = 0;
   for (const t of allTiles()) {
@@ -244,7 +267,7 @@ export function validateMap(map) {
   }
   if (buildable < settings.minBuildable) problems.push('only ' + buildable + ' buildable tiles');
 
-  // 3. At least 4 buff tiles near the starting route.
+  // 3. At least 3 buff tiles near the starting route (settings.buffNearPath.count).
   if (route !== null) {
     let nearBuff = 0;
     for (const t of allTiles()) {

@@ -36,7 +36,7 @@ export const CONFIG = {
       rock: [0.1, 0.14],
       water: [0.03, 0.05],
       lava: [0.02, 0.04],
-      buff: [0.08, 0.1],
+      buff: [0.04, 0.06], // 4 to 5 tiles (fewer buff tiles: they were too common at 8-10%)
     },
     // Size of one cluster of each terrain: [smallest, biggest] number of tiles
     clusterSize: {
@@ -55,7 +55,8 @@ export const CONFIG = {
     // At least this many tiles must be buildable (normal or buff, not castle or spawn)
     minBuildable: 40,
     // At least `count` buff tiles must lie within `distance` tiles of the starting route
-    buffNearPath: { count: 4, distance: 3 },
+    buffNearPath: { count: 3, distance: 3 },
+    // (Rock is never placed on a tile that touches the castle or a spawn point: see generator.js)
     // The map has `count` spawn points in total (the first one included), all on the map edge and
     // all in the top half of the map: only rows 0 to `lastRow` (rows 0 to 5 of 12).
     // They are at least `minDistance` tiles from each other and at least `minCastleDistance`
