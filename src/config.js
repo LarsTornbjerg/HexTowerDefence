@@ -56,7 +56,7 @@ export const CONFIG = {
     minBuildable: 40,
     // At least `count` buff tiles must lie within `distance` tiles of the starting route
     buffNearPath: { count: 3, distance: 3 },
-    // (Rock is never placed on a tile that touches the castle or a spawn point: see generator.js)
+    // (Rock, water and lava are never placed on a tile that touches the castle or a spawn point: see generator.js)
     // The map has `count` spawn points in total (the first one included), all on the map edge and
     // all in the top half of the map: only rows 0 to `lastRow` (rows 0 to 5 of 12).
     // They are at least `minDistance` tiles from each other and at least `minCastleDistance`

@@ -85,7 +85,7 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 
 - Each map is built from its seed in attempts (`seed#1`, `seed#2` ...); a candidate that breaks a rule is thrown away. Rock, water and lava are placed in clusters that start near the straight line from spawn to castle (to bend the route), then buff tiles are placed in clusters near the real route, and finally the other spawn points. Sizes and shares are in `generator` in `src/config.js`.
 - Buff tiles are rare: 4 or 5 per map (4-6% of the tiles), and at least 3 of them lie within 3 tiles of the starting route.
-- No rock ever touches the castle or a spawn point, so they can't be walled in. Water, lava and buff tiles may be next to them.
+- The tiles next to the castle and next to every spawn point are plain ground or buff only: no rock, water or lava, so they can't be walled in or slowed down, and towers can be built there.
 
 ## Working rules
 
