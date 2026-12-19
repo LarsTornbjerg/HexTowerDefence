@@ -51,7 +51,7 @@ function gruntAt(state, row, hp = 1000) {
 describe('the tray with tower types', () => {
   it('starts with Arrow towers only', () => {
     const state = createGameState(makeState().map);
-    expect(state.tray).toEqual(['arrow', 'arrow', 'arrow', 'arrow']);
+    expect(state.tray).toEqual(['arrow', 'arrow']);
   });
 
   it('places the type that was asked for, and refuses a type the tray does not have', () => {
@@ -79,10 +79,10 @@ describe('the tray with tower types', () => {
 describe('range and aura tiles', () => {
   it('gives every type its range or radius, plus 1 on a buff tile', () => {
     const state = makeState((t) => (t[6][2] = TILE.BUFF));
-    expect(towerRange(state.map, 3, 6, 'arrow')).toBe(3);
-    expect(towerRange(state.map, 2, 6, 'arrow')).toBe(4);
-    expect(towerRange(state.map, 3, 6, 'mortar')).toBe(4);
-    expect(towerRange(state.map, 2, 6, 'mortar')).toBe(5);
+    expect(towerRange(state.map, 3, 6, 'arrow')).toBe(2);
+    expect(towerRange(state.map, 2, 6, 'arrow')).toBe(3);
+    expect(towerRange(state.map, 3, 6, 'mortar')).toBe(2);
+    expect(towerRange(state.map, 2, 6, 'mortar')).toBe(3);
     expect([3, 6].map((col) => towerRange(state.map, col, 6, 'buffing'))).toEqual([1, 1]);
     expect(towerRange(state.map, 2, 6, 'buffing')).toBe(2);
     expect(towerRange(state.map, 3, 6, 'frost')).toBe(2);
@@ -116,10 +116,10 @@ describe('range and aura tiles', () => {
 describe('the Mortar', () => {
   it('hurts the target and every Grunt within 1 tile of it, not the ones further away', () => {
     const state = makeState();
-    build(state, 'mortar', 3, 3);
+    build(state, 'mortar', 3, 5);
     startEmptyWave(state);
     const near = gruntAt(state, 6);
-    const target = gruntAt(state, 7); // furthest along and in range 4
+    const target = gruntAt(state, 7); // furthest along and in range 2
     const far = gruntAt(state, 9); // out of range, and 2 tiles from the target
     step(state, CONFIG.tick);
     expect(target.hp).toBe(1000 - 25);

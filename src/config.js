@@ -79,7 +79,7 @@ export const CONFIG = {
   ],
 
   // --- Towers (GDD: Towers, Tower variants, Economy) ---
-  startingTowers: 4, // all Arrow towers
+  startingTowers: 2, // all Arrow towers
   towersPerWave: 2, // towers drawn at random into the tray when a wave ends
   tower: {
     buffRangeBonus: 1, // extra range for an Arrow or Mortar tower standing on a buff tile
@@ -104,13 +104,13 @@ export const CONFIG = {
   towerTypes: {
     arrow: {
       name: 'Arrow', letter: 'A', shape: 'circle', weight: 40,
-      damage: 10, shotsPerSecond: 1, range: 3, splash: 0,
-      description: 'Arrow: shoots one Grunt for 10 damage every second. Range 3.',
+      damage: 10, shotsPerSecond: 1, range: 2, splash: 0,
+      description: 'Arrow: shoots one Grunt for 10 damage every second. Range 2.',
     },
     mortar: {
       name: 'Mortar', letter: 'M', shape: 'square', weight: 20,
-      damage: 25, shotsPerSecond: 0.5, range: 4, splash: 1,
-      description: 'Mortar: 25 damage to a Grunt and every Grunt next to it, every 2 seconds. Range 4.',
+      damage: 25, shotsPerSecond: 0.5, range: 2, splash: 1,
+      description: 'Mortar: 25 damage to a Grunt and every Grunt next to it, every 2 seconds. Range 2.',
     },
     buffing: {
       name: 'Buffing', letter: 'B', shape: 'hexagon', weight: 15,
@@ -133,7 +133,7 @@ export const CONFIG = {
   castleHp: 20,
   grunt: {
     hp: 30, // health at wave 1
-    hpGrowth: 0.12, // each wave the health grows by this share (compound)
+    hpGrowth: 0.14, // each wave the health grows by this share (compound)
     tilesPerSecond: 1, // speed on normal ground
     lavaDamage: 0.3, // share of max HP lost on entering each lava tile
     castleDamage: 1, // castle HP lost per Grunt that arrives

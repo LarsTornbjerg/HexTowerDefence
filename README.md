@@ -53,18 +53,18 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 
 ## Balance (after the first playtest)
 
-- You start with 4 towers (2 more after each wave).
+- You start with 2 towers (2 more after each wave).
 - Water and lava are rare now (about 3-4 and 2-3 tiles) but hit harder: water takes 3 seconds to cross instead of 2, and each lava tile costs a Grunt 30% of its health instead of 10%.
 
 ## Tower variants (M4)
 
-- There are five tower types, all defined in `towerTypes` in `src/config.js` (a new type is a config entry plus a few lines of code). You start with 4 Arrow towers; when a wave ends, 2 towers are drawn at random (Arrow 40%, Mortar 20%, Buffing 15%, Frost 15%, Stun 10%). The draw comes from the map's seed, so Restart gives the same towers.
+- There are five tower types, all defined in `towerTypes` in `src/config.js` (a new type is a config entry plus a few lines of code). You start with 2 Arrow towers; when a wave ends, 2 towers are drawn at random (Arrow 40%, Mortar 20%, Buffing 15%, Frost 15%, Stun 10%). The draw comes from the map's seed, so Restart gives the same towers.
 - Each type has its own shape, colour and letter, in the tray and on the map. Tap a tray tile, or drag or tap a tower on the map, to read what it does under the tray.
 
 | Tower | Shape | What it does |
 | --- | --- | --- |
-| **A** Arrow | circle | 10 damage a second to the Grunt furthest along its route, range 3 |
-| **M** Mortar | square | 25 damage to that Grunt and every Grunt within 1 tile of it, every 2 seconds, range 4 |
+| **A** Arrow | circle | 10 damage a second to the Grunt furthest along its route, range 2 |
+| **M** Mortar | square | 25 damage to that Grunt and every Grunt within 1 tile of it, every 2 seconds, range 2 |
 | **B** Buffing | hexagon | Arrow and Mortar towers on the 6 tiles around it do 25% more damage (they show a small gold **+**) |
 | **F** Frost | diamond | Grunts within 2 tiles walk 40% slower |
 | **S** Stun | triangle | every 5 seconds, Grunts within 1 tile are stopped for 1 second (a stunned Grunt has a purple outline) |

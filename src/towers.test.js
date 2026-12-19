@@ -36,10 +36,10 @@ function buildWall(state, row, gap) {
 }
 
 describe('createGameState', () => {
-  it('starts with 4 towers in the tray and none on the map (balance pass)', () => {
+  it('starts with 2 towers in the tray and none on the map (balance pass)', () => {
     const state = createGameState(makeState().map);
-    expect(state.tray.length).toBe(4);
-    expect(CONFIG.startingTowers).toBe(4);
+    expect(state.tray.length).toBe(2);
+    expect(CONFIG.startingTowers).toBe(2);
     expect(state.towers.size).toBe(0);
   });
 
@@ -219,19 +219,19 @@ describe('previewRoutes', () => {
   });
 });
 
-describe('tower range (GDD: 3, and 4 on a buff tile)', () => {
-  it('is 3 on normal ground and 4 on a buff tile', () => {
+describe('tower range (balance: 2, and 3 on a buff tile)', () => {
+  it('is 2 on normal ground and 3 on a buff tile', () => {
     const state = makeState((t) => { t[6][2] = TILE.BUFF; });
-    expect(towerRange(state.map, 3, 6)).toBe(3);
-    expect(towerRange(state.map, 2, 6)).toBe(4);
+    expect(towerRange(state.map, 3, 6)).toBe(2);
+    expect(towerRange(state.map, 2, 6)).toBe(3);
   });
 
   it('covers every tile within that distance', () => {
     const state = makeState();
     const tiles = tilesInRange(state.map, 3, 6);
     expect(tiles.some((t) => t.col === 3 && t.row === 6)).toBe(true); // its own tile
-    expect(tiles.some((t) => t.col === 3 && t.row === 9)).toBe(true); // 3 rows away
-    expect(tiles.some((t) => t.col === 3 && t.row === 10)).toBe(false); // 4 rows away
+    expect(tiles.some((t) => t.col === 3 && t.row === 8)).toBe(true); // 2 rows away
+    expect(tiles.some((t) => t.col === 3 && t.row === 9)).toBe(false); // 3 rows away
     expect(tileIndex(0, 0)).toBe(0); // (just checks the helper we use above exists)
   });
 });

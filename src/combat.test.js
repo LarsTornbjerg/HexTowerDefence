@@ -68,10 +68,10 @@ describe('wave numbers (GDD: Enemies and waves)', () => {
     expect(waveSize(5)).toBe(16);
   });
 
-  it('Grunt health is 30 at wave 1 and grows 12% per wave', () => {
+  it('Grunt health is 30 at wave 1 and grows 14% per wave', () => {
     expect(gruntHealth(1)).toBe(30);
-    expect(gruntHealth(2)).toBeCloseTo(33.6, 5);
-    expect(gruntHealth(3)).toBeCloseTo(30 * 1.12 * 1.12, 5);
+    expect(gruntHealth(2)).toBeCloseTo(34.2, 5);
+    expect(gruntHealth(3)).toBeCloseTo(30 * 1.14 * 1.14, 5);
   });
 });
 
@@ -255,6 +255,7 @@ describe('towers shooting', () => {
   // A tower at (3,6) and a wave with no queued Grunts. The test Grunts walk down column 2,
   // next to the tower (a Grunt never walks through a tower tile). From the tower, column 2 is
   // 4 tiles away at rows 2 and 10, 3 tiles at rows 3 and 9, and 2 tiles at rows 4 and 8.
+  // An Arrow reaches 2 tiles (3 from a buff tile), so rows 4 to 8 are in range.
   function towerState(change) {
     const state = makeState(change);
     expect(placeTower(state, { col: 3, row: 6 }).ok).toBe(true);
@@ -265,14 +266,14 @@ describe('towers shooting', () => {
 
   it('hits a Grunt in range for 10 damage', () => {
     const state = towerState();
-    const grunt = addGrunt(state, side(3, 11)); // starts 3 tiles away
+    const grunt = addGrunt(state, side(4, 11)); // starts 2 tiles away
     step(state, CONFIG.tick);
     expect(grunt.hp).toBe(20);
   });
 
   it('shoots once per second', () => {
     const state = towerState();
-    const grunt = addGrunt(state, side(3, 11));
+    const grunt = addGrunt(state, side(4, 11));
     step(state, CONFIG.tick);
     expect(grunt.hp).toBe(20);
     run(state, 0.5);
@@ -288,19 +289,19 @@ describe('towers shooting', () => {
     expect(grunt.hp).toBe(30);
   });
 
-  it('reaches 3 tiles, or 4 from a buff tile', () => {
+  it('reaches 2 tiles, or 3 from a buff tile', () => {
     const plain = towerState();
-    const a = addGrunt(plain, side(9, 11)); // 3 tiles away: in range
+    const a = addGrunt(plain, side(8, 11)); // 2 tiles away: in range
     step(plain, CONFIG.tick);
     expect(a.hp).toBe(20);
 
     const normal = towerState();
-    const b = addGrunt(normal, side(10, 11)); // 4 tiles away: out of range of a normal tile
+    const b = addGrunt(normal, side(9, 11)); // 3 tiles away: out of range of a normal tile
     step(normal, CONFIG.tick);
     expect(b.hp).toBe(30);
 
     const buff = towerState((t) => (t[6][3] = TILE.BUFF));
-    const c = addGrunt(buff, side(10, 11)); // ...but in range of a tower on a buff tile
+    const c = addGrunt(buff, side(9, 11)); // ...but in range of a tower on a buff tile
     step(buff, CONFIG.tick);
     expect(c.hp).toBe(20);
   });
@@ -317,7 +318,7 @@ describe('towers shooting', () => {
   it('a Grunt that dies is removed, and no reward is given', () => {
     const state = towerState();
     const stock = state.tray.length;
-    addGrunt(state, side(3, 11), 10); // one shot kills it
+    addGrunt(state, side(4, 11), 10); // one shot kills it
     addGrunt(state, side(0, 11)); // far away, so the wave goes on
     step(state, CONFIG.tick);
     expect(state.enemies.length).toBe(1);
@@ -327,7 +328,7 @@ describe('towers shooting', () => {
 
   it('draws each shot as a line that disappears after a moment', () => {
     const state = towerState();
-    addGrunt(state, side(3, 11));
+    addGrunt(state, side(4, 11));
     step(state, CONFIG.tick);
     expect(state.shots.length).toBe(1);
     run(state, CONFIG.shotDuration + 0.05);
@@ -418,7 +419,7 @@ describe('the end of a wave', () => {
     const state = makeState();
     expect(placeTower(state, { col: 3, row: 6 }).ok).toBe(true);
     startEmptyWave(state);
-    addGrunt(state, column(3, 11, 2), 10);
+    addGrunt(state, column(4, 11, 2), 10);
     step(state, CONFIG.tick);
     expect(state.phase).toBe('build');
     expect(state.castleHp).toBe(20);
