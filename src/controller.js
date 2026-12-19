@@ -24,6 +24,7 @@ import {
   removeTower,
   hasTower,
   towerTypeAt,
+  levelAt,
 } from './towers.js';
 
 // The short message for a refused placement on `tile`, or null if there is nothing to say.
@@ -33,13 +34,14 @@ function reasonText(reason, state, tile) {
   if (reason === 'castle') return "Can't build on the castle";
   if (reason === 'spawn') return "Can't build on a spawn point";
   if (reason === 'occupied') return 'There is already a tower here';
+  if (reason === 'maxlevel') return 'Already level ' + CONFIG.tower.maxLevel;
   if (reason === 'terrain') return "Can't build on " + state.map.tiles[tile.row][tile.col];
   return null;
 }
 
 // elements: { canvas, trayEl (one .tray-tower tile per tower), bottomBarEl }
 // getState() = the current game state, getLayout() = the current map layout,
-// view = the object render.js reads, ui = { refresh, showMessage, hideMessage }
+// view = the object render.js reads, ui = { refresh, showMessage(text, good), hideMessage }
 export function createController({ canvas, trayEl, bottomBarEl, getState, getLayout, view, ui }) {
   // The press that is happening right now (null when nothing is pressed):
   //   { source: 'tray' | 'map', startX, startY, tile, fromTile, type, dragging }
@@ -78,10 +80,13 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
     const finger = toCanvas(info);
 
     // The tower can be dropped back in the tray by letting go anywhere on the bottom bar.
-    const overTray = isOver(bottomBarEl, info);
+    // Except an upgraded tower: the tray does not remember levels, so it would lose them.
+    const aboveTray = isOver(bottomBarEl, info);
+    const trayRefused = aboveTray && fromTile !== null && levelAt(state, fromTile) > 1;
+    const overTray = aboveTray && !trayRefused;
     // The tower is drawn under the finger, so the target is the tile under the finger.
-    const target = overTray ? null : tileAtCanvas(finger.x, finger.y);
-    const check = target ? checkPlacement(state, target, fromTile) : null;
+    const target = aboveTray ? null : tileAtCanvas(finger.x, finger.y);
+    const check = target ? checkPlacement(state, target, fromTile, type) : null;
 
     // Live route preview: as it would be if the tower landed here (or, if it
     // cannot land here, with the tower lifted off its old tile).
@@ -90,9 +95,12 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
     view.drag = { fromTile, type, ghost: finger, target, check, overTray };
     view.previewRoutes = preview ? preview.routes : null;
 
-    // Tell the player right away, while hovering, why a tile is refused.
+    // Tell the player right away, while hovering, why a tile is refused, or that this drop
+    // is an upgrade (shown in green).
     const text = check && !check.ok ? reasonText(check.reason, state, target) : null;
     if (text) ui.showMessage(text);
+    else if (check && check.upgrade) ui.showMessage('Upgrade to level ' + (levelAt(state, target) + 1), true);
+    else if (trayRefused) ui.showMessage("Upgraded towers can't go back in the tray");
     else ui.hideMessage();
     ui.refresh();
   }

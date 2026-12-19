@@ -7,6 +7,8 @@
 // The game state is a plain object:
 //   map    = the map from generator.js
 //   towers = a Map: tile index -> tower type id ('arrow', 'mortar', ...), for every tower on the map
+//   levels = a Map: tile index -> level (2 or 3) of the towers that have been upgraded.
+//            A tower that is not in this Map is level 1. Only towers on the map have a level.
 //   tray   = a list of the type ids of the towers still in the tray, in tray order (M4)
 //   field  = the flow field (cost to castle per tile) with the current towers
 //   routes = a list of { spawn, route, cost }, one per spawn point
@@ -28,6 +30,7 @@ export function createGameState(map) {
   const state = {
     map,
     towers: new Map(),
+    levels: new Map(),
     tray: new Array(CONFIG.startingTowers).fill('arrow'), // the starting stock is Arrow towers only (GDD)
     field: null,
     routes: [],
@@ -68,6 +71,16 @@ export function towerTypeAt(state, tile) {
   return state.towers.get(tileIndex(tile.col, tile.row));
 }
 
+// The level (1 to 3) of the tower on the tile with this index. Level 1 if it was never upgraded.
+export function levelOfIndex(state, index) {
+  return state.levels.get(index) || 1;
+}
+
+// The level (1 to 3) of the tower on this tile ({ col, row }).
+export function levelAt(state, tile) {
+  return levelOfIndex(state, tileIndex(tile.col, tile.row));
+}
+
 // How far a tower of type `type` on this tile reaches, in tiles: the shooting range of an Arrow
 // (3) or Mortar (4), or the radius of a Buffing (1), Frost (2) or Stun (1) tower.
 // Every type reaches 1 tile further when it stands on a buff tile.
@@ -102,9 +115,14 @@ export function previewRoutes(state, fromTile, toTile) {
 }
 
 // Can a tower go on `tile`? `fromTile` is the tile it is being moved from (null if it
-// comes from the tray). Returns { ok: true } or { ok: false, reason } where reason is
-// 'locked', 'outside', 'castle', 'spawn', 'terrain', 'occupied' or 'blocked'.
-export function checkPlacement(state, tile, fromTile) {
+// comes from the tray). `type` is the type of the tower when it comes from the tray (a tower
+// from the map has its type on its own tile).
+// Returns { ok: true } or { ok: false, reason } where reason is 'locked', 'outside', 'castle',
+// 'spawn', 'terrain', 'occupied', 'blocked' or 'maxlevel'.
+// A tower dropped on a tower of the SAME type is an upgrade: { ok: true, upgrade: true }.
+// (An upgrade never changes which tiles are walls, except that it frees the tile the dragged
+// tower came from, so it can never block a route and needs no route check.)
+export function checkPlacement(state, tile, fromTile, type) {
   const { map } = state;
   // Towers can only be changed in the build phase (GDD: placement is locked during a wave)
   if (state.phase !== 'build') return { ok: false, reason: 'locked' };
@@ -122,6 +140,11 @@ export function checkPlacement(state, tile, fromTile) {
 
   const isOwnTile = fromTile && fromTile.col === tile.col && fromTile.row === tile.row;
   if (hasTower(state, tile) && !isOwnTile) {
+    const draggedType = fromTile ? towerTypeAt(state, fromTile) : type;
+    if (draggedType && draggedType === towerTypeAt(state, tile)) {
+      if (levelAt(state, tile) >= CONFIG.tower.maxLevel) return { ok: false, reason: 'maxlevel' };
+      return { ok: true, upgrade: true };
+    }
     return { ok: false, reason: 'occupied' };
   }
 
@@ -142,30 +165,53 @@ export function addToTray(state, type) {
 export function placeTower(state, tile, type = 'arrow') {
   const inTray = state.tray.indexOf(type);
   if (inTray === -1) return { ok: false, reason: 'empty' };
-  const check = checkPlacement(state, tile, null);
+  const check = checkPlacement(state, tile, null, type);
   if (!check.ok) return check;
-  state.towers.set(tileIndex(tile.col, tile.row), type);
   state.tray.splice(inTray, 1);
+  if (check.upgrade) {
+    raiseLevel(state, tile); // the tower from the tray is used up
+  } else {
+    state.towers.set(tileIndex(tile.col, tile.row), type);
+  }
   refreshRoutes(state);
   return check;
 }
 
 // Move the tower on `from` to `to`. Returns the check result.
+// If `to` holds a tower of the same type this is an upgrade instead: the tower from `from` is
+// used up and the one on `to` goes up a level.
 export function moveTower(state, from, to) {
   const check = checkPlacement(state, to, from);
   if (!check.ok) return check;
-  const type = state.towers.get(tileIndex(from.col, from.row));
-  state.towers.delete(tileIndex(from.col, from.row));
-  state.towers.set(tileIndex(to.col, to.row), type);
+  const fromIndex = tileIndex(from.col, from.row);
+  const type = state.towers.get(fromIndex);
+  const level = levelOfIndex(state, fromIndex);
+  state.towers.delete(fromIndex);
+  state.levels.delete(fromIndex);
+  if (check.upgrade) {
+    raiseLevel(state, to);
+  } else {
+    // A moved tower keeps its level
+    state.towers.set(tileIndex(to.col, to.row), type);
+    if (level > 1) state.levels.set(tileIndex(to.col, to.row), level);
+  }
   refreshRoutes(state);
   return check;
 }
 
-// Take the tower on `tile` off the map and back into the tray. Always allowed:
-// removing a wall can never close a route.
+// The tower on `tile` goes up one level (the caller has already checked it is below the maximum).
+function raiseLevel(state, tile) {
+  const index = tileIndex(tile.col, tile.row);
+  state.levels.set(index, levelOfIndex(state, index) + 1);
+}
+
+// Take the tower on `tile` off the map and back into the tray. Always allowed for a level 1
+// tower: removing a wall can never close a route. An upgraded tower cannot go back, because the
+// tray does not remember levels and the upgrade would be lost.
 export function removeTower(state, tile) {
   if (state.phase !== 'build') return false;
   if (!hasTower(state, tile)) return false;
+  if (levelAt(state, tile) > 1) return false;
   const type = state.towers.get(tileIndex(tile.col, tile.row));
   state.towers.delete(tileIndex(tile.col, tile.row));
   addToTray(state, type);

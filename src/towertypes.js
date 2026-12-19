@@ -19,6 +19,12 @@ export function attacks(id) {
   return typeOf(id).damage > 0;
 }
 
+// How many times stronger a tower of this level is: level 1 = 1, level 2 = 1.5, level 3 = 2
+// (GDD: Tower upgrades). Damage, aura strength and stun time are multiplied by this.
+export function levelFactor(level) {
+  return 1 + CONFIG.tower.levelBonus * (level - 1);
+}
+
 // Sort a tray (a list of type ids) into tray order.
 export function sortTray(tray) {
   const order = typeIds();

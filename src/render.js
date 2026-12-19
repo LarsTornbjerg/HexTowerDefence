@@ -4,7 +4,7 @@
 import { CONFIG } from './config.js';
 import { hexToPixel, hexCorners, hexWidth, mapPixelSize, rangeRadius } from './hex.js';
 import { tileFromIndex } from './grid.js';
-import { towerRange, towerTypeAt } from './towers.js';
+import { towerRange, towerTypeAt, levelOfIndex } from './towers.js';
 import { enemyPosition } from './combat.js';
 import { attacks } from './towertypes.js';
 import { tilesAround, damageMultiplier } from './effects.js';
@@ -331,6 +331,18 @@ export function draw(ctx, width, height, layout, state, view) {
       ctx.setLineDash([]);
     } else {
       drawTowerShape(ctx, c.x, c.y, size, colors.towerTypes[typeId], typeId);
+      // An upgraded tower has one white dot per level along its bottom (level 2 = 2, level 3 = 3)
+      const level = levelOfIndex(state, index);
+      for (let i = 0; i < level && level > 1; i++) {
+        const dx = (i - (level - 1) / 2) * size * 0.3;
+        ctx.beginPath();
+        ctx.arc(c.x + dx, c.y + size * 0.55, size * 0.11, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = colors.towerOutline;
+        ctx.stroke();
+      }
       // A small gold "+" shows that a Buffing tower makes this tower's shots stronger
       if (attacks(typeId) && damageMultiplier(state, tile) > 1) {
         const bx = c.x + size * 0.45;

@@ -82,6 +82,12 @@ export const CONFIG = {
   towersPerWave: 2, // towers drawn at random into the tray when a wave ends
   tower: {
     buffRangeBonus: 1, // extra range for an Arrow or Mortar tower standing on a buff tile
+    // Upgrades: drop a tower on another of the same type to raise its level by 1.
+    maxLevel: 3, // every tower has levels 1, 2 and 3
+    // Each level above 1 makes a tower this much stronger (0.5: level 2 = x1.5, level 3 = x2).
+    // It applies to damage, aura strength (Buffing bonus, Frost slow) and Stun time.
+    // Range and radius do NOT grow with the level.
+    levelBonus: 0.5,
   },
   // One entry per tower type (M4). The ORDER here is the order of the tray. A type is
   // described by which of these it has:

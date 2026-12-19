@@ -96,6 +96,11 @@ canvas {
   transition: opacity 0.1s;
 }
 
+/* A green message means "this drop is allowed and does something" (an upgrade) */
+#message.good {
+  background: rgba(40, 150, 80, 0.92);
+}
+
 #message.visible {
   opacity: 1;
 }

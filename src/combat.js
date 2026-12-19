@@ -13,9 +13,9 @@
 import { CONFIG } from './config.js';
 import { tileIndex, tileFromIndex } from './grid.js';
 import { distance } from './hex.js';
-import { towerRange, addToTray } from './towers.js';
+import { towerRange, addToTray, levelOfIndex } from './towers.js';
 import { pickActiveSpawns } from './spawns.js';
-import { typeOf, attacks, drawTowerTypes } from './towertypes.js';
+import { typeOf, attacks, drawTowerTypes, levelFactor } from './towertypes.js';
 import { damageMultiplier, slowAt } from './effects.js';
 
 // --- Numbers that depend on the wave -------------------------------------------
@@ -214,10 +214,12 @@ function pulseStunTowers(state, dt) {
     state.pulses.set(index, left + pulse.every);
     const tile = tileFromIndex(index);
     const radius = towerRange(state.map, tile.col, tile.row, id); // 1 more on a buff tile
+    // A higher level stuns for longer (1 s -> 1.5 s -> 2 s)
+    const duration = pulse.duration * levelFactor(levelOfIndex(state, index));
     for (const enemy of state.enemies) {
       const at = enemyTile(enemy);
       if (enemy.stun <= 0 && distance(tile.col, tile.row, at.col, at.row) <= radius) {
-        enemy.stun = pulse.duration;
+        enemy.stun = duration;
       }
     }
     // The ring is drawn around the tower for a moment (a position on its own tile)
@@ -257,8 +259,9 @@ function fireTowers(state, dt) {
     if (!target) continue;
 
     // Shoot: the hit lands at once, and a short line is drawn for a moment.
-    // A Buffing tower next to this one makes the shot stronger.
-    const damage = type.damage * damageMultiplier(state, tile);
+    // A Buffing tower next to this one makes the shot stronger, and so does a higher level
+    // (level 2 = x1.5, level 3 = x2). The two multiply.
+    const damage = type.damage * damageMultiplier(state, tile) * levelFactor(levelOfIndex(state, index));
     state.shots.push({ from: tile, at: enemyPosition(target), age: 0, type: id });
 
     // A single target, or (Mortar) the target and every Grunt within `splash` tiles of it

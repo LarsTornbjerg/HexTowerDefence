@@ -12,7 +12,7 @@ import { computeLayout, draw } from './render.js';
 import { createController } from './controller.js';
 import { startWave, toggleSpeed, advance } from './combat.js';
 import { spawnNotice } from './spawns.js';
-import { towerTypeAt } from './towers.js';
+import { towerTypeAt, levelAt } from './towers.js';
 import { typeOf } from './towertypes.js';
 
 const canvas = document.getElementById('game');
@@ -76,6 +76,15 @@ function redraw() {
 
 // --- Screen updates ------------------------------------------------------------
 
+// What a tower's level means, for the hint under the tray (GDD: Tower upgrades).
+function levelText(level) {
+  const max = CONFIG.tower.maxLevel;
+  const stronger = Math.round(CONFIG.tower.levelBonus * (level - 1) * 100);
+  if (level >= max) return 'Level ' + level + ' of ' + max + ' (max): ' + stronger + '% stronger.';
+  if (level === 1) return 'Level 1 of ' + max + '. Drop another one of the same type on it to upgrade.';
+  return 'Level ' + level + ' of ' + max + ': ' + stronger + '% stronger. One more upgrade is possible.';
+}
+
 // The text on the screen around the map: the HUD, the tray, the big button, the game over box.
 // The tray has one tile for every tower that is left, and the bar lights up when a tower from
 // the map is dragged over it.
@@ -115,7 +124,9 @@ function updateUi() {
     (view.selectedTower && towerTypeAt(state, view.selectedTower)) ||
     view.infoType;
   if (shownType) {
-    trayHint.textContent = typeOf(shownType).description;
+    // A tower on the map (selected, or picked up) also says which level it is
+    const levelTile = view.drag ? view.drag.fromTile : view.selectedTower;
+    trayHint.textContent = typeOf(shownType).description + (levelTile ? ' ' + levelText(levelAt(state, levelTile)) : '');
   } else if (building) {
     trayHint.textContent = spawnNotice(state.wave) || 'Drag a tower onto the map. Drag it back here to take it off.';
   }
@@ -134,8 +145,10 @@ function updateUi() {
 
 // The message over the map ("Path blocked", "Cannot build here"). It shows while the
 // dragged tower hovers over a tile that is refused, and goes away when that stops.
-function showMessage(text) {
+// `good` = true makes it green (used for "Upgrade to level 2"); refusals are red.
+function showMessage(text, good = false) {
   messageEl.textContent = text;
+  messageEl.classList.toggle('good', good);
   messageEl.classList.add('visible');
 }
 

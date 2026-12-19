@@ -73,6 +73,14 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 - Buffing, Frost and Stun towers never attack, but they are walls like any tower.
 - Selecting or dragging any tower tints every tile it reaches and outlines that area along the tile edges (blue for Arrow and Mortar, the tower's own colour for the others). Range is counted in tiles: a Grunt is in range when the tile it stands on is in the area (it changes tile halfway between two tile centres).
 
+## Tower upgrades
+
+- Every tower has a level from 1 to 3. To upgrade, drag a tower onto a placed tower **of the same type**: either one from the tray or one from the map. The tower you drag is used up and the one underneath goes up one level. Do it twice for level 3. A level 3 tower refuses more ("Already level 3"), and so does a tower of another type.
+- While you hover over a tower you can upgrade, a green message says "Upgrade to level N". Upgraded towers show one white dot per level (2 or 3 dots). Select a tower to read its level under the tray.
+- Each level above 1 makes a tower 50% stronger (`levelBonus` in `src/config.js`): level 2 is x1.5 and level 3 is x2. That applies to damage (Arrow, Mortar), aura strength (Buffing +25% becomes 37.5% and 50%, Frost 40% becomes 60% and 80%) and Stun time (1 s becomes 1.5 s and 2 s). Range and radius do not grow. A Buffing tower's bonus and a tower's own level multiply.
+- An upgrade can never block a route. A map-to-map upgrade also frees the tile the dragged tower stood on, so it reshapes the maze.
+- A moved tower keeps its level. An upgraded tower cannot be dragged back to the tray (the tray only remembers types, so the upgrade would be lost): the bar shows a message instead.
+
 ## Working rules
 
 - Each feature gets its own branch from an up-to-date `main`; `main` only holds approved work.

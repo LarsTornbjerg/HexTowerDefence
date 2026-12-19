@@ -8,8 +8,8 @@
 import { CONFIG } from './config.js';
 import { tileFromIndex } from './grid.js';
 import { distance } from './hex.js';
-import { typeOf } from './towertypes.js';
-import { towerRange } from './towers.js';
+import { typeOf, levelFactor } from './towertypes.js';
+import { towerRange, levelOfIndex } from './towers.js';
 
 // Every tile within `radius` of (col, row), not counting (col, row) itself, as { col, row }.
 export function tilesAround(col, row, radius) {
@@ -33,7 +33,8 @@ function strongestAura(state, tile, key) {
     const at = tileFromIndex(index);
     const near = distance(at.col, at.row, tile.col, tile.row) <= towerRange(state.map, at.col, at.row, id);
     const sameTile = at.col === tile.col && at.row === tile.row;
-    if (near && !sameTile) best = Math.max(best, aura[key]);
+    // A higher level makes the aura stronger (Buffing 25% -> 37.5% -> 50%, Frost 40% -> 60% -> 80%)
+    if (near && !sameTile) best = Math.max(best, aura[key] * levelFactor(levelOfIndex(state, index)));
   }
   return best;
 }
