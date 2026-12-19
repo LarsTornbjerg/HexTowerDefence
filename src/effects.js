@@ -1,0 +1,49 @@
+// effects.js - the maths of auras: which tiles a tower reaches, and what it does for the
+// towers and Grunts standing there (GDD: Tower variants). Nothing here draws anything.
+//
+// Radius is measured in hex distance from the tower's tile and ignores rocks and other
+// towers, like range. Effects do not stack: a tower gets only the strongest damage buff in
+// reach, and a Grunt gets only the strongest slow.
+
+import { CONFIG } from './config.js';
+import { tileFromIndex } from './grid.js';
+import { distance } from './hex.js';
+import { typeOf } from './towertypes.js';
+import { towerRange } from './towers.js';
+
+// Every tile within `radius` of (col, row), not counting (col, row) itself, as { col, row }.
+export function tilesAround(col, row, radius) {
+  const result = [];
+  for (let r = 0; r < CONFIG.mapRows; r++) {
+    for (let c = 0; c < CONFIG.mapCols; c++) {
+      if ((c !== col || r !== row) && distance(col, row, c, r) <= radius) result.push({ col: c, row: r });
+    }
+  }
+  return result;
+}
+
+// The biggest value of `key` ('damageBonus' or 'slow') among the aura towers that reach `tile`.
+// 0 if no tower reaches it. A tower never reaches its own tile (nothing buffs itself).
+// An aura tower on a buff tile reaches 1 tile further (see towerRange).
+function strongestAura(state, tile, key) {
+  let best = 0;
+  for (const [index, id] of state.towers) {
+    const aura = typeOf(id).aura;
+    if (!aura || !aura[key]) continue;
+    const at = tileFromIndex(index);
+    const near = distance(at.col, at.row, tile.col, tile.row) <= towerRange(state.map, at.col, at.row, id);
+    const sameTile = at.col === tile.col && at.row === tile.row;
+    if (near && !sameTile) best = Math.max(best, aura[key]);
+  }
+  return best;
+}
+
+// How much stronger a tower's shots are on `tile`: 1 = normal, 1.25 = +25% (Buffing tower).
+export function damageMultiplier(state, tile) {
+  return 1 + strongestAura(state, tile, 'damageBonus');
+}
+
+// How much slower a Grunt on `tile` walks: 0 = normal, 0.4 = 40% slower (Frost tower).
+export function slowAt(state, tile) {
+  return strongestAura(state, tile, 'slow');
+}

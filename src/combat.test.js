@@ -47,6 +47,7 @@ function addGrunt(state, route, hp = 30) {
     hp,
     maxHp: hp,
     flash: 0,
+    stun: 0,
     gone: false,
   };
   state.enemies.push(enemy);
@@ -98,7 +99,7 @@ describe('starting a wave', () => {
   it('works with zero towers on the map and towers left in the tray', () => {
     const state = makeState();
     expect(state.towers.size).toBe(0);
-    expect(state.stock).toBe(CONFIG.startingTowers);
+    expect(state.tray.length).toBe(CONFIG.startingTowers);
     expect(startWave(state)).toBe(true);
   });
 
@@ -186,14 +187,27 @@ describe('walking', () => {
     expect(grunt.leg).toBe(2);
   });
 
-  it('needs 3 seconds to cross a water tile (a third of the speed)', () => {
+  it('needs 3 seconds to cross a water tile (a third of the speed), and is slow only while on it', () => {
     const state = makeState((t) => (t[1][3] = TILE.WATER));
     startEmptyWave(state);
-    const grunt = addGrunt(state, column(0, 5));
-    run(state, 2.9);
-    expect(grunt.leg).toBe(1); // still crossing the water
+    const grunt = addGrunt(state, column(0, 5)); // stands on the normal tile (3,0)
+    // Before the water: the first half of the step is on normal ground, at normal speed
+    run(state, 0.45);
+    expect(grunt.progress).toBeCloseTo(0.45, 1);
+    // Now it is on the water tile; the water tile's centre is reached after 0.5 + 1.5 seconds
+    run(state, 1.45);
+    expect(grunt.leg).toBe(1);
     run(state, 0.2);
     expect(grunt.leg).toBe(2);
+    // It spends 1.5 seconds on the water tile's second half and then runs normally again:
+    // 3 seconds on the tile in all (1.5 before its centre and 1.5 after it)
+    run(state, 1.4);
+    expect(grunt.leg).toBe(2); // still crossing the water
+    run(state, 0.25); // 3.75 s in total: 0.25 s into the normal second half of the step
+    expect(grunt.leg).toBe(2);
+    expect(grunt.progress).toBeCloseTo(0.5 + 0.25, 1);
+    run(state, 0.4);
+    expect(grunt.leg).toBe(3);
   });
 
   it('crosses a lava tile in 1 second and loses 30% of max HP for it', () => {
@@ -302,13 +316,13 @@ describe('towers shooting', () => {
 
   it('a Grunt that dies is removed, and no reward is given', () => {
     const state = towerState();
-    const stock = state.stock;
+    const stock = state.tray.length;
     addGrunt(state, side(3, 11), 10); // one shot kills it
     addGrunt(state, side(0, 11)); // far away, so the wave goes on
     step(state, CONFIG.tick);
     expect(state.enemies.length).toBe(1);
     expect(state.phase).toBe('enemy');
-    expect(state.stock).toBe(stock);
+    expect(state.tray.length).toBe(stock);
   });
 
   it('draws each shot as a line that disappears after a moment', () => {
@@ -372,7 +386,7 @@ describe('the end of a wave', () => {
     expect(state.wave).toBe(2);
     expect(state.wavesSurvived).toBe(1);
     expect(state.castleHp).toBe(12); // 8 Grunts arrived with nobody shooting
-    expect(state.stock).toBe(CONFIG.startingTowers + CONFIG.towersPerWave);
+    expect(state.tray.length).toBe(CONFIG.startingTowers + CONFIG.towersPerWave);
   });
 
   it('picks the spawn points for the next wave when the build phase starts', () => {
@@ -489,14 +503,14 @@ describe('a whole run (the M2 gate: no errors, no soft locks)', () => {
   function buildSomething(state) {
     const route = state.routes[0].route;
     for (const tile of route) {
-      for (let dRow = -1; dRow <= 1 && state.stock > 0; dRow++) {
-        for (let dCol = -1; dCol <= 1 && state.stock > 0; dCol++) {
+      for (let dRow = -1; dRow <= 1 && state.tray.length > 0; dRow++) {
+        for (let dCol = -1; dCol <= 1 && state.tray.length > 0; dCol++) {
           const spot = { col: tile.col + dCol, row: tile.row + dRow };
           if (spot.col < 0 || spot.row < 0 || spot.col >= CONFIG.mapCols || spot.row >= CONFIG.mapRows) continue;
           placeTower(state, spot); // refused tiles are simply skipped
         }
       }
-      if (state.stock <= 0) return;
+      if (state.tray.length <= 0) return;
     }
   }
 

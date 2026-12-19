@@ -6,8 +6,8 @@
 //
 // The game state is a plain object:
 //   map    = the map from generator.js
-//   towers = a Set of tile indexes that have a tower on them
-//   stock  = towers still in the tray
+//   towers = a Map: tile index -> tower type id ('arrow', 'mortar', ...), for every tower on the map
+//   tray   = a list of the type ids of the towers still in the tray, in tray order (M4)
 //   field  = the flow field (cost to castle per tile) with the current towers
 //   routes = a list of { spawn, route, cost }, one per spawn point
 //
@@ -22,12 +22,13 @@ import { TILE, tileIndex, isBuildableTerrain } from './grid.js';
 import { distance } from './hex.js';
 import { findRoutes } from './pathing.js';
 import { pickActiveSpawns } from './spawns.js';
+import { typeOf, attacks, sortTray } from './towertypes.js';
 
 export function createGameState(map) {
   const state = {
     map,
-    towers: new Set(),
-    stock: CONFIG.startingTowers,
+    towers: new Map(),
+    tray: new Array(CONFIG.startingTowers).fill('arrow'), // the starting stock is Arrow towers only (GDD)
     field: null,
     routes: [],
     // The fight
@@ -41,6 +42,8 @@ export function createGameState(map) {
     spawners: [], // per spawn point: how many Grunts are still to come
     shots: [], // the lines of recent shots (drawn for a moment)
     cooldowns: new Map(), // tower tile index -> seconds until it can shoot again
+    pulses: new Map(), // Stun tower tile index -> seconds until its next pulse
+    effects: [], // blast rings and stun rings (drawn for a moment)
     castleFlash: 0, // seconds left of the red flash after a Grunt arrives
     nextEnemyId: 1,
     timeBank: 0, // real time not yet turned into game steps (see combat.js)
@@ -60,15 +63,24 @@ export function hasTower(state, tile) {
   return state.towers.has(tileIndex(tile.col, tile.row));
 }
 
-// How far a tower on this tile can shoot, in tiles (GDD: 3, and 4 on a buff tile).
-export function towerRange(map, col, row) {
-  const onBuff = map.tiles[row][col] === TILE.BUFF;
-  return CONFIG.tower.range + (onBuff ? CONFIG.tower.buffRangeBonus : 0);
+// The type of the tower on this tile, or undefined if there is none.
+export function towerTypeAt(state, tile) {
+  return state.towers.get(tileIndex(tile.col, tile.row));
 }
 
-// Every tile a tower on (col, row) would reach, as a list of { col, row }.
-export function tilesInRange(map, col, row) {
-  const range = towerRange(map, col, row);
+// How far a tower of type `type` on this tile reaches, in tiles: the shooting range of an Arrow
+// (3) or Mortar (4), or the radius of a Buffing (1), Frost (2) or Stun (1) tower.
+// Every type reaches 1 tile further when it stands on a buff tile.
+export function towerRange(map, col, row, type = 'arrow') {
+  const config = typeOf(type);
+  const base = attacks(type) ? config.range : (config.aura || config.pulse).radius;
+  const onBuff = map.tiles[row][col] === TILE.BUFF;
+  return base + (onBuff ? CONFIG.tower.buffRangeBonus : 0);
+}
+
+// Every tile a tower of type `type` on (col, row) would reach, as a list of { col, row }.
+export function tilesInRange(map, col, row, type = 'arrow') {
+  const range = towerRange(map, col, row, type);
   const result = [];
   for (let r = 0; r < CONFIG.mapRows; r++) {
     for (let c = 0; c < CONFIG.mapCols; c++) {
@@ -83,9 +95,9 @@ export function tilesInRange(map, col, row) {
 // or null if that would leave a spawn point with no route.
 // The real state is not changed. This is used for the live preview while dragging.
 export function previewRoutes(state, fromTile, toTile) {
-  const towers = new Set(state.towers);
+  const towers = new Map(state.towers);
   if (fromTile) towers.delete(tileIndex(fromTile.col, fromTile.row));
-  if (toTile) towers.add(tileIndex(toTile.col, toTile.row));
+  if (toTile) towers.set(tileIndex(toTile.col, toTile.row), 'any'); // only the wall matters here
   return findRoutes(state.map, towers);
 }
 
@@ -120,13 +132,20 @@ export function checkPlacement(state, tile, fromTile) {
   return { ok: true };
 }
 
-// Take a tower from the tray and put it on `tile`. Returns the check result.
-export function placeTower(state, tile) {
-  if (state.stock <= 0) return { ok: false, reason: 'empty' };
+// Put a tower into the tray (in its place in tray order).
+export function addToTray(state, type) {
+  state.tray.push(type);
+  sortTray(state.tray);
+}
+
+// Take a tower of type `type` from the tray and put it on `tile`. Returns the check result.
+export function placeTower(state, tile, type = 'arrow') {
+  const inTray = state.tray.indexOf(type);
+  if (inTray === -1) return { ok: false, reason: 'empty' };
   const check = checkPlacement(state, tile, null);
   if (!check.ok) return check;
-  state.towers.add(tileIndex(tile.col, tile.row));
-  state.stock -= 1;
+  state.towers.set(tileIndex(tile.col, tile.row), type);
+  state.tray.splice(inTray, 1);
   refreshRoutes(state);
   return check;
 }
@@ -135,8 +154,9 @@ export function placeTower(state, tile) {
 export function moveTower(state, from, to) {
   const check = checkPlacement(state, to, from);
   if (!check.ok) return check;
+  const type = state.towers.get(tileIndex(from.col, from.row));
   state.towers.delete(tileIndex(from.col, from.row));
-  state.towers.add(tileIndex(to.col, to.row));
+  state.towers.set(tileIndex(to.col, to.row), type);
   refreshRoutes(state);
   return check;
 }
@@ -146,8 +166,9 @@ export function moveTower(state, from, to) {
 export function removeTower(state, tile) {
   if (state.phase !== 'build') return false;
   if (!hasTower(state, tile)) return false;
+  const type = state.towers.get(tileIndex(tile.col, tile.row));
   state.towers.delete(tileIndex(tile.col, tile.row));
-  state.stock += 1;
+  addToTray(state, type);
   refreshRoutes(state);
   return true;
 }

@@ -77,14 +77,49 @@ export const CONFIG = {
     { wave: 12, active: 3 },
   ],
 
-  // --- Towers (GDD: Towers, Economy) ---
-  startingTowers: 4,
-  towersPerWave: 2, // towers added to the tray when a wave ends
+  // --- Towers (GDD: Towers, Tower variants, Economy) ---
+  startingTowers: 4, // all Arrow towers
+  towersPerWave: 2, // towers drawn at random into the tray when a wave ends
   tower: {
-    range: 3, // hex distance
-    buffRangeBonus: 1, // extra range for a tower standing on a buff tile
-    damage: 10, // per shot, single target
-    shotsPerSecond: 1,
+    buffRangeBonus: 1, // extra range for an Arrow or Mortar tower standing on a buff tile
+  },
+  // One entry per tower type (M4). The ORDER here is the order of the tray. A type is
+  // described by which of these it has:
+  //   damage + shotsPerSecond + range   it ATTACKS: it shoots the Grunt furthest along its route.
+  //                                     splash = also hurts Grunts within that many tiles of the target.
+  //   aura                              it never attacks, it changes things within `radius` tiles:
+  //                                       damageBonus = extra damage for the towers there (0.25 = +25%)
+  //                                       slow        = Grunts there walk this much slower (0.4 = 40%)
+  //   pulse                             every `every` seconds, Grunts within `radius` tiles are
+  //                                     stunned for `duration` seconds
+  // weight = the chance (in %) that a tower of this type is drawn when a wave ends.
+  // shape and letter are only for the debug art. A buff tile adds +1 to every type's range or radius.
+  towerTypes: {
+    arrow: {
+      name: 'Arrow', letter: 'A', shape: 'circle', weight: 40,
+      damage: 10, shotsPerSecond: 1, range: 3, splash: 0,
+      description: 'Arrow: shoots one Grunt for 10 damage every second. Range 3.',
+    },
+    mortar: {
+      name: 'Mortar', letter: 'M', shape: 'square', weight: 20,
+      damage: 25, shotsPerSecond: 0.5, range: 4, splash: 1,
+      description: 'Mortar: 25 damage to a Grunt and every Grunt next to it, every 2 seconds. Range 4.',
+    },
+    buffing: {
+      name: 'Buffing', letter: 'B', shape: 'hexagon', weight: 15,
+      aura: { radius: 1, damageBonus: 0.25 },
+      description: 'Buffing: Arrow and Mortar towers on the 6 tiles around it do 25% more damage.',
+    },
+    frost: {
+      name: 'Frost', letter: 'F', shape: 'diamond', weight: 15,
+      aura: { radius: 2, slow: 0.4 },
+      description: 'Frost: Grunts within 2 tiles walk 40% slower.',
+    },
+    stun: {
+      name: 'Stun', letter: 'S', shape: 'triangle', weight: 10,
+      pulse: { radius: 1, every: 5, duration: 1 },
+      description: 'Stun: every 5 seconds, Grunts next to it are stopped for 1 second.',
+    },
   },
 
   // --- Enemies and waves (GDD: Enemies and waves) ---
@@ -116,6 +151,7 @@ export const CONFIG = {
   // --- Simulation and effects ---
   tick: 1 / 60, // the game logic moves in steps of this many seconds (same result on every phone)
   shotDuration: 0.12, // how long the line of a shot stays visible, in game seconds
+  ringDuration: 0.35, // how long a blast ring or stun pulse ring stays visible, in game seconds
   hitFlash: 0.12, // how long a Grunt or the castle flashes after a hit, in game seconds
 
   // --- Touch feel ---
@@ -138,9 +174,26 @@ export const CONFIG = {
     routeIdle: '#a9b0bb', // the thin grey route from a spawn point that is idle this wave
     selected: '#ffffff', // outline of the selected tower
     coordText: '#0b0e13',
-    tower: '#e9e2cf', // tower body
+    tower: '#e9e2cf', // tower body (Arrow)
     towerOutline: '#2b2b30',
-    range: 'rgba(90, 170, 255, 0.22)', // light fill inside the range circle
+    towerTypes: {
+      arrow: '#e9e2cf',
+      mortar: '#e0a35a',
+      buffing: '#f0d24a',
+      frost: '#7fd6f0',
+      stun: '#c58be8',
+    },
+    // The tiles a tower reaches are tinted while it is dragged or selected
+    rangeTint: {
+      arrow: 'rgba(90, 170, 255, 0.28)',
+      mortar: 'rgba(255, 170, 70, 0.28)',
+      buffing: 'rgba(240, 210, 74, 0.45)',
+      frost: 'rgba(127, 214, 240, 0.40)',
+      stun: 'rgba(197, 139, 232, 0.45)',
+    },
+    blast: '#ffb04a', // the ring of a Mortar shell
+    pulse: '#d9a8ff', // the ring of a Stun pulse
+    stunned: '#c58be8', // outline of a stunned Grunt
     rangeOutline: '#9fd0ff', // the circle's bright outline
     rangeOutlineShadow: 'rgba(11, 14, 19, 0.85)', // dark line under it, for contrast
     valid: 'rgba(60, 200, 90, 0.45)', // target tile where a tower may be dropped

@@ -13,8 +13,10 @@
 import { CONFIG } from './config.js';
 import { tileIndex, tileFromIndex } from './grid.js';
 import { distance } from './hex.js';
-import { towerRange } from './towers.js';
+import { towerRange, addToTray } from './towers.js';
 import { pickActiveSpawns } from './spawns.js';
+import { typeOf, attacks, drawTowerTypes } from './towertypes.js';
+import { damageMultiplier, slowAt } from './effects.js';
 
 // --- Numbers that depend on the wave -------------------------------------------
 
@@ -57,7 +59,13 @@ export function startWave(state) {
   state.phase = 'enemy';
   state.enemies = [];
   state.shots = [];
+  state.effects = [];
   state.cooldowns = new Map();
+  // A Stun tower sends its first pulse `every` seconds after the wave starts
+  state.pulses = new Map();
+  for (const [index, id] of state.towers) {
+    if (typeOf(id).pulse) state.pulses.set(index, typeOf(id).pulse.every);
+  }
   state.timeBank = 0;
   return true;
 }
@@ -101,16 +109,24 @@ export function step(state, dt) {
   if (state.phase !== 'enemy') return;
 
   spawnGrunts(state, dt);
-  for (const enemy of state.enemies) walk(state, enemy, dt);
+  for (const enemy of state.enemies) enemy.stun = Math.max(0, enemy.stun - dt);
+  pulseStunTowers(state, dt);
+  for (const enemy of state.enemies) {
+    // A stunned Grunt stands still. A Grunt in reach of a Frost tower walks slower.
+    const speed = enemy.stun > 0 ? 0 : 1 - slowAt(state, enemyTile(enemy));
+    walk(state, enemy, dt * speed);
+  }
   state.enemies = state.enemies.filter((e) => !e.gone);
   fireTowers(state, dt);
   state.enemies = state.enemies.filter((e) => !e.gone);
 
-  // The little visual effects count down, and old shots disappear
+  // The little visual effects count down, and old shots and rings disappear
   for (const enemy of state.enemies) enemy.flash = Math.max(0, enemy.flash - dt);
   state.castleFlash = Math.max(0, state.castleFlash - dt);
   for (const shot of state.shots) shot.age += dt;
   state.shots = state.shots.filter((s) => s.age < CONFIG.shotDuration);
+  for (const effect of state.effects) effect.age += dt;
+  state.effects = state.effects.filter((e) => e.age < CONFIG.ringDuration);
 
   checkWaveEnd(state);
 }
@@ -130,6 +146,7 @@ function spawnGrunts(state, dt) {
       hp: health,
       maxHp: health,
       flash: 0,
+      stun: 0, // seconds of stun left (0 = not stunned)
       gone: false,
     });
     spawner.remaining -= 1;
@@ -138,21 +155,33 @@ function spawnGrunts(state, dt) {
 }
 
 // Move one Grunt along its route for `dt` seconds.
+// A step goes from one tile centre to the next. The first half of it is walked on the tile the
+// Grunt is leaving, the second half on the tile it is entering, so it is slowed down exactly
+// while it stands on water, not before it gets there or after it has left.
+// (Crossing a whole water tile therefore takes 3 seconds, as walkTime says.)
 function walk(state, enemy, dt) {
   let timeLeft = dt;
   while (timeLeft > 0 && !enemy.gone) {
     const tile = enemy.route[enemy.leg];
     const type = state.map.tiles[tile.row][tile.col];
-    const seconds = stepSeconds(type);
-    const needed = (1 - enemy.progress) * seconds; // time to finish this step
+    const leaving = enemy.route[enemy.leg - 1];
+    const firstHalf = enemy.progress < 0.5;
+    // Seconds a whole tile takes at the speed of the ground under the Grunt right now
+    const seconds = stepSeconds(firstHalf ? state.map.tiles[leaving.row][leaving.col] : type);
+    const halfWay = firstHalf ? 0.5 : 1; // where this stretch of the step ends
+    const needed = (halfWay - enemy.progress) * seconds; // time to finish this stretch
 
     if (timeLeft < needed) {
       enemy.progress += timeLeft / seconds;
       return;
     }
+    timeLeft -= needed;
+    if (firstHalf) {
+      enemy.progress = 0.5; // now standing on the new tile: go on at its speed
+      continue;
+    }
 
     // It arrives on the tile
-    timeLeft -= needed;
     enemy.progress = 0;
     enemy.leg += 1;
 
@@ -171,17 +200,46 @@ function walk(state, enemy, dt) {
   }
 }
 
-// Every tower with a Grunt in range shoots at the one furthest along its route.
+// Stun towers (GDD): every few seconds, every Grunt within the pulse radius is stopped for a
+// moment. A stun never extends a stun that is already running.
+function pulseStunTowers(state, dt) {
+  for (const [index, id] of state.towers) {
+    const pulse = typeOf(id).pulse;
+    if (!pulse) continue;
+    const left = (state.pulses.get(index) ?? pulse.every) - dt;
+    if (left > 0) {
+      state.pulses.set(index, left);
+      continue;
+    }
+    state.pulses.set(index, left + pulse.every);
+    const tile = tileFromIndex(index);
+    const radius = towerRange(state.map, tile.col, tile.row, id); // 1 more on a buff tile
+    for (const enemy of state.enemies) {
+      const at = enemyTile(enemy);
+      if (enemy.stun <= 0 && distance(tile.col, tile.row, at.col, at.row) <= radius) {
+        enemy.stun = pulse.duration;
+      }
+    }
+    // The ring is drawn around the tower for a moment (a position on its own tile)
+    state.effects.push({ kind: 'pulse', at: { from: tile, to: tile, t: 0 }, radius, age: 0 });
+  }
+}
+
+// Every attacking tower (Arrow, Mortar) with a Grunt in range shoots the one furthest along
+// its route. Buffing, Frost and Stun towers never attack.
 function fireTowers(state, dt) {
   // Sorted, so towers act in the same order every time
-  const towers = [...state.towers].sort((a, b) => a - b);
+  const towers = [...state.towers.keys()].sort((a, b) => a - b);
   for (const index of towers) {
+    const id = state.towers.get(index);
+    if (!attacks(id)) continue;
+    const type = typeOf(id);
     const cooldown = Math.max(0, (state.cooldowns.get(index) || 0) - dt);
     state.cooldowns.set(index, cooldown);
     if (cooldown > 0) continue;
 
     const tile = tileFromIndex(index);
-    const range = towerRange(state.map, tile.col, tile.row);
+    const range = towerRange(state.map, tile.col, tile.row, id);
 
     // The target: the Grunt in range with the least route left (GDD: furthest along its route)
     let target = null;
@@ -198,12 +256,29 @@ function fireTowers(state, dt) {
     }
     if (!target) continue;
 
-    // Shoot: the hit lands at once, and a short line is drawn for a moment
-    state.shots.push({ from: tile, at: enemyPosition(target), age: 0 });
-    target.hp -= CONFIG.tower.damage;
-    target.flash = CONFIG.hitFlash;
-    if (target.hp <= 0) target.gone = true;
-    state.cooldowns.set(index, 1 / CONFIG.tower.shotsPerSecond);
+    // Shoot: the hit lands at once, and a short line is drawn for a moment.
+    // A Buffing tower next to this one makes the shot stronger.
+    const damage = type.damage * damageMultiplier(state, tile);
+    state.shots.push({ from: tile, at: enemyPosition(target), age: 0, type: id });
+
+    // A single target, or (Mortar) the target and every Grunt within `splash` tiles of it
+    const hit = [target];
+    if (type.splash > 0) {
+      const center = enemyTile(target);
+      for (const enemy of state.enemies) {
+        const at = enemyTile(enemy);
+        if (enemy !== target && !enemy.gone && distance(center.col, center.row, at.col, at.row) <= type.splash) {
+          hit.push(enemy);
+        }
+      }
+      state.effects.push({ kind: 'blast', at: enemyPosition(target), radius: type.splash, age: 0 });
+    }
+    for (const enemy of hit) {
+      enemy.hp -= damage;
+      enemy.flash = CONFIG.hitFlash;
+      if (enemy.hp <= 0) enemy.gone = true;
+    }
+    state.cooldowns.set(index, 1 / type.shotsPerSecond);
   }
 }
 
@@ -223,9 +298,13 @@ function checkWaveEnd(state) {
   state.wavesSurvived = state.wave;
   state.wave += 1;
   state.activeSpawns = pickActiveSpawns(state.map, state.wave, state.activeSpawns); // who attacks next
-  state.stock += CONFIG.towersPerWave;
+  // The towers for the next build phase are drawn at random from the map's seed (GDD)
+  for (const id of drawTowerTypes(state.map.seed || '', state.wavesSurvived, CONFIG.towersPerWave)) {
+    addToTray(state, id);
+  }
   state.phase = 'build';
   state.shots = [];
+  state.effects = [];
   // The effects only count down while a wave runs, so clear them now. Otherwise a hit on the
   // very last tick leaves the castle tinted red for the whole build phase.
   state.castleFlash = 0;

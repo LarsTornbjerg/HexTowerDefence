@@ -1,0 +1,50 @@
+// towertypes.js - what each tower type is, and which type is drawn next (GDD: Tower variants).
+// The numbers live in CONFIG.towerTypes. Nothing here draws anything.
+
+import { CONFIG } from './config.js';
+import { makeRng } from './rng.js';
+
+// All the type ids, in tray order: ['arrow', 'mortar', 'buffing', 'frost', 'stun']
+export function typeIds() {
+  return Object.keys(CONFIG.towerTypes);
+}
+
+// The config entry of a type.
+export function typeOf(id) {
+  return CONFIG.towerTypes[id];
+}
+
+// Does this type shoot? (Arrow and Mortar do. Buffing, Frost and Stun never attack.)
+export function attacks(id) {
+  return typeOf(id).damage > 0;
+}
+
+// Sort a tray (a list of type ids) into tray order.
+export function sortTray(tray) {
+  const order = typeIds();
+  return tray.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+}
+
+// The towers granted when a wave ends (GDD: Random draw): `count` types picked at random,
+// each with its chance from CONFIG.towerTypes[...].weight.
+// The draw comes from the map's seed and the wave number, so the same map always gives the
+// same towers in the same order, and Restart replays them.
+export function drawTowerTypes(seed, wave, count) {
+  const rng = makeRng(seed + '#towers#' + wave);
+  const ids = typeIds();
+  const total = ids.reduce((sum, id) => sum + typeOf(id).weight, 0);
+  const drawn = [];
+  for (let i = 0; i < count; i++) {
+    let roll = rng.next() * total;
+    let pick = ids[ids.length - 1];
+    for (const id of ids) {
+      if (roll < typeOf(id).weight) {
+        pick = id;
+        break;
+      }
+      roll -= typeOf(id).weight;
+    }
+    drawn.push(pick);
+  }
+  return drawn;
+}

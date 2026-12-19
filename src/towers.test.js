@@ -24,7 +24,7 @@ function makeState(change) {
   if (change) change(tiles);
   const map = { tiles, castle: { col: 3, row: 11 }, spawns: [{ col: 3, row: 0 }] };
   const state = createGameState(map);
-  state.stock = 50; // plenty, so tests can build walls
+  state.tray = new Array(50).fill('arrow'); // plenty, so tests can build walls
   return state;
 }
 
@@ -38,7 +38,7 @@ function buildWall(state, row, gap) {
 describe('createGameState', () => {
   it('starts with 4 towers in the tray and none on the map (balance pass)', () => {
     const state = createGameState(makeState().map);
-    expect(state.stock).toBe(4);
+    expect(state.tray.length).toBe(4);
     expect(CONFIG.startingTowers).toBe(4);
     expect(state.towers.size).toBe(0);
   });
@@ -98,12 +98,12 @@ describe('the block rule', () => {
   it('does not place a refused tower, and keeps the stock and routes', () => {
     const state = makeState();
     buildWall(state, 5, 3);
-    const stockBefore = state.stock;
+    const stockBefore = state.tray.length;
     const costBefore = state.routes[0].cost;
     const result = placeTower(state, { col: 3, row: 5 });
     expect(result.ok).toBe(false);
     expect(hasTower(state, { col: 3, row: 5 })).toBe(false);
-    expect(state.stock).toBe(stockBefore);
+    expect(state.tray.length).toBe(stockBefore);
     expect(state.routes[0].cost).toBe(costBefore);
   });
 
@@ -156,7 +156,7 @@ describe('placeTower, moveTower, removeTower', () => {
   it('placing takes one tower from the tray and recomputes the route', () => {
     const state = makeState();
     placeTower(state, { col: 3, row: 5 });
-    expect(state.stock).toBe(49);
+    expect(state.tray.length).toBe(49);
     expect(hasTower(state, { col: 3, row: 5 })).toBe(true);
     // A tower in the middle of the straight route forces a small detour or the same length
     expect(state.routes[0].route.some((t) => t.col === 3 && t.row === 5)).toBe(false);
@@ -164,18 +164,18 @@ describe('placeTower, moveTower, removeTower', () => {
 
   it('cannot place when the tray is empty', () => {
     const state = makeState();
-    state.stock = 0;
+    state.tray = [];
     expect(placeTower(state, { col: 2, row: 5 })).toEqual({ ok: false, reason: 'empty' });
   });
 
   it('moving changes the tile but not the stock', () => {
     const state = makeState();
     placeTower(state, { col: 2, row: 5 });
-    const stock = state.stock;
+    const stock = state.tray.length;
     expect(moveTower(state, { col: 2, row: 5 }, { col: 4, row: 6 }).ok).toBe(true);
     expect(hasTower(state, { col: 2, row: 5 })).toBe(false);
     expect(hasTower(state, { col: 4, row: 6 })).toBe(true);
-    expect(state.stock).toBe(stock);
+    expect(state.tray.length).toBe(stock);
   });
 
   it('a refused move leaves the tower where it was', () => {
@@ -189,16 +189,16 @@ describe('placeTower, moveTower, removeTower', () => {
     const state = makeState();
     buildWall(state, 5, 6); // the route has to swing over to the gap at the far right
     const longCost = state.routes[0].cost;
-    const stock = state.stock;
+    const stock = state.tray.length;
     expect(removeTower(state, { col: 1, row: 5 })).toBe(true);
-    expect(state.stock).toBe(stock + 1);
+    expect(state.tray.length).toBe(stock + 1);
     expect(state.routes[0].cost).toBeLessThan(longCost);
   });
 
   it('removing from an empty tile does nothing', () => {
     const state = makeState();
     expect(removeTower(state, { col: 1, row: 1 })).toBe(false);
-    expect(state.stock).toBe(50);
+    expect(state.tray.length).toBe(50);
   });
 });
 

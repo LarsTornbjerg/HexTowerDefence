@@ -4,8 +4,10 @@
 import { CONFIG } from './config.js';
 import { hexToPixel, hexCorners, hexWidth, mapPixelSize, rangeRadius } from './hex.js';
 import { tileFromIndex } from './grid.js';
-import { towerRange } from './towers.js';
+import { towerRange, towerTypeAt } from './towers.js';
 import { enemyPosition } from './combat.js';
+import { attacks } from './towertypes.js';
+import { tilesAround, damageMultiplier } from './effects.js';
 
 // Work out how big to draw the map so it fits the space we have.
 // `width` and `height` are the canvas size in CSS pixels.
@@ -68,19 +70,47 @@ function pillPath(ctx, x, y, w, h) {
   ctx.closePath();
 }
 
-// A tower is a round "body" with a dark dot in the middle (debug art).
-function drawTowerShape(ctx, x, y, size, fill) {
+// The outline of a tower's shape (does not fill or stroke it yet). Every type has its own
+// shape (CONFIG.towerTypes[...].shape), so the types are told apart by shape and letter as well
+// as by colour. r = how far the shape reaches from its centre.
+function shapePath(ctx, shape, x, y, r) {
   ctx.beginPath();
-  ctx.arc(x, y, size * 0.55, 0, Math.PI * 2);
+  if (shape === 'circle') {
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    return;
+  }
+  let points;
+  if (shape === 'square') {
+    const h = r * 0.85;
+    points = [[-h, -h], [h, -h], [h, h], [-h, h]];
+  } else if (shape === 'diamond') {
+    points = [[0, -r * 1.15], [r, 0], [0, r * 1.15], [-r, 0]];
+  } else if (shape === 'triangle') {
+    points = [[0, -r * 1.1], [r * 1.05, r * 0.85], [-r * 1.05, r * 0.85]];
+  } else {
+    // hexagon
+    points = [0, 1, 2, 3, 4, 5].map((i) => [r * Math.cos((Math.PI / 3) * i), r * Math.sin((Math.PI / 3) * i)]);
+  }
+  points.forEach(([dx, dy], i) => (i === 0 ? ctx.moveTo(x + dx, y + dy) : ctx.lineTo(x + dx, y + dy)));
+  ctx.closePath();
+}
+
+// A tower of type `typeId`: its shape in colour `fill`, with its letter on it (debug art).
+function drawTowerShape(ctx, x, y, size, fill, typeId) {
+  const type = CONFIG.towerTypes[typeId];
+  const r = size * 0.55;
+  shapePath(ctx, type.shape, x, y, r);
   ctx.fillStyle = fill;
   ctx.fill();
   ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
   ctx.strokeStyle = CONFIG.colors.towerOutline;
   ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(x, y, size * 0.2, 0, Math.PI * 2);
   ctx.fillStyle = CONFIG.colors.towerOutline;
-  ctx.fill();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold ' + Math.round(size * 0.62) + 'px system-ui, sans-serif';
+  ctx.fillText(type.letter, x, y + (type.shape === 'triangle' ? r * 0.22 : 0) + 1);
 }
 
 // Draw the whole scene.
@@ -93,7 +123,7 @@ function drawTowerShape(ctx, x, y, size, fill) {
 //     selectedTower   the tapped tower { col, row } or null (its range is shown)
 //     previewRoutes   routes to show instead of the real ones (while dragging) or null
 //     drag            null, or while dragging a tower:
-//                     { fromTile, ghost: {x, y}, target, check, overTray }
+//                     { fromTile, type, ghost: {x, y}, target, check, overTray }
 export function draw(ctx, width, height, layout, state, view) {
   const colors = CONFIG.colors;
   const { size, offsetX, offsetY } = layout;
@@ -148,26 +178,50 @@ export function draw(ctx, width, height, layout, state, view) {
     }
   }
 
-  // 3. Range of the tower being dragged (around the tile it would land on) or of the
-  //    tapped tower: a circle with a clear outline.
-  //    The game measures range in whole tiles (hex distance). rangeRadius gives the circle
-  //    that holds exactly those tiles, with its edge between two rings of tile centres.
-  //    The distance between two neighbour tiles is hexWidth.
+  // 3. Range of the tower being dragged (around the tile it would land on) or of the tapped
+  //    tower. Every tower shows it the same way: a tint on each tile it reaches, and a clear
+  //    outline that follows the edges of those tiles. (Arrow and Mortar: the tiles they can
+  //    shoot at. Buffing, Frost and Stun: the tiles they affect.)
+  //    The game measures range in whole tiles (hex distance): a Grunt is in range when the
+  //    tile it stands on is one of these tiles. So the outline is drawn on tile edges.
   const rangeCenter = drag && drag.target ? drag.target : view.selectedTower;
-  if (rangeCenter) {
-    const c = centerOf(rangeCenter.col, rangeCenter.row);
-    const range = towerRange(map, rangeCenter.col, rangeCenter.row);
-    const radius = rangeRadius(range) * hexWidth(size);
+  const rangeType = drag && drag.target ? drag.type : rangeCenter && towerTypeAt(state, rangeCenter);
+  if (rangeCenter && rangeType) {
+    const range = towerRange(map, rangeCenter.col, rangeCenter.row, rangeType);
+    for (const tile of tilesAround(rangeCenter.col, rangeCenter.row, range)) {
+      const c = centerOf(tile.col, tile.row);
+      hexPath(ctx, c.x, c.y, size);
+      ctx.fillStyle = colors.rangeTint[rangeType];
+      ctx.fill();
+    }
+    // The area = the tiles it reaches plus its own tile. Its outline is every tile edge that has
+    // a tile of the area on one side only (the edge of the map counts as "outside").
+    const area = [{ col: rangeCenter.col, row: rangeCenter.row }, ...tilesAround(rangeCenter.col, rangeCenter.row, range)];
+    const centers = area.map((tile) => centerOf(tile.col, tile.row));
+    const isInArea = (x, y) => centers.some((c) => Math.hypot(c.x - x, c.y - y) < size * 0.2);
     ctx.beginPath();
-    ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
-    ctx.fillStyle = colors.range;
-    ctx.fill();
-    // A dark line under a bright one keeps the outline clear on every terrain colour
+    for (const c of centers) {
+      const corners = hexCorners(c.x, c.y, size);
+      for (let i = 0; i < 6; i++) {
+        const a = corners[i];
+        const b = corners[(i + 1) % 6];
+        // The tile on the other side of this edge has its centre at the mirror image of ours
+        const neighborX = a.x + b.x - c.x;
+        const neighborY = a.y + b.y - c.y;
+        if (isInArea(neighborX, neighborY)) continue;
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+      }
+    }
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    // A dark line under a bright one keeps the outline clear on every terrain colour.
+    // Towers that attack have a blue outline, the others the colour of their type.
     ctx.lineWidth = 5;
     ctx.strokeStyle = colors.rangeOutlineShadow;
     ctx.stroke();
     ctx.lineWidth = 2.5;
-    ctx.strokeStyle = colors.rangeOutline;
+    ctx.strokeStyle = attacks(rangeType) ? colors.rangeOutline : colors.towerTypes[rangeType];
     ctx.stroke();
   }
 
@@ -263,7 +317,7 @@ export function draw(ctx, width, height, layout, state, view) {
   }
 
   // 5. The towers. A tower being dragged from the map leaves a dashed circle behind.
-  for (const index of state.towers) {
+  for (const [index, typeId] of state.towers) {
     const tile = tileFromIndex(index);
     const c = centerOf(tile.col, tile.row);
     const isLifted = drag && drag.fromTile && drag.fromTile.col === tile.col && drag.fromTile.row === tile.row;
@@ -276,22 +330,51 @@ export function draw(ctx, width, height, layout, state, view) {
       ctx.stroke();
       ctx.setLineDash([]);
     } else {
-      drawTowerShape(ctx, c.x, c.y, size, colors.tower);
+      drawTowerShape(ctx, c.x, c.y, size, colors.towerTypes[typeId], typeId);
+      // A small gold "+" shows that a Buffing tower makes this tower's shots stronger
+      if (attacks(typeId) && damageMultiplier(state, tile) > 1) {
+        const bx = c.x + size * 0.45;
+        const by = c.y - size * 0.45;
+        ctx.beginPath();
+        ctx.arc(bx, by, size * 0.22, 0, Math.PI * 2);
+        ctx.fillStyle = colors.towerTypes.buffing;
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = colors.towerOutline;
+        ctx.stroke();
+        ctx.fillStyle = colors.towerOutline;
+        ctx.font = 'bold ' + Math.round(size * 0.36) + 'px system-ui, sans-serif';
+        ctx.fillText('+', bx, by + 1);
+      }
     }
   }
 
   // 5b. The shots: a short line from the tower to where the Grunt was hit
   ctx.lineCap = 'round';
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = colors.shot;
   for (const shot of state.shots) {
     const from = centerOf(shot.from.col, shot.from.row);
     const to = pointOnRoute(shot.at);
+    // Arrow shots are white; a Mortar shell is thicker and has the Mortar's colour
+    ctx.lineWidth = shot.type === 'mortar' ? 5 : 3;
+    ctx.strokeStyle = shot.type === 'mortar' ? colors.towerTypes.mortar : colors.shot;
     ctx.beginPath();
     ctx.moveTo(from.x, from.y);
     ctx.lineTo(to.x, to.y);
     ctx.stroke();
   }
+
+  // 5b2. Rings: where a Mortar shell landed, and the pulse of a Stun tower. They grow and fade.
+  for (const effect of state.effects) {
+    const p = pointOnRoute(effect.at);
+    const k = Math.min(1, effect.age / CONFIG.ringDuration);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, rangeRadius(effect.radius) * hexWidth(size) * (0.5 + 0.5 * k), 0, Math.PI * 2);
+    ctx.globalAlpha = 1 - k;
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = effect.kind === 'blast' ? colors.blast : colors.pulse;
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
 
   // 5c. The Grunts: yellow circles (white for a moment when hit) with a small health bar
   for (const enemy of state.enemies) {
@@ -301,8 +384,8 @@ export function draw(ctx, width, height, layout, state, view) {
     ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
     ctx.fillStyle = enemy.flash > 0 ? colors.flash : colors.grunt;
     ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = colors.gruntOutline;
+    ctx.lineWidth = enemy.stun > 0 ? 4 : 2; // a stunned Grunt has a thick purple outline
+    ctx.strokeStyle = enemy.stun > 0 ? colors.stunned : colors.gruntOutline;
     ctx.stroke();
 
     const barW = size * 0.8;
@@ -335,7 +418,7 @@ export function draw(ctx, width, height, layout, state, view) {
       ctx.fill();
       ghostColor = drag.check.ok ? colors.ghostValid : colors.ghostInvalid;
     }
-    drawTowerShape(ctx, drag.ghost.x, drag.ghost.y, size, ghostColor);
+    drawTowerShape(ctx, drag.ghost.x, drag.ghost.y, size, ghostColor, drag.type);
   }
 
   // 8. Coordinate overlay (switched on with the toolbar button)

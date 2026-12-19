@@ -23,6 +23,7 @@ import {
   moveTower,
   removeTower,
   hasTower,
+  towerTypeAt,
 } from './towers.js';
 
 // The short message for a refused placement on `tile`, or null if there is nothing to say.
@@ -41,7 +42,8 @@ function reasonText(reason, state, tile) {
 // view = the object render.js reads, ui = { refresh, showMessage, hideMessage }
 export function createController({ canvas, trayEl, bottomBarEl, getState, getLayout, view, ui }) {
   // The press that is happening right now (null when nothing is pressed):
-  //   { source: 'tray' | 'map', startX, startY, tile, fromTile, dragging }
+  //   { source: 'tray' | 'map', startX, startY, tile, fromTile, type, dragging }
+  //   type = the type id of the tower being dragged (from the tray tile pressed, or the map tile)
   let gesture = null;
 
   // --- Helpers ----------------------------------------------------------------
@@ -71,7 +73,7 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
   // --- Dragging ---------------------------------------------------------------
 
   // The finger moved (or lifted) during a drag: work out what is under the tower.
-  function updateDrag(info, fromTile) {
+  function updateDrag(info, fromTile, type) {
     const state = getState();
     const finger = toCanvas(info);
 
@@ -85,7 +87,7 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
     // cannot land here, with the tower lifted off its old tile).
     const preview = previewRoutes(state, fromTile, check && check.ok ? target : null);
 
-    view.drag = { fromTile, ghost: finger, target, check, overTray };
+    view.drag = { fromTile, type, ghost: finger, target, check, overTray };
     view.previewRoutes = preview ? preview.routes : null;
 
     // Tell the player right away, while hovering, why a tile is refused.
@@ -106,7 +108,7 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
         // Back to the tray (nothing to do if it came from the tray)
         if (drag.fromTile) removeTower(state, drag.fromTile);
       } else if (drag.target && drag.check && drag.check.ok) {
-        if (!drag.fromTile) placeTower(state, drag.target);
+        if (!drag.fromTile) placeTower(state, drag.target, drag.type);
         else if (!sameTile(drag.fromTile, drag.target)) moveTower(state, drag.fromTile, drag.target);
       }
       // else: refused or dropped outside the map: the tower stays where it was
@@ -119,6 +121,7 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
 
   function tapMap(tile) {
     const state = getState();
+    view.infoType = null;
     if (tile && hasTower(state, tile)) {
       // Tapping the same tower again hides its range
       view.selectedTower = sameTile(view.selectedTower, tile) ? null : tile;
@@ -132,9 +135,11 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
 
   function onDown(source, info) {
     const state = getState();
-    if (source === 'tray' && (state.stock <= 0 || state.phase !== 'build')) return; // nothing to drag
-    // In the tray only a press ON a tower tile starts a drag, not the empty space between them
-    if (source === 'tray' && !(info.target && info.target.closest('.tray-tower'))) return;
+    if (source === 'tray' && (state.tray.length === 0 || state.phase !== 'build')) return; // nothing to drag
+    // In the tray only a press ON a tower tile starts a drag, not the empty space between them.
+    // The tile says which type of tower it is (data-type).
+    const trayTile = source === 'tray' && info.target ? info.target.closest('.tray-tower') : null;
+    if (source === 'tray' && !trayTile) return;
     const tile = source === 'map' ? tileAtCanvas(toCanvas(info).x, toCanvas(info).y) : null;
     gesture = {
       source,
@@ -144,8 +149,11 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
       // Only a tower on the map can be picked up from the map, and only in the build phase
       // (during a wave a tap still shows a tower's range)
       fromTile: source === 'map' && tile && state.phase === 'build' && hasTower(state, tile) ? tile : null,
+      type: trayTile ? trayTile.dataset.type : null,
       dragging: false,
     };
+    // A map tower being picked up is of the type that stands there
+    if (gesture.fromTile) gesture.type = towerTypeAt(state, gesture.fromTile);
   }
 
   function onMove(info) {
@@ -163,8 +171,9 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
       if (!canDrag || moved < CONFIG.dragThreshold) return; // still a tap
       gesture.dragging = true;
       view.selectedTower = null;
+      view.infoType = null;
     }
-    updateDrag(info, gesture.fromTile);
+    updateDrag(info, gesture.fromTile, gesture.type);
   }
 
   function onUp(info) {
@@ -172,12 +181,16 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
     const g = gesture;
     gesture = null;
     if (g.dragging) {
-      updateDrag(info, g.fromTile);
+      updateDrag(info, g.fromTile, g.type);
       finishDrag();
     } else if (g.source === 'map') {
       tapMap(g.tile);
+    } else if (g.source === 'tray') {
+      // A tap on a tray tile only tells what that tower does: towers are placed by dragging.
+      view.selectedTower = null;
+      view.infoType = g.type;
+      ui.refresh();
     }
-    // A tap on the tray does nothing: towers are placed by dragging them onto the map.
   }
 
   function onCancel() {
@@ -206,6 +219,7 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
       view.drag = null;
       view.previewRoutes = null;
       view.selectedTower = null;
+      view.infoType = null;
     },
   };
 }

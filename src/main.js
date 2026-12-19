@@ -12,6 +12,8 @@ import { computeLayout, draw } from './render.js';
 import { createController } from './controller.js';
 import { startWave, toggleSpeed, advance } from './combat.js';
 import { spawnNotice } from './spawns.js';
+import { towerTypeAt } from './towers.js';
+import { typeOf } from './towertypes.js';
 
 const canvas = document.getElementById('game');
 const stage = document.getElementById('stage');
@@ -40,6 +42,7 @@ const view = {
   selectedTower: null, // the tapped tower, or null
   previewRoutes: null, // routes shown while dragging, or null
   drag: null, // the tower being dragged, or null
+  infoType: null, // the type of a tray tile the player tapped (its description is shown), or null
 };
 
 // Canvas size in CSS pixels and the map layout. Set by resize().
@@ -82,26 +85,38 @@ function updateUi() {
   // HUD (plain text)
   hudWave.textContent = 'Wave ' + state.wave;
   hudHp.textContent = 'Castle ' + state.castleHp + '/' + CONFIG.castleHp;
-  hudTowers.textContent = 'Towers ' + state.stock;
+  hudTowers.textContent = 'Towers ' + state.tray.length;
 
-  // Tray: one tile per tower in stock (only rebuilt when the number changes), greyed out and
-  // locked while the enemies are out
-  if (tray.children.length !== state.stock) {
+  // Tray: one tile per tower in stock, showing its type (only rebuilt when the towers change),
+  // greyed out and locked while the enemies are out
+  const trayKey = state.tray.join(',');
+  if (tray.dataset.key !== trayKey) {
+    tray.dataset.key = trayKey;
     tray.replaceChildren();
-    for (let i = 0; i < state.stock; i++) {
+    for (const id of state.tray) {
+      const type = typeOf(id);
       const tile = document.createElement('div');
       tile.className = 'tray-tower';
-      tile.setAttribute('aria-label', 'Arrow tower');
+      tile.dataset.type = id; // the controller reads this to know which tower is dragged
+      tile.setAttribute('aria-label', type.name + ' tower');
       const icon = document.createElement('span');
-      icon.className = 'tower-icon';
+      icon.className = 'tower-icon shape-' + type.shape;
+      icon.style.background = CONFIG.colors.towerTypes[id];
+      icon.textContent = type.letter;
       tile.appendChild(icon);
       tray.appendChild(tile);
     }
   }
   bottomBar.classList.toggle('locked', !building);
   bottomBar.classList.toggle('drop-target', !!(view.drag && view.drag.fromTile && view.drag.overTray));
-  // In the build phase the hint warns when new spawn points open, otherwise it says how to play
-  if (building) {
+  // The hint says what the tower being dragged, selected or tapped does. Otherwise, in the build
+  // phase it warns when more spawn points attack at once, or says how to play.
+  const shownType = (view.drag && view.drag.type) ||
+    (view.selectedTower && towerTypeAt(state, view.selectedTower)) ||
+    view.infoType;
+  if (shownType) {
+    trayHint.textContent = typeOf(shownType).description;
+  } else if (building) {
     trayHint.textContent = spawnNotice(state.wave) || 'Drag a tower onto the map. Drag it back here to take it off.';
   }
   else if (state.phase === 'enemy') trayHint.textContent = 'Towers are locked while enemies are out.';
