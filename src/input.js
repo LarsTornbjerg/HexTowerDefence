@@ -4,8 +4,9 @@
 // so we write the code once and it works on a phone and on a desktop.
 //
 // This file only reports raw presses. What a press MEANS (a tap, a drag, a drop) is decided
-// in controller.js. Every callback gets { x, y, pointerType }, where x and y are the
-// position on the PAGE (clientX / clientY), even if the finger has left the element.
+// in controller.js. Every callback gets { x, y, pointerType, target }, where x and y are the
+// position on the PAGE (clientX / clientY), even if the finger has left the element, and
+// target is the exact element that was pressed (so a tray can tell which tile it was).
 //
 //   onDown(info)    a finger or mouse button went down on the element
 //   onMove(info)    the pointer moved while pressed (a mouse that only hovers is ignored)
@@ -16,7 +17,7 @@ export function attachGestures(element, { onDown, onMove, onUp, onCancel }) {
   let activeId = null; // we follow ONE finger at a time; a second finger is ignored
 
   function infoOf(event) {
-    return { x: event.clientX, y: event.clientY, pointerType: event.pointerType };
+    return { x: event.clientX, y: event.clientY, pointerType: event.pointerType, target: event.target };
   }
 
   element.addEventListener('pointerdown', (event) => {

@@ -20,8 +20,7 @@ const coordsButton = document.getElementById('coords-button');
 const newMapButton = document.getElementById('new-map-button');
 const messageEl = document.getElementById('message');
 const bottomBar = document.getElementById('bottom-bar');
-const trayTower = document.getElementById('tray-tower');
-const trayCount = document.getElementById('tray-count');
+const tray = document.getElementById('tray');
 const trayHint = document.getElementById('tray-hint');
 const hudWave = document.getElementById('hud-wave');
 const hudHp = document.getElementById('hud-hp');
@@ -75,8 +74,8 @@ function redraw() {
 // --- Screen updates ------------------------------------------------------------
 
 // The text on the screen around the map: the HUD, the tray, the big button, the game over box.
-// The tray shows how many towers are left, and the bar lights up when a tower from the map
-// is dragged over it.
+// The tray has one tile for every tower that is left, and the bar lights up when a tower from
+// the map is dragged over it.
 function updateUi() {
   const building = state.phase === 'build';
 
@@ -85,9 +84,20 @@ function updateUi() {
   hudHp.textContent = 'Castle ' + state.castleHp + '/' + CONFIG.castleHp;
   hudTowers.textContent = 'Towers ' + state.stock;
 
-  // Tray: greyed out and locked while the enemies are out
-  trayCount.textContent = 'x' + state.stock;
-  trayTower.classList.toggle('empty', state.stock === 0);
+  // Tray: one tile per tower in stock (only rebuilt when the number changes), greyed out and
+  // locked while the enemies are out
+  if (tray.children.length !== state.stock) {
+    tray.replaceChildren();
+    for (let i = 0; i < state.stock; i++) {
+      const tile = document.createElement('div');
+      tile.className = 'tray-tower';
+      tile.setAttribute('aria-label', 'Arrow tower');
+      const icon = document.createElement('span');
+      icon.className = 'tower-icon';
+      tile.appendChild(icon);
+      tray.appendChild(tile);
+    }
+  }
   bottomBar.classList.toggle('locked', !building);
   bottomBar.classList.toggle('drop-target', !!(view.drag && view.drag.fromTile && view.drag.overTray));
   // In the build phase the hint warns when new spawn points open, otherwise it says how to play
@@ -97,10 +107,10 @@ function updateUi() {
   else if (state.phase === 'enemy') trayHint.textContent = 'Towers are locked while enemies are out.';
   else trayHint.textContent = 'The castle has fallen.';
 
-  // The big button: Start wave, or the speed toggle during a wave
+  // The wave button: Start, or the speed toggle during a wave
   actionButton.hidden = state.phase === 'gameover';
   actionButton.classList.toggle('speed', state.phase === 'enemy');
-  actionButton.textContent = building ? 'Start wave' : 'Speed: ' + state.speed + '\u00d7';
+  actionButton.textContent = building ? 'Start' : state.speed + '\u00d7 speed';
 
   // Game over box
   gameOverEl.hidden = state.phase !== 'gameover';
@@ -150,7 +160,7 @@ function startLoop() {
 
 const controller = createController({
   canvas,
-  trayTowerEl: trayTower,
+  trayEl: tray,
   bottomBarEl: bottomBar,
   getState: () => state,
   getLayout: () => layout,
@@ -185,7 +195,7 @@ function startGame(seed) {
   refresh();
 }
 
-// The big button: Start wave in the build phase, the speed toggle during a wave.
+// The wave button: Start in the build phase, the speed toggle during a wave.
 actionButton.addEventListener('click', () => {
   if (state.phase === 'build') {
     startWave(state);

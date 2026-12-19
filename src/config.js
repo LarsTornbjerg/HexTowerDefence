@@ -16,11 +16,12 @@ export const CONFIG = {
 
   // --- Terrain (GDD: Terrain table) ---
   // The cost for an enemy to ENTER a tile, in "time units". Enemies take the cheapest route.
-  // Infinity = impassable. (Lava is 1 for the step + 3 "avoidance penalty".)
+  // Infinity = impassable. (Water costs as much as the time it takes to cross it. Lava is 1 for
+  // the step + 3 "avoidance penalty".)
   terrainCost: {
     normal: 1,
     buff: 1,
-    water: 2,
+    water: 3,
     lava: 4,
     rock: Infinity,
   },
@@ -30,17 +31,18 @@ export const CONFIG = {
     // How many times we try a new layout for one seed before giving up
     maxAttempts: 2000,
     // Share of the whole map for each terrain: [lowest, highest]
+    // (Balance pass: water and lava are rare now, about 3 to 4 tiles each, but hit much harder.)
     share: {
       rock: [0.1, 0.14],
-      water: [0.08, 0.1],
-      lava: [0.05, 0.07],
+      water: [0.03, 0.05],
+      lava: [0.02, 0.04],
       buff: [0.08, 0.1],
     },
     // Size of one cluster of each terrain: [smallest, biggest] number of tiles
     clusterSize: {
       rock: [1, 2], // scattered singles and pairs
-      water: [2, 5],
-      lava: [2, 4],
+      water: [2, 3],
+      lava: [1, 2],
       buff: [1, 2], // singles and pairs
     },
     // Without help, random rocks rarely make the route long enough. So each rock, water and
@@ -54,27 +56,29 @@ export const CONFIG = {
     minBuildable: 40,
     // At least `count` buff tiles must lie within `distance` tiles of the starting route
     buffNearPath: { count: 4, distance: 3 },
-    // The map has `count` spawn points in total (the first one included), all on the map edge.
-    // They are at least `minDistance` tiles from each other (GDD) and at least
-    // `minCastleDistance` tiles from the castle, so no route is trivially short. (The edge of a
-    // 7 x 12 map is small: with 5 spawn points, a distance of 5 from the castle is impossible.)
+    // The map has `count` spawn points in total (the first one included), all on the map edge and
+    // all in the top half of the map: only rows 0 to `lastRow` (rows 0 to 5 of 12).
+    // They are at least `minDistance` tiles from each other and at least `minCastleDistance`
+    // tiles from the castle, so no route is trivially short. (The GDD said 5 tiles apart, but
+    // in the top half of a 7-wide map only 2 layouts fit that AND stay 7 from the castle, so it
+    // is 4 now.)
     // `tries` = how many times we pick new places before we give the terrain up.
-    // `spawnSchedule` (below) says when each one starts sending Grunts.
-    spread: { count: 5, minDistance: 5, minCastleDistance: 4, tries: 40 },
+    // `spawnSchedule` (below) says how many of them send Grunts in each wave.
+    spread: { count: 3, lastRow: 5, minDistance: 4, minCastleDistance: 7, tries: 40 },
   },
 
-  // --- When the spawn points open (M3) ---
-  // All spawn points are marked on the map from the start, but only the open ones send Grunts.
-  // `wave` = the first wave in which `count` more spawn points are open. They open in the
-  // order the map lists them. The counts must add up to generator.spread.count.
+  // --- Which spawn points send Grunts (M3, balance pass) ---
+  // All spawn points are marked on the map from the start, but in each wave only SOME of them
+  // send Grunts, and which ones changes from wave to wave (see spawns.js). The first wave always
+  // uses the first spawn point. `active` = how many send Grunts from wave `wave` onwards.
   spawnSchedule: [
-    { wave: 1, count: 1 },
-    { wave: 4, count: 2 },
-    { wave: 8, count: 2 },
+    { wave: 1, active: 1 },
+    { wave: 6, active: 2 },
+    { wave: 12, active: 3 },
   ],
 
   // --- Towers (GDD: Towers, Economy) ---
-  startingTowers: 8,
+  startingTowers: 4,
   towersPerWave: 2, // towers added to the tray when a wave ends
   tower: {
     range: 3, // hex distance
@@ -89,16 +93,16 @@ export const CONFIG = {
     hp: 30, // health at wave 1
     hpGrowth: 0.12, // each wave the health grows by this share (compound)
     tilesPerSecond: 1, // speed on normal ground
-    lavaDamage: 0.1, // share of max HP lost on entering each lava tile
+    lavaDamage: 0.3, // share of max HP lost on entering each lava tile
     castleDamage: 1, // castle HP lost per Grunt that arrives
   },
   // How long a Grunt needs to cross ONE tile at speed 1, in seconds. This is NOT the same as
-  // terrainCost: the cost only decides which way enemies go. Water is half speed. Lava is
+  // terrainCost: the cost only decides which way enemies go. Water is a third of the speed. Lava is
   // walked at full speed (its cost of 4 includes a +3 "avoid it" penalty, see GDD: Terrain).
   walkTime: {
     normal: 1,
     buff: 1,
-    water: 2,
+    water: 3,
     lava: 1,
     rock: Infinity,
   },
@@ -129,9 +133,9 @@ export const CONFIG = {
     buff: '#d1b84a', // gold
     buffMark: '#7a5f0f', // the "+" on a buff tile
     castle: '#8a4fb3', // purple
-    spawn: '#b8323c', // red: a spawn point that is open
-    spawnClosed: '#5b3a40', // a spawn point that has not opened yet (dim, with its wave number)
-    routeNext: 'rgba(255, 255, 255, 0.6)', // the dashed route of the spawn points that open next
+    spawn: '#b8323c', // red: a spawn point that sends Grunts this wave
+    spawnIdle: '#5b3a40', // a spawn point that is not sending Grunts this wave (dim)
+    routeIdle: '#a9b0bb', // the thin grey route from a spawn point that is idle this wave
     selected: '#ffffff', // outline of the selected tower
     coordText: '#0b0e13',
     tower: '#e9e2cf', // tower body

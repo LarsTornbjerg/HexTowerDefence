@@ -171,8 +171,9 @@ function buildCandidate(seed, attempt) {
 
 // Pick the other spawn points (the first one is already chosen). Returns the whole list of
 // spawn points in the order they open, or null if no good places were found.
-// A spawn point must be: on the map edge, on normal ground, able to reach the castle,
-// far enough from the castle, and far enough from every other spawn point (GDD: 5 tiles).
+// A spawn point must be: on the map edge, in the top half of the map, on normal ground, able to
+// reach the castle, far enough from the castle, and far enough from every other spawn point
+// (4 tiles, see config.js).
 function pickSpawns(tiles, castle, firstSpawn, rng) {
   const settings = CONFIG.generator.spread;
   const field = computeFlowField(tiles, castle, new Set());
@@ -180,6 +181,7 @@ function pickSpawns(tiles, castle, firstSpawn, rng) {
   const candidates = allTiles().filter(
     (t) =>
       isEdge(t) &&
+      t.row <= settings.lastRow &&
       tiles[t.row][t.col] === TILE.NORMAL &&
       field[tileIndex(t.col, t.row)] !== Infinity &&
       distance(t.col, t.row, castle.col, castle.row) >= settings.minCastleDistance &&
@@ -254,8 +256,9 @@ export function validateMap(map) {
     if (nearBuff < settings.buffNearPath.count) problems.push('only ' + nearBuff + ' buff tiles near the route');
   }
 
-  // 4. All the spawn points (M3): the right number, each on the edge, on normal ground, with a
-  //    route to the castle, far from the castle and far from each other (GDD).
+  // 4. All the spawn points (M3): the right number, each on the edge in the top half of the map,
+  //    on normal ground, with a route to the castle, far from the castle and far from each
+  //    other (GDD).
   const spread = settings.spread;
   if (map.spawns.length !== spread.count) {
     problems.push(map.spawns.length + ' spawn points instead of ' + spread.count);
@@ -263,6 +266,7 @@ export function validateMap(map) {
   map.spawns.forEach((s, i) => {
     if (i > 0 && field[tileIndex(s.col, s.row)] === Infinity) problems.push('no route from spawn point ' + (i + 1));
     if (i > 0 && !isEdge(s)) problems.push('spawn point ' + (i + 1) + ' is not on the edge');
+    if (s.row > spread.lastRow) problems.push('spawn point ' + (i + 1) + ' is not in the top half');
     if (map.tiles[s.row][s.col] !== TILE.NORMAL) problems.push('spawn point ' + (i + 1) + ' is not on normal ground');
     if (distance(s.col, s.row, map.castle.col, map.castle.row) < spread.minCastleDistance && map.spawns.length > 1) {
       problems.push('spawn point ' + (i + 1) + ' is too close to the castle');

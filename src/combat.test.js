@@ -98,46 +98,46 @@ describe('starting a wave', () => {
   it('works with zero towers on the map and towers left in the tray', () => {
     const state = makeState();
     expect(state.towers.size).toBe(0);
-    expect(state.stock).toBe(8);
+    expect(state.stock).toBe(CONFIG.startingTowers);
     expect(startWave(state)).toBe(true);
   });
 
-  it('shares the Grunts evenly between several spawn points', () => {
-    const state = makeState();
-    state.map.spawns = [
-      { col: 3, row: 0 },
-      { col: 1, row: 0 },
-      { col: 5, row: 0 },
-    ];
-    state.routes = state.map.spawns.map((spawn) => ({ spawn, route: column(0, 11), cost: 11 }));
-    state.wave = 4; // 3 spawn points are open from wave 4 (see CONFIG.spawnSchedule)
-    startWave(state); // 14 Grunts over 3 spawn points
-    expect(state.spawners.map((s) => s.remaining)).toEqual([5, 5, 4]);
-  });
-
-  it('only the spawn points that are open in this wave send Grunts (M3)', () => {
-    const state = makeState();
-    state.map.spawns = [0, 1, 2, 3, 4].map((col) => ({ col, row: 0 }));
-    state.routes = state.map.spawns.map((spawn) => ({ spawn, route: column(0, 11), cost: 11 }));
-    const counts = [];
-    for (const wave of [1, 3, 4, 7, 8, 12]) {
-      state.wave = wave;
-      state.phase = 'build';
-      startWave(state);
-      counts.push(state.spawners.length);
-    }
-    expect(counts).toEqual([1, 1, 3, 3, 5, 5]);
-  });
-
-  it('all open spawn points send Grunts at the same time, each along its own route', () => {
+  // A state with 3 spawn points in the top row, each with its own straight route down.
+  function threeSpawns() {
     const state = makeState();
     state.map.spawns = [{ col: 3, row: 0 }, { col: 1, row: 0 }, { col: 5, row: 0 }];
-    state.routes = [
-      { spawn: state.map.spawns[0], route: column(0, 11, 3), cost: 11 },
-      { spawn: state.map.spawns[1], route: column(0, 11, 1), cost: 11 },
-      { spawn: state.map.spawns[2], route: column(0, 11, 5), cost: 11 },
-    ];
-    state.wave = 4;
+    state.routes = state.map.spawns.map((spawn) => ({ spawn, route: column(0, 11, spawn.col), cost: 11 }));
+    return state;
+  }
+
+  it('shares the Grunts evenly between the active spawn points', () => {
+    const state = threeSpawns();
+    state.wave = 12; // all 3 spawn points are active from wave 12 (see CONFIG.spawnSchedule)
+    state.activeSpawns = [0, 1, 2];
+    startWave(state); // 30 Grunts over 3 spawn points
+    expect(state.spawners.map((s) => s.remaining)).toEqual([10, 10, 10]);
+
+    const odd = threeSpawns();
+    odd.wave = 5;
+    odd.activeSpawns = [0, 1, 2];
+    startWave(odd); // 16 Grunts over 3 spawn points: the first ones get the extra
+    expect(odd.spawners.map((s) => s.remaining)).toEqual([6, 5, 5]);
+  });
+
+  it('only the active spawn points send Grunts, along their own routes (balance pass)', () => {
+    const state = threeSpawns();
+    state.activeSpawns = [2]; // wave 1, but the third spawn point is the active one
+    startWave(state);
+    expect(state.spawners).toHaveLength(1);
+    expect(state.spawners[0].remaining).toBe(8); // all of wave 1 comes from that one
+    step(state, CONFIG.tick);
+    expect(state.enemies[0].route[0].col).toBe(5);
+  });
+
+  it('all active spawn points send Grunts at the same time, each along its own route', () => {
+    const state = threeSpawns();
+    state.wave = 12;
+    state.activeSpawns = [0, 1, 2];
     startWave(state);
     step(state, CONFIG.tick);
     expect(state.enemies.length).toBe(3); // one from each, at once
@@ -186,23 +186,23 @@ describe('walking', () => {
     expect(grunt.leg).toBe(2);
   });
 
-  it('needs 2 seconds to cross a water tile (half speed)', () => {
+  it('needs 3 seconds to cross a water tile (a third of the speed)', () => {
     const state = makeState((t) => (t[1][3] = TILE.WATER));
     startEmptyWave(state);
     const grunt = addGrunt(state, column(0, 5));
-    run(state, 1.9);
+    run(state, 2.9);
     expect(grunt.leg).toBe(1); // still crossing the water
     run(state, 0.2);
     expect(grunt.leg).toBe(2);
   });
 
-  it('crosses a lava tile in 1 second and loses 10% of max HP for it', () => {
+  it('crosses a lava tile in 1 second and loses 30% of max HP for it', () => {
     const state = makeState((t) => (t[1][3] = TILE.LAVA));
     startEmptyWave(state);
     const grunt = addGrunt(state, column(0, 5));
     run(state, 1.05);
     expect(grunt.leg).toBe(2);
-    expect(grunt.hp).toBeCloseTo(27, 5);
+    expect(grunt.hp).toBeCloseTo(21, 5);
   });
 
   it('dies after enough lava tiles', () => {
@@ -211,9 +211,9 @@ describe('walking', () => {
     });
     startEmptyWave(state);
     addGrunt(state, column(0, 11));
-    run(state, 9.5); // 9 lava tiles entered: 30% of its health is left
+    run(state, 3.5); // 3 lava tiles entered: 10% of its health is left
     expect(state.enemies.length).toBe(1);
-    run(state, 1); // the 10th
+    run(state, 1); // the 4th
     expect(state.enemies.length).toBe(0);
     expect(state.castleHp).toBe(20); // it died on the way, so the castle is not hurt
   });
@@ -355,6 +355,14 @@ describe('castle damage and game over', () => {
   });
 });
 
+// A state with 3 spawn points and straight routes, for the rotation test.
+function threeSpawnsForRotation() {
+  const state = makeState();
+  state.map.spawns = [{ col: 3, row: 0 }, { col: 1, row: 0 }, { col: 5, row: 0 }];
+  state.routes = state.map.spawns.map((spawn) => ({ spawn, route: column(0, 11, spawn.col), cost: 11 }));
+  return state;
+}
+
 describe('the end of a wave', () => {
   it('ends when every Grunt has arrived: tower grant, next wave number, build phase', () => {
     const state = makeState();
@@ -364,7 +372,25 @@ describe('the end of a wave', () => {
     expect(state.wave).toBe(2);
     expect(state.wavesSurvived).toBe(1);
     expect(state.castleHp).toBe(12); // 8 Grunts arrived with nobody shooting
-    expect(state.stock).toBe(8 + CONFIG.towersPerWave);
+    expect(state.stock).toBe(CONFIG.startingTowers + CONFIG.towersPerWave);
+  });
+
+  it('picks the spawn points for the next wave when the build phase starts', () => {
+    const state = threeSpawnsForRotation();
+    expect(state.activeSpawns).toEqual([0]); // wave 1: always the first spawn point
+    startWave(state);
+    run(state, 30);
+    expect(state.wave).toBe(2);
+    expect(state.activeSpawns).toHaveLength(1);
+    expect(state.activeSpawns).not.toEqual([0]); // it changes from wave to wave
+  });
+
+  it('does not leave the castle flashing red in the build phase', () => {
+    const state = makeState();
+    startWave(state);
+    run(state, 30); // the last Grunt arrives on the final tick of the wave
+    expect(state.phase).toBe('build');
+    expect(state.castleFlash).toBe(0);
   });
 
   it('does not end while Grunts are still to come', () => {

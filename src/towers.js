@@ -15,11 +15,13 @@
 //   phase  = 'build' (towers can be moved), 'enemy' (a wave is running) or 'gameover'
 //   wave   = the wave number: the one being fought, or the next one to start
 //   wavesSurvived, castleHp, speed (1 or 2), enemies, spawners, shots, cooldowns, castleFlash
+//   activeSpawns = the indexes (into map.spawns) of the spawn points that send Grunts this wave
 
 import { CONFIG } from './config.js';
 import { TILE, tileIndex, isBuildableTerrain } from './grid.js';
 import { distance } from './hex.js';
 import { findRoutes } from './pathing.js';
+import { pickActiveSpawns } from './spawns.js';
 
 export function createGameState(map) {
   const state = {
@@ -31,6 +33,7 @@ export function createGameState(map) {
     // The fight
     phase: 'build',
     wave: 1,
+    activeSpawns: pickActiveSpawns(map, 1, null),
     wavesSurvived: 0,
     castleHp: CONFIG.castleHp,
     speed: 1,

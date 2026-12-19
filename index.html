@@ -17,7 +17,7 @@
       <div id="hud">
         <span id="hud-wave">Wave 1</span>
         <span id="hud-hp">Castle 20/20</span>
-        <span id="hud-towers">Towers 8</span>
+        <span id="hud-towers">Towers 4</span>
       </div>
       <div id="toolbar-row">
         <span id="seed-label">Seed: -</span>
@@ -41,16 +41,14 @@
       </div>
     </div>
 
-    <!-- Bottom bar: the tower tray and the big wave button. Letting go of a dragged tower
+    <!-- Bottom bar: the tower tray and the wave button. Letting go of a dragged tower
          anywhere on this bar puts it back in the tray. -->
     <div id="bottom-bar">
       <div id="bottom-row">
-        <div id="tray-tower" role="button" aria-label="Arrow tower">
-          <span class="tower-icon"></span>
-          <span id="tray-count">x0</span>
-        </div>
+        <!-- The tray: main.js puts one tile in here for every tower in stock -->
+        <div id="tray" aria-label="Towers in stock"></div>
         <!-- "Start wave" in the build phase, the 1x / 2x speed toggle during a wave -->
-        <button id="action-button" type="button">Start wave</button>
+        <button id="action-button" type="button">Start</button>
       </div>
       <div id="tray-hint">Drag a tower onto the map. Drag it back here to take it off.</div>
     </div>

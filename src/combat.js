@@ -14,7 +14,7 @@ import { CONFIG } from './config.js';
 import { tileIndex, tileFromIndex } from './grid.js';
 import { distance } from './hex.js';
 import { towerRange } from './towers.js';
-import { openSpawnCount } from './spawns.js';
+import { pickActiveSpawns } from './spawns.js';
 
 // --- Numbers that depend on the wave -------------------------------------------
 
@@ -39,15 +39,16 @@ function stepSeconds(type) {
 export function startWave(state) {
   if (state.phase !== 'build') return false;
 
-  // Only the spawn points that are open in this wave send Grunts (see spawns.js), and the
+  // Only the spawn points that are active in this wave send Grunts (see spawns.js), and the
   // Grunts of the wave are shared out evenly between them (GDD). The first ones get the
-  // extra Grunt when the count does not divide evenly. All open spawn points send at once.
+  // extra Grunt when the count does not divide evenly. All active spawn points send at once.
   const total = waveSize(state.wave);
-  const count = Math.min(openSpawnCount(state.wave), state.map.spawns.length);
+  const active = state.activeSpawns.filter((index) => index < state.map.spawns.length);
+  const count = active.length;
   state.spawners = [];
   for (let i = 0; i < count; i++) {
     state.spawners.push({
-      route: state.routes[i].route, // fixed for the whole wave: towers cannot move now
+      route: state.routes[active[i]].route, // fixed for the whole wave: towers cannot move now
       remaining: Math.floor(total / count) + (i < total % count ? 1 : 0),
       timer: 0, // seconds until the next Grunt (0 = right away, so the first one appears at once)
     });
@@ -221,9 +222,13 @@ function checkWaveEnd(state) {
   // Every Grunt is dead or has arrived: the build phase starts, with new towers
   state.wavesSurvived = state.wave;
   state.wave += 1;
+  state.activeSpawns = pickActiveSpawns(state.map, state.wave, state.activeSpawns); // who attacks next
   state.stock += CONFIG.towersPerWave;
   state.phase = 'build';
   state.shots = [];
+  // The effects only count down while a wave runs, so clear them now. Otherwise a hit on the
+  // very last tick leaves the castle tinted red for the whole build phase.
+  state.castleFlash = 0;
 }
 
 // --- Real time -> game time ----------------------------------------------------

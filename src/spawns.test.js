@@ -1,45 +1,86 @@
-// Tests for the spawn schedule. Run them with:  npm test
+// Tests for which spawn points send Grunts in each wave. Run them with:  npm test
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
-import { openSpawnCount, nextOpening, spawnStatus, spawnOpensAt, spawnNotice } from './spawns.js';
+import { activeSpawnCount, pickActiveSpawns, spawnNotice } from './spawns.js';
 
-describe('the spawn schedule (M3)', () => {
-  it('adds up to the number of spawn points the generator makes', () => {
-    const total = CONFIG.spawnSchedule.reduce((sum, step) => sum + step.count, 0);
-    expect(total).toBe(CONFIG.generator.spread.count);
+// A map with three spawn points is all the picking needs to look at
+function mapWith(seed, count = 3) {
+  return { seed, spawns: Array.from({ length: count }, (_, i) => ({ col: i, row: 0 })) };
+}
+
+// The whole run of choices for waves 1 .. lastWave, each one made from the one before it
+function sequence(map, lastWave) {
+  const list = [];
+  let previous = null;
+  for (let wave = 1; wave <= lastWave; wave++) {
+    previous = pickActiveSpawns(map, wave, previous);
+    list.push(previous);
+  }
+  return list;
+}
+
+describe('how many spawn points attack at once', () => {
+  it('never asks for more than the generator makes', () => {
+    for (const step of CONFIG.spawnSchedule) {
+      expect(step.active).toBeLessThanOrEqual(CONFIG.generator.spread.count);
+    }
   });
 
-  it('opens 1 spawn point at wave 1, 3 at wave 4 and all 5 at wave 8', () => {
-    expect([1, 2, 3].map(openSpawnCount)).toEqual([1, 1, 1]);
-    expect([4, 5, 7].map(openSpawnCount)).toEqual([3, 3, 3]);
-    expect([8, 9, 50].map(openSpawnCount)).toEqual([5, 5, 5]);
+  it('is 1 in waves 1-5, 2 in waves 6-11 and 3 from wave 12', () => {
+    expect([1, 2, 5].map(activeSpawnCount)).toEqual([1, 1, 1]);
+    expect([6, 8, 11].map(activeSpawnCount)).toEqual([2, 2, 2]);
+    expect([12, 13, 50].map(activeSpawnCount)).toEqual([3, 3, 3]);
+  });
+});
+
+describe('which spawn points attack', () => {
+  it('uses the first spawn point in wave 1', () => {
+    expect(pickActiveSpawns(mapWith('A'), 1, null)).toEqual([0]);
+    expect(pickActiveSpawns(mapWith('B'), 1, null)).toEqual([0]);
   });
 
-  it('knows which group opens next', () => {
-    expect(nextOpening(1)).toEqual({ wave: 4, count: 2, first: 1, end: 3 });
-    expect(nextOpening(3)).toEqual({ wave: 4, count: 2, first: 1, end: 3 });
-    expect(nextOpening(4)).toEqual({ wave: 8, count: 2, first: 3, end: 5 });
-    expect(nextOpening(8)).toBe(null);
+  it('gives the same order for the same seed, and a different one for another seed', () => {
+    expect(sequence(mapWith('SAME'), 20)).toEqual(sequence(mapWith('SAME'), 20));
+    const others = ['X1', 'X2', 'X3', 'X4'].map((seed) => JSON.stringify(sequence(mapWith(seed), 20)));
+    expect(new Set(others).size).toBeGreaterThan(1);
   });
 
-  it('says whether each spawn point is open, next or later', () => {
-    const at = (wave) => [0, 1, 2, 3, 4].map((i) => spawnStatus(wave, i));
-    expect(at(1)).toEqual(['open', 'next', 'next', 'later', 'later']);
-    expect(at(4)).toEqual(['open', 'open', 'open', 'next', 'next']);
-    expect(at(8)).toEqual(['open', 'open', 'open', 'open', 'open']);
+  it('never repeats the choice of the wave before, while there is a choice (waves 1-11)', () => {
+    for (const seed of ['A', 'B', 'C', 'D', 'E', 'F']) {
+      const list = sequence(mapWith(seed), 11);
+      for (let i = 1; i < list.length; i++) expect(list[i]).not.toEqual(list[i - 1]);
+    }
   });
 
-  it('says in which wave each spawn point opens', () => {
-    expect([0, 1, 2, 3, 4].map(spawnOpensAt)).toEqual([1, 4, 4, 8, 8]);
+  it('picks the right number of different spawn points for each wave', () => {
+    const list = sequence(mapWith('COUNT'), 14);
+    list.forEach((active, i) => {
+      expect(active).toHaveLength(activeSpawnCount(i + 1));
+      expect(new Set(active).size).toBe(active.length);
+      for (const index of active) expect(index).toBeLessThan(3);
+    });
+    expect(list[13]).toEqual([0, 1, 2]); // wave 14: all three
   });
 
-  it('warns in the build phase before and during the wave that opens spawn points', () => {
+  it('uses every spawn point over the first waves', () => {
+    const used = new Set(sequence(mapWith('MIX'), 5).flat());
+    expect(used.size).toBe(3);
+  });
+
+  it('copes with a map that has only one spawn point', () => {
+    expect(sequence(mapWith('ONE', 1), 14).every((active) => active.join() === '0')).toBe(true);
+  });
+});
+
+describe('the warning in the build phase', () => {
+  it('warns before and during the wave in which more spawn points attack at once', () => {
     expect(spawnNotice(1)).toBe(null);
-    expect(spawnNotice(3)).toBe('Next wave: 2 new spawn points open.');
-    expect(spawnNotice(4)).toBe('2 new spawn points open this wave!');
-    expect(spawnNotice(5)).toBe(null);
-    expect(spawnNotice(7)).toBe('Next wave: 2 new spawn points open.');
-    expect(spawnNotice(8)).toBe('2 new spawn points open this wave!');
-    expect(spawnNotice(9)).toBe(null);
+    expect(spawnNotice(4)).toBe(null);
+    expect(spawnNotice(5)).toBe('Next wave: 2 spawn points attack at once.');
+    expect(spawnNotice(6)).toBe('2 spawn points attack at once this wave!');
+    expect(spawnNotice(7)).toBe(null);
+    expect(spawnNotice(11)).toBe('Next wave: 3 spawn points attack at once.');
+    expect(spawnNotice(12)).toBe('3 spawn points attack at once this wave!');
+    expect(spawnNotice(13)).toBe(null);
   });
 });

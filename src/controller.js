@@ -36,10 +36,10 @@ function reasonText(reason, state, tile) {
   return null;
 }
 
-// elements: { canvas, trayTowerEl, bottomBarEl }
+// elements: { canvas, trayEl (one .tray-tower tile per tower), bottomBarEl }
 // getState() = the current game state, getLayout() = the current map layout,
 // view = the object render.js reads, ui = { refresh, showMessage, hideMessage }
-export function createController({ canvas, trayTowerEl, bottomBarEl, getState, getLayout, view, ui }) {
+export function createController({ canvas, trayEl, bottomBarEl, getState, getLayout, view, ui }) {
   // The press that is happening right now (null when nothing is pressed):
   //   { source: 'tray' | 'map', startX, startY, tile, fromTile, dragging }
   let gesture = null;
@@ -133,6 +133,8 @@ export function createController({ canvas, trayTowerEl, bottomBarEl, getState, g
   function onDown(source, info) {
     const state = getState();
     if (source === 'tray' && (state.stock <= 0 || state.phase !== 'build')) return; // nothing to drag
+    // In the tray only a press ON a tower tile starts a drag, not the empty space between them
+    if (source === 'tray' && !(info.target && info.target.closest('.tray-tower'))) return;
     const tile = source === 'map' ? tileAtCanvas(toCanvas(info).x, toCanvas(info).y) : null;
     gesture = {
       source,
@@ -190,7 +192,7 @@ export function createController({ canvas, trayTowerEl, bottomBarEl, getState, g
     onUp,
     onCancel,
   });
-  attachGestures(trayTowerEl, {
+  attachGestures(trayEl, {
     onDown: (info) => onDown('tray', info),
     onMove,
     onUp,

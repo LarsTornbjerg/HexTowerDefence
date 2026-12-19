@@ -6,7 +6,6 @@ import { hexToPixel, hexCorners, hexWidth, mapPixelSize, rangeRadius } from './h
 import { tileFromIndex } from './grid.js';
 import { towerRange } from './towers.js';
 import { enemyPosition } from './combat.js';
-import { spawnStatus, spawnOpensAt } from './spawns.js';
 
 // Work out how big to draw the map so it fits the space we have.
 // `width` and `height` are the canvas size in CSS pixels.
@@ -177,31 +176,42 @@ export function draw(ctx, width, height, layout, state, view) {
   //    During a wave the route fades (GDD: art) and the badges are left out.
   const routes = view.previewRoutes || state.routes;
   const building = state.phase === 'build';
-  //    Open spawn points get a solid route. The group that opens next gets a dashed route as
-  //    a warning. Spawn points further away show only their marker.
+  //    The spawn points that send Grunts this wave get the bright white route. The others get a
+  //    thinner grey one, so the player can see where Grunts may come from in later waves.
+  //    The grey routes are drawn FIRST, so the white route is always on top of them.
   ctx.globalAlpha = building ? 1 : 0.3;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  routes.forEach(({ route }, index) => {
-    const status = spawnStatus(state.wave, index);
-    if (status === 'later') return;
-    const dashed = status === 'next';
-    ctx.beginPath();
-    route.forEach((tile, i) => {
-      const c = centerOf(tile.col, tile.row);
-      if (i === 0) ctx.moveTo(c.x, c.y);
-      else ctx.lineTo(c.x, c.y);
-    });
+
+  // Draw a group of routes in two passes: all the dark outlines first, then all the bright
+  // lines. Routes that share tiles then merge into one clean continuous line (a dark outline
+  // never cuts through the bright line of another route in the same group).
+  function drawRoutes(list, outlineWidth, lineWidth, lineColor) {
+    const tracePath = (route) => {
+      ctx.beginPath();
+      route.forEach((tile, i) => {
+        const c = centerOf(tile.col, tile.row);
+        if (i === 0) ctx.moveTo(c.x, c.y);
+        else ctx.lineTo(c.x, c.y);
+      });
+    };
     // A dark line under a bright one keeps it readable on every terrain colour
-    ctx.setLineDash(dashed ? [size * 0.35, size * 0.3] : []);
-    ctx.lineWidth = Math.max(5, size * (dashed ? 0.2 : 0.28));
+    ctx.lineWidth = outlineWidth;
     ctx.strokeStyle = colors.routeOutline;
-    ctx.stroke();
-    ctx.lineWidth = Math.max(3, size * (dashed ? 0.09 : 0.14));
-    ctx.strokeStyle = dashed ? colors.routeNext : colors.route;
-    ctx.stroke();
-    ctx.setLineDash([]);
-  });
+    for (const { route } of list) {
+      tracePath(route);
+      ctx.stroke();
+    }
+    ctx.lineWidth = lineWidth;
+    ctx.strokeStyle = lineColor;
+    for (const { route } of list) {
+      tracePath(route);
+      ctx.stroke();
+    }
+  }
+  const isActive = (_, index) => state.activeSpawns.includes(index);
+  drawRoutes(routes.filter((r, i) => !isActive(r, i)), Math.max(4, size * 0.2), Math.max(2.5, size * 0.09), colors.routeIdle);
+  drawRoutes(routes.filter(isActive), Math.max(5, size * 0.28), Math.max(3, size * 0.14), colors.route);
   // 4a. Castle and spawn points: a smaller coloured hexagon with a letter. They are drawn on top
   //     of the route lines, so the letters stay readable (the length badges go on top of them).
   ctx.globalAlpha = 1; // only the route lines fade during a wave
@@ -218,17 +228,16 @@ export function draw(ctx, width, height, layout, state, view) {
     ctx.fillText(letter, c.x, c.y + 1);
   }
   drawMarker(map.castle, colors.castle, 'C');
-  // An open spawn point shows "S". One that has not opened yet is dim and shows the wave
-  // in which it opens (GDD: every spawn point is marked in advance).
+  // A spawn point that sends Grunts this wave is bright red. The others are dim (GDD: every
+  // spawn point is marked in advance).
   map.spawns.forEach((spawn, i) => {
-    if (spawnStatus(state.wave, i) === 'open') drawMarker(spawn, colors.spawn, 'S');
-    else drawMarker(spawn, colors.spawnClosed, String(spawnOpensAt(i)));
+    drawMarker(spawn, state.activeSpawns.includes(i) ? colors.spawn : colors.spawnIdle, 'S');
   });
 
   // The badge sits on the middle tile of the route and shows its length in time units.
   ctx.font = 'bold ' + Math.round(size * 0.55) + 'px system-ui, sans-serif';
   for (const [index, { route, cost }] of (building ? routes : []).entries()) {
-    if (spawnStatus(state.wave, index) !== 'open') continue; // badges only for open spawn points
+    if (!state.activeSpawns.includes(index)) continue; // badges only for the active spawn points
     const middle = route[Math.floor(route.length / 2)];
     const c = centerOf(middle.col, middle.row);
     const label = String(cost);

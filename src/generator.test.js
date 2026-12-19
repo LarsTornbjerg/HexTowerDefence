@@ -49,11 +49,11 @@ describe('generateMap', () => {
     }
   });
 
-  it('has 5 spawn points on the map edge, on normal ground, no two on the same tile (M3)', () => {
+  it('has 3 spawn points on the map edge, on normal ground, no two on the same tile (M3)', () => {
     for (const map of MAPS) {
       expect(map.spawns).toHaveLength(CONFIG.generator.spread.count);
       const keys = new Set(map.spawns.map((s) => s.col + ',' + s.row));
-      expect(keys.size).toBe(5);
+      expect(keys.size).toBe(3);
       for (const s of map.spawns) {
         const onEdge = s.col === 0 || s.row === 0 || s.col === CONFIG.mapCols - 1 || s.row === CONFIG.mapRows - 1;
         expect(onEdge).toBe(true);
@@ -62,7 +62,14 @@ describe('generateMap', () => {
     }
   });
 
-  it('keeps every spawn point at least 5 tiles from the others and 4 from the castle', () => {
+  it('only puts spawn points in the top half of the map (balance pass)', () => {
+    for (const map of MAPS) {
+      for (const s of map.spawns) expect(s.row).toBeLessThanOrEqual(CONFIG.generator.spread.lastRow);
+      expect(CONFIG.generator.spread.lastRow).toBe(CONFIG.mapRows / 2 - 1);
+    }
+  });
+
+  it('keeps every spawn point at least 4 tiles from the others and 7 from the castle', () => {
     for (const map of MAPS) {
       for (let i = 0; i < map.spawns.length; i++) {
         const a = map.spawns[i];
@@ -141,8 +148,14 @@ describe('validateMap', () => {
 
   it('rejects spawn points that are too close to each other', () => {
     const map = openMap();
-    map.spawns = [{ col: 3, row: 0 }, { col: 4, row: 0 }, { col: 0, row: 5 }, { col: 6, row: 5 }, { col: 0, row: 8 }];
+    map.spawns = [{ col: 3, row: 0 }, { col: 4, row: 0 }, { col: 0, row: 3 }];
     expect(validateMap(map).some((p) => p.includes('too close'))).toBe(true);
+  });
+
+  it('rejects a spawn point in the bottom half of the map', () => {
+    const map = openMap();
+    map.spawns = [{ col: 3, row: 0 }, { col: 0, row: 8 }, { col: 6, row: 3 }];
+    expect(validateMap(map).some((p) => p.includes('not in the top half'))).toBe(true);
   });
 
   it('rejects a map where the spawn cannot reach the castle', () => {

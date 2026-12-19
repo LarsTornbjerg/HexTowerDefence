@@ -36,9 +36,10 @@ function buildWall(state, row, gap) {
 }
 
 describe('createGameState', () => {
-  it('starts with 8 towers in the tray and none on the map (GDD)', () => {
+  it('starts with 4 towers in the tray and none on the map (balance pass)', () => {
     const state = createGameState(makeState().map);
-    expect(state.stock).toBe(8);
+    expect(state.stock).toBe(4);
+    expect(CONFIG.startingTowers).toBe(4);
     expect(state.towers.size).toBe(0);
   });
 

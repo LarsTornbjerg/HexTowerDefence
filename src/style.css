@@ -111,7 +111,7 @@ canvas {
 
 #bottom-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
 }
 
@@ -121,13 +121,23 @@ canvas {
   border-top-color: #7db2ff;
 }
 
-#tray-tower {
+/* The tray: one tile per tower, wrapping onto more rows if there are many */
+#tray {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px; /* keeps the bar the same height when the tray is empty */
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 6px;
+}
+
+.tray-tower {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  width: 88px;
-  height: 56px;
+  width: 48px;
+  height: 48px;
   box-sizing: border-box;
   background: #2a3342;
   border: 2px solid #44516a;
@@ -139,12 +149,6 @@ canvas {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* No towers left in stock */
-#tray-tower.empty {
-  opacity: 0.35;
-  cursor: default;
-}
-
 .tower-icon {
   width: 26px;
   height: 26px;
@@ -154,11 +158,6 @@ canvas {
   border: 3px solid #2b2b30;
 }
 
-#tray-count {
-  font-size: 18px;
-  font-weight: bold;
-}
-
 #tray-hint {
   margin-top: 6px;
   font-size: 12px;
@@ -166,17 +165,19 @@ canvas {
 }
 
 /* During a wave the tray is greyed out: towers are locked */
-#bottom-bar.locked #tray-tower {
+#bottom-bar.locked .tray-tower {
   opacity: 0.35;
   cursor: default;
   pointer-events: none;
 }
 
-/* The big button: "Start wave", then the speed toggle */
+/* The wave button, far right: "Start", then the speed toggle */
 #action-button {
-  flex: 1;
-  height: 56px;
-  font-size: 20px;
+  flex: none;
+  width: 84px;
+  height: 48px;
+  padding: 0;
+  font-size: 16px;
   font-weight: bold;
   color: #fff;
   background: #2f8f4e;
