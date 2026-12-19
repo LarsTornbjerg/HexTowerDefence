@@ -41,6 +41,47 @@ function touchesHazard(tiles, tile) {
   });
 }
 
+// Plan the clusters of a terrain that is mostly single tiles: `total` tiles become mostly
+// clusters of 1, and each one has the chance `pairChance` (0 to 1) of being a pair of 2 instead.
+// Example: 4 tiles could become [1, 1, 1, 1] (almost always) or [2, 1, 1].
+function planMostlySingles(total, pairChance, rng) {
+  const sizes = [];
+  let left = total;
+  while (left > 0) {
+    const size = left >= 2 && rng.next() < pairChance ? 2 : 1;
+    sizes.push(size);
+    left -= size;
+  }
+  return sizes;
+}
+
+// The sizes of the groups of touching tiles of one terrain type on the map.
+// Example: two rocks next to each other and one on its own give [2, 1].
+function groupSizes(tiles, type) {
+  const seen = new Set();
+  const sizes = [];
+  for (const start of allTiles()) {
+    if (tiles[start.row][start.col] !== type || seen.has(tileIndex(start.col, start.row))) continue;
+    // Walk out from this tile to every touching tile of the same type
+    const todo = [start];
+    seen.add(tileIndex(start.col, start.row));
+    let size = 0;
+    while (todo.length > 0) {
+      const tile = todo.pop();
+      size++;
+      for (const n of neighbors(tile.col, tile.row)) {
+        const index = tileIndex(n.col, n.row);
+        if (tiles[n.row][n.col] === type && !seen.has(index)) {
+          seen.add(index);
+          todo.push(n);
+        }
+      }
+    }
+    sizes.push(size);
+  }
+  return sizes;
+}
+
 // Split `total` tiles into cluster sizes between minSize and maxSize.
 // Example: 7 water tiles with sizes 2 to 5 could become [3, 4] or [2, 5] or [5, 2].
 function planClusterSizes(total, minSize, maxSize, rng) {
@@ -99,12 +140,13 @@ function buildCandidate(seed, attempt) {
     return type === TILE.BUFF || !hazardFree.has(index);
   }
 
-  // Rocks should be scattered singles and pairs, so a rock may not touch another cluster of rocks.
-  // `cluster` is the tiles of the rock cluster we are building right now.
-  function rockFits(tile, cluster) {
+  // Clusters of the same terrain must not touch each other (rocks stay scattered, and water,
+  // lava and buff stay single tiles), so a tile of `type` may not touch a tile of the same type
+  // that belongs to another cluster. `cluster` is the tiles of the cluster we are building now.
+  function fitsApart(type, tile, cluster) {
     for (const n of neighbors(tile.col, tile.row)) {
       const inCluster = cluster.some((c) => c.col === n.col && c.row === n.row);
-      if (tiles[n.row][n.col] === TILE.ROCK && !inCluster) return false;
+      if (tiles[n.row][n.col] === type && !inCluster) return false;
     }
     return true;
   }
@@ -113,7 +155,7 @@ function buildCandidate(seed, attempt) {
   // (any free tile if that is null), the others grow outwards from it.
   function placeCluster(type, size, startOptions) {
     const options = (startOptions || everyTile).filter(
-      (t) => isFree(t, type) && (type !== TILE.ROCK || rockFits(t, []))
+      (t) => isFree(t, type) && fitsApart(type, t, [])
     );
     if (options.length === 0) return false;
 
@@ -127,7 +169,7 @@ function buildCandidate(seed, attempt) {
       for (const t of cluster) {
         for (const n of neighbors(t.col, t.row)) {
           const known = edge.some((e) => e.col === n.col && e.row === n.row);
-          if (!known && isFree(n, type) && (type !== TILE.ROCK || rockFits(n, cluster))) edge.push(n);
+          if (!known && isFree(n, type) && fitsApart(type, n, cluster)) edge.push(n);
         }
       }
       if (edge.length === 0) {
@@ -148,11 +190,14 @@ function buildCandidate(seed, attempt) {
   // starts there with the chance `lineBias` from the config, so there is something in the way.
   function placeTerrain(type, startOptions, lineTiles) {
     const [lowShare, highShare] = settings.share[type];
-    const [minSize, maxSize] = settings.clusterSize[type];
     const lowCount = Math.ceil(lowShare * everyTile.length);
     const highCount = Math.floor(highShare * everyTile.length);
     const total = rng.int(lowCount, highCount);
-    for (const size of planClusterSizes(total, minSize, maxSize, rng)) {
+    // Rock is in clusters of 1 to 2; water, lava and buff are single tiles with a rare pair
+    const sizes = settings.pairChance[type] !== undefined
+      ? planMostlySingles(total, settings.pairChance[type], rng)
+      : planClusterSizes(total, ...settings.clusterSize[type], rng);
+    for (const size of sizes) {
       const onTheLine = lineTiles && rng.next() < settings.lineBias;
       let placed = placeCluster(type, size, onTheLine ? lineTiles : startOptions);
       // If the line was too crowded, try again anywhere
@@ -252,6 +297,13 @@ export function validateMap(map) {
     const [low, high] = settings.share[type];
     if (count / everyTile.length < low || count / everyTile.length > high) {
       problems.push(count + ' ' + type + ' tiles is outside its share');
+    }
+  }
+
+  // 1b2. Terrain stays scattered: no group of touching tiles of one type is bigger than a pair.
+  for (const type of ['rock', 'water', 'lava', 'buff']) {
+    if (groupSizes(map.tiles, type).some((size) => size > 2)) {
+      problems.push('a cluster of more than 2 ' + type + ' tiles');
     }
   }
 

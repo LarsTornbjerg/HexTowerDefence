@@ -38,12 +38,17 @@ export const CONFIG = {
       lava: [0.02, 0.04],
       buff: [0.04, 0.06], // 4 to 5 tiles (fewer buff tiles: they were too common at 8-10%)
     },
-    // Size of one cluster of each terrain: [smallest, biggest] number of tiles
+    // Size of one cluster of rock: [smallest, biggest] number of tiles (scattered singles and pairs)
     clusterSize: {
-      rock: [1, 2], // scattered singles and pairs
-      water: [2, 3],
-      lava: [1, 2],
-      buff: [1, 2], // singles and pairs
+      rock: [1, 2],
+    },
+    // Water, lava and buff are single tiles. Each one has this chance (0 to 1) of becoming a pair
+    // of two touching tiles instead. Apart from those rare pairs, two tiles of the same terrain
+    // never touch (that goes for rock too).
+    pairChance: {
+      water: 0.03,
+      lava: 0.03,
+      buff: 0.03,
     },
     // Without help, random rocks rarely make the route long enough. So each rock, water and
     // lava cluster starts near the direct line from spawn to castle with this chance (0 to 1),

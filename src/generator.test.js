@@ -117,6 +117,26 @@ describe('generateMap', () => {
     }
   });
 
+  it('never has a group of more than 2 touching tiles of the same terrain', () => {
+    for (const map of MAPS) {
+      expect(validateMap(map).filter((p) => p.includes('a cluster of more than 2'))).toEqual([]);
+    }
+  });
+
+  it('water, lava and buff are almost always single tiles: touching pairs are rare', () => {
+    // Count the maps (out of 60) that have at least one touching pair of water, lava or buff
+    let withPair = 0;
+    for (const map of MAPS) {
+      const pairs = ['water', 'lava', 'buff'].some((type) => {
+        const tiles = [];
+        map.tiles.forEach((row, r) => row.forEach((t, c) => t === type && tiles.push({ col: c, row: r })));
+        return tiles.some((a) => tiles.some((b) => a !== b && distance(a.col, a.row, b.col, b.row) === 1));
+      });
+      if (pairs) withPair++;
+    }
+    expect(withPair).toBeLessThan(MAPS.length / 2);
+  });
+
   it('has only 4 or 5 buff tiles (fewer buff tiles)', () => {
     for (const map of MAPS) {
       expect(countOf(map, 'buff')).toBeGreaterThanOrEqual(4);
@@ -208,6 +228,15 @@ describe('validateMap', () => {
     withBuff.tiles[10][3] = TILE.BUFF;
     withBuff.tiles[1][3] = TILE.BUFF;
     expect(touching(withBuff)).toBe(false);
+  });
+
+  it('rejects a group of more than 2 touching tiles of the same terrain', () => {
+    const map = openMap();
+    map.tiles[5][1] = TILE.WATER;
+    map.tiles[5][2] = TILE.WATER;
+    expect(validateMap(map).some((p) => p.includes('a cluster of more than 2'))).toBe(false); // a pair is fine
+    map.tiles[5][3] = TILE.WATER;
+    expect(validateMap(map).some((p) => p.includes('a cluster of more than 2 water'))).toBe(true);
   });
 
   it('rejects a map with too few buildable tiles', () => {
