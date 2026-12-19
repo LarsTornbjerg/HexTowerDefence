@@ -8,7 +8,8 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
     />
     <title>Hex Maze Defence</title>
-    <link rel="stylesheet" href="/src/style.css" />
+    <!-- Relative paths (./) so the page also works from a sub-folder such as GitHub Pages. -->
+    <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
     <!-- Top bar. First line: the plain-text HUD (GDD: wave number, castle HP, towers in stock).
@@ -53,6 +54,6 @@
       <div id="tray-hint">Drag a tower onto the map. Drag it back here to take it off.</div>
     </div>
 
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="./src/main.js"></script>
   </body>
 </html>
