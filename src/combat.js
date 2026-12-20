@@ -11,7 +11,8 @@
 // second (see advance), so the fight plays out exactly the same at 1x and 2x.
 
 import { CONFIG } from './config.js';
-import { tileIndex, tileFromIndex } from './grid.js';
+import { tileFromIndex } from './grid.js';
+import { routeLeft } from './pathing.js';
 import { distance } from './hex.js';
 import { towerRange, addToTray, levelOfIndex } from './towers.js';
 import { pickActiveSpawns } from './spawns.js';
@@ -51,6 +52,7 @@ export function startWave(state) {
   for (let i = 0; i < count; i++) {
     state.spawners.push({
       route: state.routes[active[i]].route, // fixed for the whole wave: towers cannot move now
+      left: routeLeft(state.map.tiles, state.routes[active[i]].route), // route cost still ahead, per tile
       remaining: Math.floor(total / count) + (i < total % count ? 1 : 0),
       timer: 0, // seconds until the next Grunt (0 = right away, so the first one appears at once)
     });
@@ -94,12 +96,14 @@ function enemyTile(enemy) {
   return t < 0.5 ? from : to;
 }
 
-// How much route cost a Grunt still has to walk. Smaller = further along (GDD: targeting).
-// (Stepping from tile A to tile B costs B's terrain cost, and field[A] = field[B] + that cost.)
+// How much route cost a Grunt still has to walk ALONG ITS OWN ROUTE. Smaller = further along
+// (GDD: targeting). It is measured on the route, not with the flow field, because a Lure tower
+// makes a route longer than the way straight to the castle.
 function remainingCost(state, enemy) {
-  const { from, to, t } = enemyPosition(enemy);
-  const stepCost = state.field[tileIndex(from.col, from.row)] - state.field[tileIndex(to.col, to.row)];
-  return state.field[tileIndex(from.col, from.row)] - t * stepCost;
+  if (!enemy.left) enemy.left = routeLeft(state.map.tiles, enemy.route);
+  const index = enemy.leg - 1; // the tile it left
+  const stepCost = enemy.left[index] - enemy.left[enemy.leg];
+  return enemy.left[index] - enemyPosition(enemy).t * stepCost;
 }
 
 // --- One step of the game --------------------------------------------------------
@@ -109,11 +113,16 @@ export function step(state, dt) {
   if (state.phase !== 'enemy') return;
 
   spawnGrunts(state, dt);
-  for (const enemy of state.enemies) enemy.stun = Math.max(0, enemy.stun - dt);
+  for (const enemy of state.enemies) {
+    enemy.stun = Math.max(0, enemy.stun - dt);
+    enemy.slowTime = Math.max(0, (enemy.slowTime || 0) - dt);
+  }
   pulseStunTowers(state, dt);
   for (const enemy of state.enemies) {
-    // A stunned Grunt stands still. A Grunt in reach of a Frost tower walks slower.
-    const speed = enemy.stun > 0 ? 0 : 1 - slowAt(state, enemyTile(enemy));
+    // A stunned Grunt stands still. A Grunt in reach of a Frost tower, or hit by a Water tower a
+    // moment ago, walks slower (the strongest slow counts).
+    const hitSlow = enemy.slowTime > 0 ? enemy.slow : 0;
+    const speed = enemy.stun > 0 ? 0 : 1 - Math.max(slowAt(state, enemyTile(enemy)), hitSlow);
     walk(state, enemy, dt * speed);
   }
   state.enemies = state.enemies.filter((e) => !e.gone);
@@ -141,12 +150,15 @@ function spawnGrunts(state, dt) {
     state.enemies.push({
       id: state.nextEnemyId++,
       route: spawner.route,
+      left: spawner.left,
       leg: 1, // the index in route of the tile it is walking onto
       progress: 0, // how far across that step (0 to 1)
       hp: health,
       maxHp: health,
       flash: 0,
       stun: 0, // seconds of stun left (0 = not stunned)
+      slow: 0, // how much slower it walks after a Water tower hit (0.667 = a third of the speed)
+      slowTime: 0, // seconds of that slow left
       gone: false,
     });
     spawner.remaining -= 1;
@@ -227,8 +239,8 @@ function pulseStunTowers(state, dt) {
   }
 }
 
-// Every attacking tower (Arrow, Mortar) with a Grunt in range shoots the one furthest along
-// its route. Buffing, Frost and Stun towers never attack.
+// Every attacking tower (Arrow, Mortar, Water) with a Grunt in range shoots the one furthest along
+// its route. Buffing, Frost, Stun and Lure towers never attack.
 function fireTowers(state, dt) {
   // Sorted, so towers act in the same order every time
   const towers = [...state.towers.keys()].sort((a, b) => a - b);
@@ -274,11 +286,19 @@ function fireTowers(state, dt) {
           hit.push(enemy);
         }
       }
-      state.effects.push({ kind: 'blast', at: enemyPosition(target), radius: type.splash, age: 0 });
+      state.effects.push({ kind: 'blast', at: enemyPosition(target), radius: type.splash, age: 0, type: id });
     }
+    // A Water tower slows every Grunt it hits: a higher level slows more, but never completely
+    const slow = type.slowOnHit
+      ? Math.min(CONFIG.tower.maxSlow, type.slowOnHit.amount * levelFactor(levelOfIndex(state, index)))
+      : 0;
     for (const enemy of hit) {
       enemy.hp -= damage;
       enemy.flash = CONFIG.hitFlash;
+      if (slow > 0 && !enemy.gone) {
+        enemy.slow = slow;
+        enemy.slowTime = type.slowOnHit.duration;
+      }
       if (enemy.hp <= 0) enemy.gone = true;
     }
     state.cooldowns.set(index, 1 / type.shotsPerSecond);

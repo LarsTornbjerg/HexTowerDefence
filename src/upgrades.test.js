@@ -88,6 +88,8 @@ describe('upgrading with a tower from the tray', () => {
   it('works for every tower type', () => {
     for (const type of typeIds()) {
       const state = makeState();
+      // The Water tower is built on a water tile
+      if (type === 'water') state.map.tiles[5][2] = TILE.WATER;
       build(state, type, 2, 5);
       upgrade(state, type, 2, 5);
       expect(levelAt(state, at(2, 5))).toBe(2);

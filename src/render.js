@@ -4,7 +4,7 @@
 import { CONFIG } from './config.js';
 import { hexToPixel, hexCorners, hexWidth, mapPixelSize, rangeRadius } from './hex.js';
 import { tileFromIndex } from './grid.js';
-import { towerRange, towerTypeAt, levelOfIndex } from './towers.js';
+import { towerRange, towerTypeAt, levelAt, levelOfIndex } from './towers.js';
 import { enemyPosition } from './combat.js';
 import { attacks } from './towertypes.js';
 import { tilesAround, damageMultiplier } from './effects.js';
@@ -87,6 +87,18 @@ function shapePath(ctx, shape, x, y, r) {
     points = [[0, -r * 1.15], [r, 0], [0, r * 1.15], [-r, 0]];
   } else if (shape === 'triangle') {
     points = [[0, -r * 1.1], [r * 1.05, r * 0.85], [-r * 1.05, r * 0.85]];
+  } else if (shape === 'star') {
+    // 5 points: a long and a short corner take turns around the centre
+    points = [];
+    for (let i = 0; i < 10; i++) {
+      const reach = i % 2 === 0 ? r * 1.2 : r * 0.55;
+      const angle = -Math.PI / 2 + (Math.PI / 5) * i;
+      points.push([reach * Math.cos(angle), reach * Math.sin(angle)]);
+    }
+  } else if (shape === 'drop') {
+    // A water drop: pointed at the top, round at the bottom
+    points = [[0, -1.2], [0.5, -0.4], [0.9, 0.2], [0.9, 0.6], [0.6, 1], [0, 1.1], [-0.6, 1], [-0.9, 0.6], [-0.9, 0.2], [-0.5, -0.4]]
+      .map(([dx, dy]) => [dx * r, dy * r]);
   } else {
     // hexagon
     points = [0, 1, 2, 3, 4, 5].map((i) => [r * Math.cos((Math.PI / 3) * i), r * Math.sin((Math.PI / 3) * i)]);
@@ -187,7 +199,14 @@ export function draw(ctx, width, height, layout, state, view) {
   const rangeCenter = drag && drag.target ? drag.target : view.selectedTower;
   const rangeType = drag && drag.target ? drag.type : rangeCenter && towerTypeAt(state, rangeCenter);
   if (rangeCenter && rangeType) {
-    const range = towerRange(map, rangeCenter.col, rangeCenter.row, rangeType);
+    // The level matters for the Lure tower only (a bigger radius). A tower dragged onto one of its
+    // own type shows the radius it would have after the upgrade.
+    let rangeLevel = rangeCenter ? levelAt(state, rangeCenter) : 1;
+    if (drag && drag.target) {
+      rangeLevel = drag.fromTile ? levelAt(state, drag.fromTile) : 1;
+      if (drag.check && drag.check.upgrade) rangeLevel = Math.min(CONFIG.tower.maxLevel, levelAt(state, drag.target) + 1);
+    }
+    const range = towerRange(map, rangeCenter.col, rangeCenter.row, rangeType, rangeLevel);
     for (const tile of tilesAround(rangeCenter.col, rangeCenter.row, range)) {
       const c = centerOf(tile.col, tile.row);
       hexPath(ctx, c.x, c.y, size);
@@ -366,9 +385,10 @@ export function draw(ctx, width, height, layout, state, view) {
   for (const shot of state.shots) {
     const from = centerOf(shot.from.col, shot.from.row);
     const to = pointOnRoute(shot.at);
-    // Arrow shots are white; a Mortar shell is thicker and has the Mortar's colour
-    ctx.lineWidth = shot.type === 'mortar' ? 5 : 3;
-    ctx.strokeStyle = shot.type === 'mortar' ? colors.towerTypes.mortar : colors.shot;
+    // Arrow shots are white; a Mortar shell is thicker and has the Mortar's colour; the many
+    // small Water shots are thin and blue
+    ctx.lineWidth = shot.type === 'mortar' ? 5 : shot.type === 'water' ? 2 : 3;
+    ctx.strokeStyle = shot.type === 'mortar' || shot.type === 'water' ? colors.towerTypes[shot.type] : colors.shot;
     ctx.beginPath();
     ctx.moveTo(from.x, from.y);
     ctx.lineTo(to.x, to.y);
@@ -383,7 +403,7 @@ export function draw(ctx, width, height, layout, state, view) {
     ctx.arc(p.x, p.y, rangeRadius(effect.radius) * hexWidth(size) * (0.5 + 0.5 * k), 0, Math.PI * 2);
     ctx.globalAlpha = 1 - k;
     ctx.lineWidth = 4;
-    ctx.strokeStyle = effect.kind === 'blast' ? colors.blast : colors.pulse;
+    ctx.strokeStyle = effect.kind === 'blast' ? (effect.type === 'water' ? colors.waterBlast : colors.blast) : colors.pulse;
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
@@ -396,8 +416,10 @@ export function draw(ctx, width, height, layout, state, view) {
     ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
     ctx.fillStyle = enemy.flash > 0 ? colors.flash : colors.grunt;
     ctx.fill();
-    ctx.lineWidth = enemy.stun > 0 ? 4 : 2; // a stunned Grunt has a thick purple outline
-    ctx.strokeStyle = enemy.stun > 0 ? colors.stunned : colors.gruntOutline;
+    // A stunned Grunt has a thick purple outline, a Grunt slowed by a Water tower a thick blue one
+    const slowed = enemy.slowTime > 0;
+    ctx.lineWidth = enemy.stun > 0 || slowed ? 4 : 2;
+    ctx.strokeStyle = enemy.stun > 0 ? colors.stunned : slowed ? colors.slowed : colors.gruntOutline;
     ctx.stroke();
 
     const barW = size * 0.8;

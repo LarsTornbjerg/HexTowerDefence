@@ -24,7 +24,7 @@ import { TILE, tileIndex, isBuildableTerrain } from './grid.js';
 import { distance } from './hex.js';
 import { findRoutes } from './pathing.js';
 import { pickActiveSpawns } from './spawns.js';
-import { typeOf, attacks, sortTray } from './towertypes.js';
+import { typeOf, attacks, needsWater, sortTray } from './towertypes.js';
 
 export function createGameState(map) {
   const state = {
@@ -57,7 +57,7 @@ export function createGameState(map) {
 
 // Recalculate the flow field and the routes. Done after EVERY tower change (GDD).
 function refreshRoutes(state) {
-  const found = findRoutes(state.map, state.towers);
+  const found = findRoutes(state.map, state.towers, state.levels);
   state.field = found.field;
   state.routes = found.routes;
 }
@@ -82,13 +82,16 @@ export function levelAt(state, tile) {
 }
 
 // How far a tower of type `type` on this tile reaches, in tiles: the shooting range of an Arrow
-// (3) or Mortar (4), or the radius of a Buffing (1), Frost (2) or Stun (1) tower.
-// Every type reaches 1 tile further when it stands on a buff tile.
-export function towerRange(map, col, row, type = 'arrow') {
+// (2), Mortar (1) or Water tower (2), or the radius of a Buffing (1), Frost (2), Stun (1) or
+// Lure (1) tower. Every type reaches 1 tile further when it stands on a buff tile, except the
+// Lure tower: its radius is how close Grunts must come, so a bigger one would only be weaker.
+// The Lure is also the one type whose radius grows with the level (`level`, 1 to 3).
+export function towerRange(map, col, row, type = 'arrow', level = 1) {
   const config = typeOf(type);
-  const base = attacks(type) ? config.range : (config.aura || config.pulse).radius;
-  const onBuff = map.tiles[row][col] === TILE.BUFF;
-  return base + (onBuff ? CONFIG.tower.buffRangeBonus : 0);
+  const base = attacks(type) ? config.range : (config.aura || config.pulse || config.lure).radius;
+  const onBuff = map.tiles[row][col] === TILE.BUFF && !config.lure;
+  const perLevel = config.lure ? (level - 1) * config.lure.radiusPerLevel : 0;
+  return base + perLevel + (onBuff ? CONFIG.tower.buffRangeBonus : 0);
 }
 
 // Every tile a tower of type `type` on (col, row) would reach, as a list of { col, row }.
@@ -106,19 +109,39 @@ export function tilesInRange(map, col, row, type = 'arrow') {
 // The routes we WOULD get if the tower on `fromTile` were lifted off (null = none)
 // and a tower were put on `toTile` (null = none). Returns { field, routes },
 // or null if that would leave a spawn point with no route.
-// The real state is not changed. This is used for the live preview while dragging.
-export function previewRoutes(state, fromTile, toTile) {
+// `type` = the type of the tower that lands (it matters for a Lure tower, which bends the
+// routes; without it only the wall counts). The real state is not changed. This is used for
+// the live preview while dragging.
+export function previewRoutes(state, fromTile, toTile, type) {
   const towers = new Map(state.towers);
-  if (fromTile) towers.delete(tileIndex(fromTile.col, fromTile.row));
-  if (toTile) towers.set(tileIndex(toTile.col, toTile.row), 'any'); // only the wall matters here
-  return findRoutes(state.map, towers);
+  const levels = new Map(state.levels);
+  let landing = type || 'any';
+  let level = 1; // a tower from the tray is level 1, a tower from the map keeps its level
+  if (fromTile) {
+    const fromIndex = tileIndex(fromTile.col, fromTile.row);
+    landing = towers.get(fromIndex);
+    level = levelOfIndex(state, fromIndex);
+    towers.delete(fromIndex);
+    levels.delete(fromIndex);
+  }
+  if (toTile) {
+    const toIndex = tileIndex(toTile.col, toTile.row);
+    if (towers.has(toIndex)) {
+      // Dropped on a tower of the same type: that tower goes up a level (a bigger Lure radius)
+      levels.set(toIndex, Math.min(CONFIG.tower.maxLevel, levelOfIndex(state, toIndex) + 1));
+    } else {
+      towers.set(toIndex, landing);
+      if (level > 1) levels.set(toIndex, level);
+    }
+  }
+  return findRoutes(state.map, towers, levels);
 }
 
 // Can a tower go on `tile`? `fromTile` is the tile it is being moved from (null if it
 // comes from the tray). `type` is the type of the tower when it comes from the tray (a tower
 // from the map has its type on its own tile).
 // Returns { ok: true } or { ok: false, reason } where reason is 'locked', 'outside', 'castle',
-// 'spawn', 'terrain', 'occupied', 'blocked' or 'maxlevel'.
+// 'spawn', 'terrain', 'occupied', 'needwater', 'blocked' or 'maxlevel'.
 // A tower dropped on a tower of the SAME type is an upgrade: { ok: true, upgrade: true }.
 // (An upgrade never changes which tiles are walls, except that it frees the tile the dragged
 // tower came from, so it can never block a route and needs no route check.)
@@ -134,13 +157,17 @@ export function checkPlacement(state, tile, fromTile, type) {
   if (map.spawns.some((s) => s.col === tile.col && s.row === tile.row)) {
     return { ok: false, reason: 'spawn' };
   }
-  if (!isBuildableTerrain(map.tiles[tile.row][tile.col])) {
+  const draggedType = fromTile ? towerTypeAt(state, fromTile) : type;
+  const terrain = map.tiles[tile.row][tile.col];
+  if (draggedType && needsWater(draggedType)) {
+    // A Water tower goes ON a water tile and nowhere else
+    if (terrain !== TILE.WATER) return { ok: false, reason: 'needwater' };
+  } else if (!isBuildableTerrain(terrain)) {
     return { ok: false, reason: 'terrain' };
   }
 
   const isOwnTile = fromTile && fromTile.col === tile.col && fromTile.row === tile.row;
   if (hasTower(state, tile) && !isOwnTile) {
-    const draggedType = fromTile ? towerTypeAt(state, fromTile) : type;
     if (draggedType && draggedType === towerTypeAt(state, tile)) {
       if (levelAt(state, tile) >= CONFIG.tower.maxLevel) return { ok: false, reason: 'maxlevel' };
       return { ok: true, upgrade: true };

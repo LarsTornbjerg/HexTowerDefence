@@ -77,12 +77,16 @@ function redraw() {
 // --- Screen updates ------------------------------------------------------------
 
 // What a tower's level means, for the hint under the tray (GDD: Tower upgrades).
-function levelText(level) {
+function levelText(level, typeId) {
   const max = CONFIG.tower.maxLevel;
-  const stronger = Math.round(CONFIG.tower.levelBonus * (level - 1) * 100);
-  if (level >= max) return 'Level ' + level + ' of ' + max + ' (max): ' + stronger + '% stronger.';
+  // A Lure tower does not get stronger: its radius grows
+  const lure = typeOf(typeId).lure;
+  const stronger = lure
+    ? 'radius ' + (lure.radius + (level - 1) * lure.radiusPerLevel)
+    : Math.round(CONFIG.tower.levelBonus * (level - 1) * 100) + '% stronger';
+  if (level >= max) return 'Level ' + level + ' of ' + max + ' (max): ' + stronger + '.';
   if (level === 1) return 'Level 1 of ' + max + '. Drop another one of the same type on it to upgrade.';
-  return 'Level ' + level + ' of ' + max + ': ' + stronger + '% stronger. One more upgrade is possible.';
+  return 'Level ' + level + ' of ' + max + ': ' + stronger + '. One more upgrade is possible.';
 }
 
 // The text on the screen around the map: the HUD, the tray, the big button, the game over box.
@@ -126,7 +130,7 @@ function updateUi() {
   if (shownType) {
     // A tower on the map (selected, or picked up) also says which level it is
     const levelTile = view.drag ? view.drag.fromTile : view.selectedTower;
-    trayHint.textContent = typeOf(shownType).description + (levelTile ? ' ' + levelText(levelAt(state, levelTile)) : '');
+    trayHint.textContent = typeOf(shownType).description + (levelTile ? ' ' + levelText(levelAt(state, levelTile), shownType) : '');
   } else if (building) {
     trayHint.textContent = spawnNotice(state.wave) || 'Drag a tower onto the map. Drag it back here to take it off.';
   }

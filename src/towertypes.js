@@ -14,9 +14,14 @@ export function typeOf(id) {
   return CONFIG.towerTypes[id];
 }
 
-// Does this type shoot? (Arrow and Mortar do. Buffing, Frost and Stun never attack.)
+// Does this type shoot? (Arrow, Mortar and Water do. Buffing, Frost, Stun and Lure never attack.)
 export function attacks(id) {
   return typeOf(id).damage > 0;
+}
+
+// Can this type only be built on a tile that touches water? (the Water tower)
+export function needsWater(id) {
+  return Boolean(typeOf(id).needsWater);
 }
 
 // How many times stronger a tower of this level is: level 1 = 1, level 2 = 1.5, level 3 = 2

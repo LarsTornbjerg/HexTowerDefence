@@ -34,6 +34,7 @@ function reasonText(reason, state, tile) {
   if (reason === 'castle') return "Can't build on the castle";
   if (reason === 'spawn') return "Can't build on a spawn point";
   if (reason === 'occupied') return 'There is already a tower here';
+  if (reason === 'needwater') return 'A Water tower must be built on a water tile';
   if (reason === 'maxlevel') return 'Already level ' + CONFIG.tower.maxLevel;
   if (reason === 'terrain') return "Can't build on " + state.map.tiles[tile.row][tile.col];
   return null;
@@ -90,7 +91,7 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
 
     // Live route preview: as it would be if the tower landed here (or, if it
     // cannot land here, with the tower lifted off its old tile).
-    const preview = previewRoutes(state, fromTile, check && check.ok ? target : null);
+    const preview = previewRoutes(state, fromTile, check && check.ok ? target : null, type);
 
     view.drag = { fromTile, type, ghost: finger, target, check, overTray };
     view.previewRoutes = preview ? preview.routes : null;

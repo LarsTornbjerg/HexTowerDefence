@@ -36,7 +36,8 @@ function strongestAura(state, tile, key) {
     // A higher level makes the aura stronger (Buffing 25% -> 37.5% -> 50%, Frost 40% -> 60% -> 80%)
     if (near && !sameTile) best = Math.max(best, aura[key] * levelFactor(levelOfIndex(state, index)));
   }
-  return best;
+  // A Grunt is never slowed completely
+  return key === 'slow' ? Math.min(best, CONFIG.tower.maxSlow) : best;
 }
 
 // How much stronger a tower's shots are on `tile`: 1 = normal, 1.25 = +25% (Buffing tower).

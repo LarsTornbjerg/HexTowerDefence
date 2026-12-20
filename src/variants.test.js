@@ -288,19 +288,21 @@ describe('the random draw (GDD: Random draw)', () => {
     expect(all).not.toEqual(other);
   });
 
-  it('follows the 40 / 20 / 15 / 15 / 10 mix', () => {
+  it('follows the 35 / 20 / 15 / 0 / 10 / 10 / 10 mix (Frost is never drawn)', () => {
     const counts = {};
     const waves = 4000;
     for (let wave = 1; wave <= waves; wave++) {
       for (const id of drawTowerTypes('MIX', wave, 2)) counts[id] = (counts[id] || 0) + 1;
     }
     const share = (id) => (counts[id] || 0) / (waves * 2);
-    expect(share('arrow')).toBeCloseTo(0.4, 1);
+    expect(share('arrow')).toBeCloseTo(0.35, 1);
     expect(share('mortar')).toBeCloseTo(0.2, 1);
     expect(share('buffing')).toBeCloseTo(0.15, 1);
-    expect(share('frost')).toBeCloseTo(0.15, 1);
+    expect(share('frost')).toBe(0);
     expect(share('stun')).toBeCloseTo(0.1, 1);
     expect(Math.abs(share('stun') - 0.1)).toBeLessThan(0.02);
+    expect(share('lure')).toBeCloseTo(0.1, 1);
+    expect(share('water')).toBeCloseTo(0.1, 1);
   });
 
   it('adds the drawn towers to the tray when a wave ends, and Restart draws the same ones', () => {

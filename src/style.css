@@ -190,6 +190,15 @@ canvas {
   padding-top: 9px;
 }
 
+.tower-icon.shape-star {
+  clip-path: polygon(50% 0, 62% 36%, 100% 38%, 70% 60%, 80% 98%, 50% 76%, 20% 98%, 30% 60%, 0 38%, 38% 36%);
+}
+
+.tower-icon.shape-drop {
+  clip-path: polygon(50% 0, 72% 28%, 95% 58%, 90% 82%, 70% 98%, 50% 100%, 30% 98%, 10% 82%, 5% 58%, 28% 28%);
+  padding-top: 5px;
+}
+
 #tray-hint {
   margin-top: 6px;
   font-size: 12px;

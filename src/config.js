@@ -92,8 +92,11 @@ export const CONFIG = {
     maxLevel: 3, // every tower has levels 1, 2 and 3
     // Each level above 1 makes a tower this much stronger (0.5: level 2 = x1.5, level 3 = x2).
     // It applies to damage, aura strength (Buffing bonus, Frost slow) and Stun time.
-    // Range and radius do NOT grow with the level.
+    // Range and radius do NOT grow with the level (the Lure tower is the exception, see below).
     levelBonus: 0.5,
+    // A Grunt is never slowed by more than this (0.9 = 90%), however high the level. Without it
+    // a level 2 Water tower (2/3 x 1.5) would stop Grunts completely.
+    maxSlow: 0.9,
   },
   // One entry per tower type (M4). The ORDER here is the order of the tray. A type is
   // described by which of these it has:
@@ -102,13 +105,24 @@ export const CONFIG = {
   //   aura                              it never attacks, it changes things within `radius` tiles:
   //                                       damageBonus = extra damage for the towers there (0.25 = +25%)
   //                                       slow        = Grunts there walk this much slower (0.4 = 40%)
+  //   lure                              it never attacks. `radius` is its PULL ZONE: a route that
+  //                                     comes within that many tiles of it must first walk up to a
+  //                                     tile NEXT to it, and then goes on to the castle. Routes that
+  //                                     stay outside the zone are not bent. A Lure tower that cannot
+  //                                     be reached is ignored. A buff tile does NOT widen it. Each
+  //                                     level above 1 adds `radiusPerLevel` to the radius (the one
+  //                                     exception to "range does not grow"): a bigger pull zone.
+  //   slowOnHit                         (an attacker) every Grunt its shot hits walks `amount` slower
+  //                                     (2/3 = a third of the speed, as on water) for `duration` seconds,
+  //                                     counted from the last hit. A higher level slows more (to maxSlow).
+  //   needsWater: true                  the tower may only be built ON a water tile
   //   pulse                             every `every` seconds, Grunts within `radius` tiles are
   //                                     stunned for `duration` seconds
   // weight = the chance (in %) that a tower of this type is drawn when a wave ends.
   // shape and letter are only for the debug art. A buff tile adds +1 to every type's range or radius.
   towerTypes: {
     arrow: {
-      name: 'Arrow', letter: 'A', shape: 'circle', weight: 40,
+      name: 'Arrow', letter: 'A', shape: 'circle', weight: 35,
       damage: 10, shotsPerSecond: 1, range: 2, splash: 0,
       description: 'Arrow: shoots one Grunt for 10 damage every second. Range 2.',
     },
@@ -123,7 +137,7 @@ export const CONFIG = {
       description: 'Buffing: Arrow and Mortar towers on the 6 tiles around it do 25% more damage.',
     },
     frost: {
-      name: 'Frost', letter: 'F', shape: 'diamond', weight: 15,
+      name: 'Frost', letter: 'F', shape: 'diamond', weight: 0, // 0 = never drawn (the type still works)
       aura: { radius: 2, slow: 0.4 },
       description: 'Frost: Grunts within 2 tiles walk 40% slower.',
     },
@@ -131,6 +145,21 @@ export const CONFIG = {
       name: 'Stun', letter: 'S', shape: 'triangle', weight: 10,
       pulse: { radius: 1, every: 5, duration: 1 },
       description: 'Stun: every 5 seconds, Grunts next to it are stopped for 1 second.',
+    },
+    lure: {
+      name: 'Lure', letter: 'L', shape: 'star', weight: 10,
+      lure: { radius: 3, radiusPerLevel: 1 },
+      description: 'Lure: a route that comes within 3 tiles of it must first walk up to a tile next to it. An upgrade adds 1 to the radius.',
+    },
+    water: {
+      name: 'Water', letter: 'W', shape: 'drop', weight: 10,
+      damage: 5, shotsPerSecond: 1, range: 2, splash: 1, // half an Arrow's damage, splash like a Mortar
+      // Every Grunt a shot hits is slowed as much as a water tile does: a third of the speed
+      // (walkTime water 3 / normal 1), for 1.5 seconds after the last hit (it shoots once a
+      // second, so the slow has no gaps between two hits)
+      slowOnHit: { amount: 2 / 3, duration: 1.5 },
+      needsWater: true, // can only be built ON a water tile (and nothing else can be built there)
+      description: 'Water: 5 damage every second to a Grunt and every Grunt next to it, and they walk at a third of the speed for 1.5 seconds. Range 2. Build it on a water tile.',
     },
   },
 
@@ -194,6 +223,8 @@ export const CONFIG = {
       buffing: '#f0d24a',
       frost: '#7fd6f0',
       stun: '#c58be8',
+      lure: '#ff8fb8',
+      water: '#d6ecff', // pale, so it stands out on the blue water tile it is built on
     },
     // The tiles a tower reaches are tinted while it is dragged or selected
     rangeTint: {
@@ -202,8 +233,12 @@ export const CONFIG = {
       buffing: 'rgba(240, 210, 74, 0.45)',
       frost: 'rgba(127, 214, 240, 0.40)',
       stun: 'rgba(197, 139, 232, 0.45)',
+      lure: 'rgba(255, 143, 184, 0.40)',
+      water: 'rgba(79, 140, 255, 0.28)',
     },
     blast: '#ffb04a', // the ring of a Mortar shell
+    waterBlast: '#7fc8ff', // the ring of a Water tower shot
+    slowed: '#7fc8ff', // outline of a Grunt slowed by a Water tower
     pulse: '#d9a8ff', // the ring of a Stun pulse
     stunned: '#c58be8', // outline of a stunned Grunt
     rangeOutline: '#9fd0ff', // the circle's bright outline

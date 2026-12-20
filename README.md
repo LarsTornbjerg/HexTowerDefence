@@ -58,7 +58,7 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 
 ## Tower variants (M4)
 
-- There are five tower types, all defined in `towerTypes` in `src/config.js` (a new type is a config entry plus a few lines of code). You start with 2 Arrow towers; when a wave ends, 2 towers are drawn at random (Arrow 40%, Mortar 20%, Buffing 15%, Frost 15%, Stun 10%). The draw comes from the map's seed, so Restart gives the same towers.
+- There are seven tower types, all defined in `towerTypes` in `src/config.js` (a new type is a config entry plus a few lines of code). You start with 2 Arrow towers; when a wave ends, 2 towers are drawn at random (Arrow 35%, Mortar 20%, Buffing 15%, Stun 10%, Lure 10%, Water 10%; Frost is set to 0%, so it is never drawn, but the type still works). The draw comes from the map's seed, so Restart gives the same towers.
 - Each type has its own shape, colour and letter, in the tray and on the map. Tap a tray tile, or drag or tap a tower on the map, to read what it does under the tray.
 
 | Tower | Shape | What it does |
@@ -66,18 +66,22 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 | **A** Arrow | circle | 10 damage a second to the Grunt furthest along its route, range 2 |
 | **M** Mortar | square | 20 damage to that Grunt and every Grunt within 1 tile of it, every 2 seconds, range 1 |
 | **B** Buffing | hexagon | Arrow and Mortar towers on the 6 tiles around it do 25% more damage (they show a small gold **+**) |
-| **F** Frost | diamond | Grunts within 2 tiles walk 40% slower |
+| **F** Frost | diamond | Grunts within 2 tiles walk 40% slower (never drawn at the moment: weight 0) |
 | **S** Stun | triangle | every 5 seconds, Grunts within 1 tile are stopped for 1 second (a stunned Grunt has a purple outline) |
+| **L** Lure | star | never attacks. A route that comes within 3 tiles of it must first walk up to a tile next to it, then goes on to the castle |
+| **W** Water | drop | 5 damage once a second (half an Arrow) to a Grunt and every Grunt within 1 tile of it, range 2. Every Grunt hit walks at a third of the speed (like on water) for 1.5 seconds. Can only be built ON a water tile |
 
 - Effects never stack: a tower gets only the strongest buff and a Grunt only the strongest slow, and a stun never extends a running stun. A buff tile gives every tower +1 range or radius (Buffing 2, Frost 3, Stun 2 on a buff tile).
-- Buffing, Frost and Stun towers never attack, but they are walls like any tower.
+- Buffing, Frost, Stun and Lure towers never attack, but they are walls like any tower.
+- The Lure is a stop on the way with a pull zone (its tinted radius: 3 tiles). Each spawn point's cheapest route to the castle is checked: if it comes within the zone, the Grunts first walk to a tile NEXT to the Lure tower (the one that adds least to the trip), and from there take the cheapest way on, so they can be pulled by the next Lure tower too. A route that stays outside the zone is not bent, and a route that already passes right next to the tower counts as visited. A Lure tower that cannot be reached (walled in) is ignored. It never blocks anything, so it is allowed wherever a tower is. A buff tile does not widen it. Upgrading it (dropping another Lure on it) adds 1 to the zone (`radiusPerLevel`): level 2 is 4, level 3 is 5, so it pulls routes from further away, and they still walk right next to it. The route badge shows the real, longer length, and the Grunts walk at their normal speed.
+- The Water tower is the only tower that can stand on water, and it is refused on any other tile ("A Water tower must be built on a water tile"). A map has 3 to 5 water tiles, so that is where it goes. It is a wall like any tower, so it can't close the last route. Moving it works the same way, and dropping a second Water tower on it is an upgrade as usual. The slow is on the Grunts it hits (they get a blue outline), not an aura: 2/3 at level 1, capped at 90% (`maxSlow` in `src/config.js`) at higher levels because it would otherwise stop Grunts completely.
 - Selecting or dragging any tower tints every tile it reaches and outlines that area along the tile edges (blue for Arrow and Mortar, the tower's own colour for the others). Range is counted in tiles: a Grunt is in range when the tile it stands on is in the area (it changes tile halfway between two tile centres).
 
 ## Tower upgrades
 
 - Every tower has a level from 1 to 3. To upgrade, drag a tower onto a placed tower **of the same type**: either one from the tray or one from the map. The tower you drag is used up and the one underneath goes up one level. Do it twice for level 3. A level 3 tower refuses more ("Already level 3"), and so does a tower of another type.
 - While you hover over a tower you can upgrade, a green message says "Upgrade to level N". Upgraded towers show one white dot per level (2 or 3 dots). Select a tower to read its level under the tray.
-- Each level above 1 makes a tower 50% stronger (`levelBonus` in `src/config.js`): level 2 is x1.5 and level 3 is x2. That applies to damage (Arrow, Mortar), aura strength (Buffing +25% becomes 37.5% and 50%, Frost 40% becomes 60% and 80%) and Stun time (1 s becomes 1.5 s and 2 s). Range and radius do not grow. A Buffing tower's bonus and a tower's own level multiply.
+- Each level above 1 makes a tower 50% stronger (`levelBonus` in `src/config.js`): level 2 is x1.5 and level 3 is x2. That applies to damage (Arrow, Mortar), aura strength (Buffing +25% becomes 37.5% and 50%, Frost 40% becomes 60% and 80%) and Stun time (1 s becomes 1.5 s and 2 s). Range and radius do not grow (except the Lure tower, whose pull zone grows by 1 per level). A Buffing tower's bonus and a tower's own level multiply.
 - An upgrade can never block a route. A map-to-map upgrade also frees the tile the dragged tower stood on, so it reshapes the maze.
 - A moved tower keeps its level. An upgraded tower cannot be dragged back to the tray (the tray only remembers types, so the upgrade would be lost): the bar shows a message instead.
 
