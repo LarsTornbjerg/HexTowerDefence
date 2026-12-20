@@ -9,6 +9,8 @@
 //   mode   = 'endless' or 'roguelike' (the button pressed in the main menu)
 //   stage  = the stage number in roguelike mode (1, 2, 3 ...); always 1 in endless mode
 //   runSeed = the seed of the whole run; in roguelike mode every stage's map seed comes from it
+//   pool   = the draw pool (type id -> chance in %) the towers after each wave are drawn from in
+//            roguelike mode; null in endless mode, which uses the fixed mix of the config file
 //   towers = a Map: tile index -> tower type id ('arrow', 'mortar', ...), for every tower on the map
 //   levels = a Map: tile index -> level (2 or 3) of the towers that have been upgraded.
 //            A tower that is not in this Map is level 1. Only towers on the map have a level.
@@ -33,7 +35,7 @@ import { typeOf, attacks, needsWater, sortTray } from './towertypes.js';
 // `mode` is 'endless' (one map, endless waves) or 'roguelike' (see run.js). In roguelike mode
 // every spawn point attacks in every wave (see spawns.js) and a stage ends after 10 waves.
 // `carry` = what a new stage takes over from the one before (run.js): { stage, wave,
-// wavesSurvived, castleHp, runSeed }. A new run takes nothing over.
+// wavesSurvived, castleHp, runSeed, pool }. A new run takes nothing over.
 export function createGameState(map, mode = 'endless', carry = {}) {
   const wave = carry.wave ?? 1;
   const state = {
@@ -41,6 +43,7 @@ export function createGameState(map, mode = 'endless', carry = {}) {
     mode,
     stage: carry.stage ?? 1,
     runSeed: carry.runSeed ?? map.seed,
+    pool: mode === 'roguelike' ? { ...(carry.pool ?? CONFIG.roguelike.startPool) } : null,
     towers: new Map(),
     levels: new Map(),
     tray: new Array(CONFIG.startingTowers).fill('arrow'), // the starting stock is Arrow towers only (GDD)

@@ -369,7 +369,7 @@ function checkWaveEnd(state) {
     return;
   }
   // The towers for the next build phase are drawn at random from the map's seed (GDD)
-  for (const id of drawTowerTypes(state.map.seed || '', state.wavesSurvived, CONFIG.towersPerWave)) {
+  for (const id of drawTowerTypes(state.map.seed || '', state.wavesSurvived, CONFIG.towersPerWave, state.pool)) {
     addToTray(state, id);
   }
   state.phase = 'build';

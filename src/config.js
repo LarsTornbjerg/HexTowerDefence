@@ -99,6 +99,10 @@ export const CONFIG = {
     stageWaves: 10,
     spawnsPerStage: [1, 2, 3],
     stageHpGrowth: 0.2,
+    // The draw pool a run starts with: the chance (in %) of each tower type when a wave ends.
+    // Arrow only. (M7 changes the pool with a pick after each stage; Endless mode uses the
+    // fixed mix in towerTypes[...].weight instead.)
+    startPool: { arrow: 100 },
   },
 
   // --- Towers (GDD: Towers, Tower variants, Economy) ---

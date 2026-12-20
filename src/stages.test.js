@@ -5,6 +5,7 @@ import { CONFIG } from './config.js';
 import { createGameState } from './towers.js';
 import { startWave, step, stageEnded, waveInStage, waveSize, gruntHealth, bossHealth } from './combat.js';
 import { pickAllSpawns, pickSpawnsFor } from './spawns.js';
+import { drawTowerTypes } from './towertypes.js';
 import { MODE, createApp, startRun, beginRun, nextStage, restartRun, stageSeed, spawnsForStage, stagesCleared } from './run.js';
 
 // Play wave `state.wave` to its end with no towers, so every Grunt walks to the castle.
@@ -273,6 +274,58 @@ describe('difficulty per stage', () => {
     const state = startRun(MODE.ROGUELIKE, 'ST24');
     state.wave = 20;
     expect(waveSize(waveInStage(state))).toBe(1);
+  });
+});
+
+describe('the draw pool (Arrow only until the picks of M7)', () => {
+  it('a roguelike run starts with the pool Arrow 100%', () => {
+    expect(startRun(MODE.ROGUELIKE, 'ST30').pool).toEqual({ arrow: 100 });
+  });
+
+  it('endless mode has no pool and keeps the fixed mix', () => {
+    expect(startRun(MODE.ENDLESS, 'ST30', 3).pool).toBeNull();
+  });
+
+  it('every tower drawn from an Arrow-only pool is an Arrow, over many draws', () => {
+    for (let wave = 1; wave <= 200; wave++) {
+      expect(drawTowerTypes('POOL', wave, 2, { arrow: 100 })).toEqual(['arrow', 'arrow']);
+    }
+  });
+
+  it('only types with a chance are drawn, and every one of them can come', () => {
+    const seen = new Set();
+    for (let wave = 1; wave <= 300; wave++) {
+      for (const id of drawTowerTypes('POOL', wave, 2, { arrow: 50, stun: 50 })) seen.add(id);
+    }
+    expect([...seen].sort()).toEqual(['arrow', 'stun']);
+  });
+
+  it('without a pool the fixed mix is used as before', () => {
+    const seen = new Set();
+    for (let wave = 1; wave <= 300; wave++) for (const id of drawTowerTypes('POOL', wave, 2)) seen.add(id);
+    expect(seen.has('mortar')).toBe(true);
+    expect(seen.has('frost')).toBe(false); // Frost has a 0% draw chance
+  });
+
+  it('waves 1 to 10 of a real roguelike run only ever give Arrow towers', () => {
+    const app = createApp();
+    beginRun(app, MODE.ROGUELIKE, 'ST31');
+    const state = app.state;
+    state.castleHp = 9999; // survive without towers
+    for (let i = 0; i < 9; i++) {
+      playWave(state);
+      expect(state.tray.every((id) => id === 'arrow')).toBe(true);
+    }
+    expect(state.tray).toHaveLength(CONFIG.startingTowers + 9 * CONFIG.towersPerWave);
+  });
+
+  it('the pool is carried to the next stage and reset by Restart', () => {
+    const app = clearedStage('ST32');
+    app.state.pool = { arrow: 90, mortar: 10 };
+    nextStage(app);
+    expect(app.state.pool).toEqual({ arrow: 90, mortar: 10 });
+    restartRun(app);
+    expect(app.state.pool).toEqual({ arrow: 100 });
   });
 });
 

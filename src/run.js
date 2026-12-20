@@ -88,6 +88,7 @@ export function nextStage(app) {
     wave: old.wave, // already counted up to the first wave of the new stage
     wavesSurvived: old.wavesSurvived,
     castleHp: old.castleHp,
+    pool: old.pool, // the draw pool is carried over (M7 adds the pick to it)
   });
   return true;
 }
