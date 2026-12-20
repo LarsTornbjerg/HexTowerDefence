@@ -86,6 +86,17 @@ describe('the boss itself', () => {
     expect(state.spawners.map((s) => s.remaining)).toEqual([1, 0, 0]);
   });
 
+  it('loses 15% of its max HP on a lava tile, half of what a Grunt loses', () => {
+    expect(CONFIG.boss.lavaDamage).toBeLessThan(CONFIG.grunt.lavaDamage);
+    // The whole of row 2 is lava, so the route cannot go around it
+    const state = makeState((t) => t[2].fill(TILE.LAVA));
+    state.wave = 10;
+    startWave(state);
+    run(state, 5); // the boss walks 2 seconds per tile, so it has passed the one lava tile by now
+    const boss = state.enemies[0];
+    expect(boss.hp).toBeCloseTo(boss.maxHp * (1 - CONFIG.boss.lavaDamage), 5);
+  });
+
   it('ordinary waves still send Grunts, not a boss', () => {
     const state = stateAtWave(9);
     startWave(state);

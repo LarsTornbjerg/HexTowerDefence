@@ -30,7 +30,7 @@ import { TILE, tileIndex, isBuildableTerrain } from './grid.js';
 import { distance } from './hex.js';
 import { findRoutes } from './pathing.js';
 import { pickSpawnsFor } from './spawns.js';
-import { typeOf, attacks, needsWater, sortTray } from './towertypes.js';
+import { typeOf, attacks, needsWater, sortTray, drawTowerTypes } from './towertypes.js';
 
 // `mode` is 'endless' (one map, endless waves) or 'roguelike' (see run.js). In roguelike mode
 // every spawn point attacks in every wave (see spawns.js) and a stage ends after 10 waves.
@@ -38,15 +38,16 @@ import { typeOf, attacks, needsWater, sortTray } from './towertypes.js';
 // wavesSurvived, castleHp, runSeed, pool }. A new run takes nothing over.
 export function createGameState(map, mode = 'endless', carry = {}) {
   const wave = carry.wave ?? 1;
+  const pool = mode === 'roguelike' ? { ...(carry.pool ?? CONFIG.roguelike.startPool) } : null;
   const state = {
     map,
     mode,
     stage: carry.stage ?? 1,
     runSeed: carry.runSeed ?? map.seed,
-    pool: mode === 'roguelike' ? { ...(carry.pool ?? CONFIG.roguelike.startPool) } : null,
+    pool,
     towers: new Map(),
     levels: new Map(),
-    tray: new Array(CONFIG.startingTowers).fill('arrow'), // the starting stock is Arrow towers only (GDD)
+    tray: startingTray(map, pool),
     field: null,
     routes: [],
     // The fight
@@ -68,6 +69,15 @@ export function createGameState(map, mode = 'endless', carry = {}) {
   };
   refreshRoutes(state);
   return state;
+}
+
+// The towers a game starts with (GDD: Economy). Endless mode starts with Arrow towers only. In
+// roguelike mode they are drawn from the run's draw pool (GDD: What carries over between stages),
+// using the map's seed, so the same stage always starts with the same towers. With the starting
+// pool (Arrow 100%) that is Arrow towers only too.
+function startingTray(map, pool) {
+  if (!pool) return new Array(CONFIG.startingTowers).fill('arrow');
+  return sortTray(drawTowerTypes(map.seed || '', 'start', CONFIG.startingTowers, pool));
 }
 
 // Recalculate the flow field and the routes. Done after EVERY tower change (GDD).

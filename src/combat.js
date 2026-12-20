@@ -23,7 +23,8 @@ import { damageMultiplier, slowAt } from './effects.js';
 
 // The wave number that sets the size and strength of the wave being fought. In endless mode it is
 // the wave number. In roguelike mode it starts again at 1 in every stage (GDD: Meta game), so
-// stage 2 begins with small, weak waves again; its Grunts start stronger instead (see gruntHealth).
+// stage 2 begins with small, weak waves again; its Grunts start a little stronger and grow faster
+// instead (see gruntHealth).
 export function waveInStage(state) {
   if (state.mode !== 'roguelike') return state.wave;
   return ((state.wave - 1) % CONFIG.roguelike.stageWaves) + 1;
@@ -38,8 +39,8 @@ export function waveSize(wave) {
 
 // The boss's full health in boss wave number `wave` (a waveInStage number) of stage `stage`: as
 // many Grunts' worth as CONFIG.boss says.
-export function bossHealth(wave, stage = 1) {
-  return gruntHealth(wave, stage) * CONFIG.boss.hpMultiplier;
+export function bossHealth(wave, stage = 1, mode = 'endless') {
+  return gruntHealth(wave, stage, mode) * CONFIG.boss.hpMultiplier;
 }
 
 // The warning in the build phase before a boss wave, or null.
@@ -49,12 +50,20 @@ export function bossNotice(wave) {
   return null;
 }
 
-// A Grunt's full health in wave number `wave` (a waveInStage number) of stage `stage` (GDD: 30,
-// growing 14% per wave, compounding). In roguelike mode the 30 itself grows by
-// CONFIG.roguelike.stageHpGrowth for every stage cleared; stage 1 and endless mode are unchanged.
-export function gruntHealth(wave, stage = 1) {
-  const start = CONFIG.grunt.hp * Math.pow(1 + CONFIG.roguelike.stageHpGrowth, stage - 1);
-  return start * Math.pow(1 + CONFIG.grunt.hpGrowth, wave - 1);
+// A Grunt's full health in wave number `wave` (a waveInStage number) of stage `stage`.
+// Endless mode (the default): 30, growing 14% per wave, compounding (GDD).
+// Roguelike mode (`mode` = 'roguelike'): both numbers come from the stage (CONFIG.roguelike):
+//   the starting health is 20 in stage 1 and 1 more for every later stage (20, 21, 22 ...), and
+//   the growth per wave is 14% in stage 1 and 2 points more for every later stage (14%, 16%, 18% ...).
+export function gruntHealth(wave, stage = 1, mode = 'endless') {
+  let start = CONFIG.grunt.hp;
+  let growth = CONFIG.grunt.hpGrowth;
+  if (mode === 'roguelike') {
+    const r = CONFIG.roguelike;
+    start = r.gruntStartHp + r.gruntStartHpPerStage * (stage - 1);
+    growth = r.gruntWaveGrowth + r.gruntWaveGrowthPerStage * (stage - 1);
+  }
+  return start * Math.pow(1 + growth, wave - 1);
 }
 
 // Seconds `enemy` needs to walk onto a tile of this terrain type (the boss is slower).
@@ -170,8 +179,8 @@ export function step(state, dt) {
 function spawnGrunts(state, dt) {
   const boss = isBossWave(state.wave);
   const health = boss
-    ? bossHealth(waveInStage(state), state.stage)
-    : gruntHealth(waveInStage(state), state.stage);
+    ? bossHealth(waveInStage(state), state.stage, state.mode)
+    : gruntHealth(waveInStage(state), state.stage, state.mode);
   for (const spawner of state.spawners) {
     if (spawner.remaining <= 0) continue;
     spawner.timer -= dt;
@@ -230,8 +239,9 @@ function walk(state, enemy, dt) {
     enemy.leg += 1;
 
     if (type === 'lava') {
-      // GDD: 10% of max HP for each lava tile entered
-      enemy.hp -= enemy.maxHp * CONFIG.grunt.lavaDamage;
+      // A share of max HP for each lava tile entered (GDD). A boss loses less, because its health
+      // is 10 Grunts' worth and the same share would be far too much.
+      enemy.hp -= enemy.maxHp * (enemy.boss ? CONFIG.boss.lavaDamage : CONFIG.grunt.lavaDamage);
       enemy.flash = CONFIG.hitFlash;
       if (enemy.hp <= 0) enemy.gone = true;
     }

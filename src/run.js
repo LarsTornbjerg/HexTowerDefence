@@ -12,6 +12,7 @@ import { CONFIG } from './config.js';
 import { generateMap, withSpawnCount } from './generator.js';
 import { randomSeed } from './rng.js';
 import { createGameState } from './towers.js';
+import { pickOffers, isOffered, applyPick } from './picks.js';
 
 export const MODE = { ROGUELIKE: 'roguelike', ENDLESS: 'endless' };
 
@@ -28,10 +29,10 @@ export function stageSeed(runSeed, stage) {
 }
 
 // How many spawn points the map of stage `stage` uses in roguelike mode (GDD: Spawn points per
-// stage): 1, then 2, then 3 from stage 3 on. The list is CONFIG.roguelike.spawnsPerStage.
+// stage): 1 at first, a second one after stage 5 and a third after stage 10. The stages where the
+// count goes up are CONFIG.roguelike.spawnStages (the first stage with 1, with 2 and with 3).
 export function spawnsForStage(stage) {
-  const list = CONFIG.roguelike.spawnsPerStage;
-  return list[Math.min(Math.max(stage, 1), list.length) - 1];
+  return CONFIG.roguelike.spawnStages.filter((first) => stage >= first).length || 1;
 }
 
 // How many spawn points a run starts with. Endless mode uses the number the Spawns button chose.
@@ -73,10 +74,28 @@ export function beginRun(app, mode, seed, chosenSpawnCount) {
   app.screen = 'game';
 }
 
+// The options of the pick screen after the stage that was just cleared (GDD: Tower draw upgrades).
+// Empty unless a roguelike stage is cleared.
+export function offersFor(state) {
+  if (!state || state.mode !== MODE.ROGUELIKE || state.phase !== 'stagecleared') return [];
+  return pickOffers(state.runSeed, state.stage, state.pool);
+}
+
+// The player takes `option` on the pick screen: it changes the draw pool, and the next stage
+// starts. Refused (returns false) if the stage is not cleared or the option was not offered.
+export function choosePick(app, option) {
+  const old = app.state;
+  if (!old || old.mode !== MODE.ROGUELIKE || old.phase !== 'stagecleared') return false;
+  if (!isOffered(old.runSeed, old.stage, old.pool, option)) return false;
+  old.pool = applyPick(old.pool, option);
+  return nextStage(app);
+}
+
 // Roguelike mode: the stage is cleared, so build the next one (GDD: What carries over between
 // stages). The castle HP is carried over exactly (no healing), and wave numbers and the score
-// keep counting. Everything else starts fresh: a new map, an empty maze, and a tray with only the
-// starting towers. Returns false when the stage is not cleared yet.
+// keep counting. Everything else starts fresh: a new map, an empty maze, and a tray with 2 towers
+// drawn from the draw pool. Returns false when the stage is not cleared yet. (The player's pick
+// is added to the pool first, see choosePick.)
 export function nextStage(app) {
   const old = app.state;
   if (!old || old.mode !== MODE.ROGUELIKE || old.phase !== 'stagecleared') return false;
@@ -88,7 +107,7 @@ export function nextStage(app) {
     wave: old.wave, // already counted up to the first wave of the new stage
     wavesSurvived: old.wavesSurvived,
     castleHp: old.castleHp,
-    pool: old.pool, // the draw pool is carried over (M7 adds the pick to it)
+    pool: old.pool, // the draw pool is carried over, with the pick already added
   });
   return true;
 }

@@ -170,6 +170,7 @@ function drawBoss(ctx, x, y, radius, fill) {
 //   view   = what to show on top of the game:
 //     showCoords      true to draw the coordinate overlay
 //     selectedTower   the tapped tower { col, row } or null (its range is shown)
+//     infoTile        the tapped tile without a tower { col, row } or null (outlined)
 //     previewRoutes   routes to show instead of the real ones (while dragging) or null
 //     drag            null, or while dragging a tower:
 //                     { fromTile, type, ghost: {x, y}, target, check, overTray }
@@ -477,9 +478,10 @@ export function draw(ctx, width, height, layout, state, view) {
     ctx.fillRect(barX, barY, barW * Math.max(0, enemy.hp / enemy.maxHp), barH);
   }
 
-  // 6. The tapped tower: a thick white outline
-  if (view.selectedTower) {
-    const c = centerOf(view.selectedTower.col, view.selectedTower.row);
+  // 6. The tapped tower, or the tapped tile whose description shows: a thick white outline
+  const outlined = view.selectedTower || view.infoTile;
+  if (outlined) {
+    const c = centerOf(outlined.col, outlined.row);
     hexPath(ctx, c.x, c.y, size - 1);
     ctx.lineWidth = 3;
     ctx.strokeStyle = colors.selected;

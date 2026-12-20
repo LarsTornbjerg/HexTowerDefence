@@ -36,12 +36,20 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 
 ## Roguelike stages (M6)
 
-- **Play** runs a chain of **stages** of 10 waves each. A stage is cleared when wave 10 (the boss wave) ends with the castle still standing, whether the boss was killed or reached the castle. Then a **Stage cleared** box offers **Next stage** (M7 will turn it into the pick screen).
-- Every stage is a **new map**. Its seed comes from the run seed: stage 1 uses the run seed itself (so `?seed=` gives the same first map), later stages add the stage number. The map is always made with 3 spawn points; stage 1 uses the first 1, stage 2 the first 2, stage 3 and later all 3 (`CONFIG.roguelike.spawnsPerStage`).
+- **Play** runs a chain of **stages** of 10 waves each. A stage is cleared when wave 10 (the boss wave) ends with the castle still standing, whether the boss was killed or reached the castle. Then the **pick screen** opens (see Roguelike picks below).
+- Every stage is a **new map**. Its seed comes from the run seed: stage 1 uses the run seed itself (so `?seed=` gives the same first map), later stages add the stage number. The map is always made with 3 spawn points; stages 1 to 5 use the first 1, stages 6 to 10 the first 2 (a second spawn point appears after stage 5) and stage 11 and later all 3 (a third appears after stage 10; `CONFIG.roguelike.spawnStages` = [1, 6, 11]).
 - **Every spawn point attacks in every wave**, all at once, with no rotation and no wave schedule. The wave's Grunts are split evenly; a boss still comes from ONE spawn point, chosen by the seed (`pickAllSpawns` in `src/spawns.js`).
 - Between stages the **castle HP is carried over and never healed**, and the wave number and the score keep counting (stage 2 starts at wave 11, a boss comes at 10, 20, 30 ...).
-- **Difficulty per stage:** the number that sets a wave's size (6 + 2 x wave) and a Grunt's health growth (14% per wave) **starts again at 1 in every stage**, so stage 2 begins with small, weak waves. Instead a Grunt's **starting health grows 20% for every stage cleared** (30, 36, 43.2 ...; `CONFIG.roguelike.stageHpGrowth`), and the boss follows (10 x a Grunt). Endless mode is unchanged. The towers, the tray and the tower levels reset: an empty map and the 2 starting Arrow towers. The towers drawn after each wave come from the run's **draw pool**, which starts as Arrow 100% (`CONFIG.roguelike.startPool`, kept in `state.pool` and carried to the next stage), so only Arrow towers come until the picks of M7 change the pool. Endless mode keeps the fixed mix.
+- **Difficulty per stage:** the number that sets a wave's size (6 + 2 x wave) and a Grunt's health growth (14% per wave) **starts again at 1 in every stage**, so stage 2 begins with small, weak waves. Instead the Grunts get stronger with the **stage number**: the starting health is **20 in stage 1 and 1 more for every later stage** (20, 21, 22 ...), and the growth per wave is **14% in stage 1 and 2 points more for every later stage** (14%, 16%, 18% ...). So stage 3 wave 10 is 22 x 1.18^9 = 98 health, and the boss follows (10 x a Grunt). The numbers are `gruntStartHp`, `gruntStartHpPerStage`, `gruntWaveGrowth` and `gruntWaveGrowthPerStage` in `CONFIG.roguelike`. Endless mode is unchanged (30 health, 14% per wave). The towers, the tray and the tower levels reset: an empty map and 2 starting towers drawn from the draw pool. The towers drawn after each wave come from the run's **draw pool**, which starts as Arrow 100% (`CONFIG.roguelike.startPool`, kept in `state.pool` and carried to the next stage), so only Arrow towers come until the first pick changes the pool. Endless mode keeps the fixed mix.
 - The top bar shows **Stage N · Wave W**, and the game over box adds **Stages cleared**. **Restart** replays the run from stage 1 with the same maps. The stage logic is in `src/run.js` (`nextStage`, `stageSeed`) and `stageEnded` in `src/combat.js`; tests are in `src/stages.test.js`.
+
+## Roguelike picks (M7)
+
+- After every cleared stage the **pick screen** shows **3 different options** and the player taps one; there is no skip and no reroll. The next stage starts at once.
+- Two kinds of option: **a new tower** joins the draw pool at 10%, or **a tower already in the pool** gains 10 percentage points (never above 100%). The other types share what is left in proportion, so the pool always adds up to exactly 100 (whole per cents, rounded with the largest remainder; a type that would round to 0% leaves the pool). Example: Mortar, then Stun, then Mortar again gives Arrow 72%, Mortar 19%, Stun 9%.
+- Arrow, Mortar, Buffing, Stun, Lure and Water can be offered; Frost stays out (`CONFIG.roguelike.pickTypes`, `pickStep` and `offers`).
+- The options are drawn from the run seed and the stage number, so the same run with the same picks always gets the same offers (Restart replays them). The 2 starting towers of a new stage and the 2 towers after each wave are drawn from the pool.
+- Each option shows the tower, the change in its chance (for example Mortar 0% -> 10%) and the current pool under the options. The logic is in `src/picks.js` (pool, offers) and `choosePick` in `src/run.js`; tests are in `src/picks.test.js`.
 
 ## Playing the maze (M1)
 
@@ -71,7 +79,7 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 ## Boss waves
 
 - Every 10th wave (10, 20, 30 ...) is **one boss and nothing else**. It is drawn as a big angry smiley with a wide health bar. Only one spawn point sends it (one is active in a boss wave); the wave after goes back to the normal schedule.
-- The boss walks the same route as a Grunt. Towers, Stun, Water slow, Frost, Lure, water and lava all work on it as on a Grunt. It is tuned in `boss` in `src/config.js`: health = 10 x a Grunt's health at that wave, half the walking speed, and it takes 10 castle HP if it arrives (a Grunt takes 1).
+- The boss walks the same route as a Grunt. Towers, Stun, Water slow, Frost, Lure, water and lava all work on it as on a Grunt. It is tuned in `boss` in `src/config.js`: health = 10 x a Grunt's health at that wave, half the walking speed, it takes 10 castle HP if it arrives (a Grunt takes 1), and a lava tile costs it only 15% of its health instead of 30% (`lavaDamage`).
 - The line under the tray warns in the wave before ("Next wave: a boss!") and during the boss wave.
 
 ## Number of spawn points

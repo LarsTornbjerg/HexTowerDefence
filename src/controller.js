@@ -3,6 +3,7 @@
 // The ways to use a tower:
 //   Drag and drop   tray -> tile, tile -> tile, tile -> back to the tray
 //   Tap a tower     on the map: shows its range. Tap an empty tile to hide it.
+//   Tap a tile      without a tower: says what that kind of tile does (grass, rock, water, lava ...).
 //
 // The dragged tower is drawn exactly under the finger / mouse pointer.
 // A press that moves less than CONFIG.dragThreshold pixels is a TAP, so a shaky
@@ -13,7 +14,7 @@
 
 import { CONFIG } from './config.js';
 import { pixelToHex } from './hex.js';
-import { sameTile } from './grid.js';
+import { sameTile, tileKind } from './grid.js';
 import { screenToMap } from './render.js';
 import { attachGestures } from './input.js';
 import {
@@ -131,11 +132,16 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
   function tapMap(tile) {
     const state = getState();
     view.infoType = null;
+    const shownBefore = view.infoTile;
+    view.infoTile = null;
     if (tile && hasTower(state, tile)) {
       // Tapping the same tower again hides its range
       view.selectedTower = sameTile(view.selectedTower, tile) ? null : tile;
     } else {
+      // Tapping a tile without a tower tells what that kind of tile does (tapping it again hides
+      // the text). A tap outside the map just clears everything.
       view.selectedTower = null;
+      if (tile && tileKind(state.map, tile.col, tile.row) && !sameTile(shownBefore, tile)) view.infoTile = tile;
     }
     ui.refresh();
   }
@@ -181,6 +187,7 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
       gesture.dragging = true;
       view.selectedTower = null;
       view.infoType = null;
+      view.infoTile = null;
     }
     updateDrag(info, gesture.fromTile, gesture.type);
   }
@@ -197,6 +204,7 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
     } else if (g.source === 'tray') {
       // A tap on a tray tile only tells what that tower does: towers are placed by dragging.
       view.selectedTower = null;
+      view.infoTile = null;
       view.infoType = g.type;
       ui.refresh();
     }
@@ -229,6 +237,7 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
       view.previewRoutes = null;
       view.selectedTower = null;
       view.infoType = null;
+      view.infoTile = null;
     },
   };
 }

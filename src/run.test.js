@@ -50,7 +50,9 @@ describe('the mode setting', () => {
 
   it('roguelike mode ignores the Spawns button number and sets the spawn points by stage', () => {
     expect(spawnCountFor(MODE.ROGUELIKE, 3)).toBe(1);
-    expect(spawnCountFor(MODE.ROGUELIKE, 3, 2)).toBe(2);
+    expect(spawnCountFor(MODE.ROGUELIKE, 3, 2)).toBe(1);
+    expect(spawnCountFor(MODE.ROGUELIKE, 3, 6)).toBe(2);
+    expect(spawnCountFor(MODE.ROGUELIKE, 3, 11)).toBe(3);
     expect(startRun(MODE.ROGUELIKE, 'MENU3', 3).map.spawns.length).toBe(1);
   });
 

@@ -6,13 +6,14 @@
 
 import { CONFIG } from './config.js';
 import { randomSeed } from './rng.js';
-import { createApp, beginRun, restartRun, leaveRun, nextStage, stagesCleared, showsSpawnsButton, MODE } from './run.js';
+import { createApp, beginRun, restartRun, leaveRun, choosePick, offersFor, stagesCleared, showsSpawnsButton, MODE } from './run.js';
 import { computeLayout, draw } from './render.js';
 import { createController } from './controller.js';
 import { startWave, toggleSpeed, advance, bossNotice } from './combat.js';
 import { spawnNotice } from './spawns.js';
 import { towerTypeAt, levelAt } from './towers.js';
 import { typeOf } from './towertypes.js';
+import { tileKind, tileDescription } from './grid.js';
 
 const canvas = document.getElementById('game');
 const stage = document.getElementById('stage');
@@ -39,7 +40,8 @@ const gameOverStages = document.getElementById('game-over-stages');
 const stageClearedEl = document.getElementById('stage-cleared');
 const stageClearedTitle = document.getElementById('stage-cleared-title');
 const stageClearedInfo = document.getElementById('stage-cleared-info');
-const nextStageButton = document.getElementById('next-stage-button');
+const pickOptionsEl = document.getElementById('pick-options');
+const poolListEl = document.getElementById('pool-list');
 const ctx = canvas.getContext('2d');
 
 // Which screen is showing and the run that is going (see run.js). The game starts on the main menu.
@@ -56,6 +58,7 @@ const view = {
   previewRoutes: null, // routes shown while dragging, or null
   drag: null, // the tower being dragged, or null
   infoType: null, // the type of a tray tile the player tapped (its description is shown), or null
+  infoTile: null, // the tile without a tower the player tapped (what it does is shown), or null
 };
 
 // How many spawn points the map uses (1 up to CONFIG.generator.spread.count). The "Spawns" button
@@ -153,6 +156,9 @@ function updateUi() {
     // A tower on the map (selected, or picked up) also says which level it is
     const levelTile = view.drag ? view.drag.fromTile : view.selectedTower;
     trayHint.textContent = typeOf(shownType).description + (levelTile ? ' ' + levelText(levelAt(state, levelTile), shownType) : '');
+  } else if (view.infoTile) {
+    // A tapped tile without a tower: what that kind of tile does (any phase)
+    trayHint.textContent = tileDescription(tileKind(state.map, view.infoTile.col, view.infoTile.row));
   } else if (building) {
     // Endless mode warns when more spawn points will attack at once. In roguelike mode every
     // spawn point of the stage attacks in every wave, so it says so once there is more than one.
@@ -178,11 +184,68 @@ function updateUi() {
   gameOverStages.hidden = !roguelike; // stages are a roguelike idea
   gameOverStages.textContent = 'Stages cleared: ' + stagesCleared(state);
 
-  // Stage cleared box (roguelike mode; M7 turns it into the pick screen)
+  // The pick screen (roguelike mode): the stage is cleared and the player takes one option
   stageClearedEl.hidden = state.phase !== 'stagecleared';
   stageClearedTitle.textContent = 'Stage ' + state.stage + ' cleared!';
   stageClearedInfo.textContent = 'Castle ' + state.castleHp + '/' + CONFIG.castleHp +
     ' \u00b7 Waves survived: ' + state.wavesSurvived;
+  if (state.phase === 'stagecleared') showPick();
+}
+
+// A small tower icon: the type's shape, colour and letter (the same look as in the tray)
+function makeIcon(id) {
+  const type = typeOf(id);
+  const icon = document.createElement('span');
+  icon.className = 'tower-icon shape-' + type.shape;
+  icon.style.background = CONFIG.colors.towerTypes[id];
+  icon.textContent = type.letter;
+  return icon;
+}
+
+// Fill the pick screen: one card per option (shape, colour, letter and the change in its chance,
+// for example "Mortar 0% -> 10%") and the current draw pool under them. Only rebuilt when the
+// stage or the pool changes, so a tap is never lost to a rebuild.
+function showPick() {
+  const key = state.runSeed + ':' + state.stage + ':' + JSON.stringify(state.pool);
+  if (pickOptionsEl.dataset.key === key) return;
+  pickOptionsEl.dataset.key = key;
+
+  pickOptionsEl.replaceChildren();
+  for (const option of offersFor(state)) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'pick-card';
+    card.appendChild(makeIcon(option.type));
+    const text = document.createElement('span');
+    text.className = 'pick-text';
+    const name = typeOf(option.type).name;
+    text.innerHTML = '<span class="pick-change"></span><span class="pick-kind"></span>';
+    text.children[0].textContent = name + ' ' + option.from + '% \u2192 ' + option.to + '%';
+    text.children[1].textContent = option.kind === 'new' ? 'New tower in the draw' : 'Drawn more often';
+    card.appendChild(text);
+    card.addEventListener('click', () => takePick(option));
+    pickOptionsEl.appendChild(card);
+  }
+
+  poolListEl.replaceChildren();
+  for (const id of Object.keys(CONFIG.towerTypes)) {
+    if (!state.pool[id]) continue;
+    const entry = document.createElement('span');
+    entry.className = 'pool-entry';
+    entry.appendChild(makeIcon(id));
+    entry.append(state.pool[id] + '%');
+    poolListEl.appendChild(entry);
+  }
+}
+
+// The player took an option: it changes the draw pool and the next stage starts
+function takePick(option) {
+  if (!choosePick(app, option)) return;
+  state = app.state;
+  pickOptionsEl.dataset.key = '';
+  controller.reset();
+  hideMessage();
+  refresh();
 }
 
 // The message over the map ("Path blocked", "Cannot build here"). It shows while the
@@ -273,6 +336,7 @@ function showMenu() {
   view.selectedTower = null;
   view.drag = null;
   view.infoType = null;
+  view.infoTile = null;
   controller.reset();
   hideMessage();
   menuEl.hidden = false;
@@ -297,15 +361,6 @@ endlessButton.addEventListener('click', () => {
   seedFromUrl = '';
 });
 menuButton.addEventListener('click', showMenu);
-
-// The stage cleared box: build the next stage (a new map, the castle HP carried over)
-nextStageButton.addEventListener('click', () => {
-  if (!nextStage(app)) return;
-  state = app.state;
-  controller.reset();
-  hideMessage();
-  refresh();
-});
 
 // The wave button: Start in the build phase, the speed toggle during a wave.
 actionButton.addEventListener('click', () => {

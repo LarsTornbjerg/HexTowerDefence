@@ -331,8 +331,104 @@ canvas {
   font-size: 18px;
 }
 
-#restart-button,
-#next-stage-button {
+/* --- The pick screen (roguelike mode, after each stage) --- */
+
+#stage-cleared-box {
+  box-sizing: border-box;
+  width: min(92%, 340px);
+  padding: 18px 16px;
+}
+
+#stage-cleared-info {
+  margin: 6px 0 12px;
+  font-size: 15px;
+  opacity: 0.8;
+}
+
+#pick-heading,
+#pool-heading {
+  font-size: 14px;
+  opacity: 0.7;
+}
+
+#pick-heading {
+  margin-bottom: 8px;
+}
+
+#pool-heading {
+  margin-top: 14px;
+}
+
+/* The options, one card per row. A tap on a card takes it. */
+#pick-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pick-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  text-align: left;
+  color: #fff;
+  background: #2a3342;
+  border: 2px solid #7db2ff;
+  border-radius: 8px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pick-card:active {
+  background: #35425a;
+}
+
+.pick-card .tower-icon {
+  flex: none;
+}
+
+.pick-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* "Mortar 0% -> 10%" */
+.pick-change {
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.pick-kind {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+/* The current draw pool: one small icon and a percentage for each type in it */
+#pool-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 14px;
+  margin-top: 6px;
+}
+
+.pool-entry {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.pool-entry .tower-icon {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+}
+
+#restart-button {
   min-width: 140px;
   min-height: 52px;
   font-size: 20px;

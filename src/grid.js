@@ -33,6 +33,41 @@ export function isBuildableTerrain(type) {
   return type === TILE.NORMAL || type === TILE.BUFF;
 }
 
+// What is on this tile: 'castle', 'spawn' or the terrain type ('normal', 'rock', 'water', 'lava',
+// 'buff'). Returns null for a tile that is not on the map.
+export function tileKind(map, col, row) {
+  const rowTiles = map.tiles[row];
+  if (!rowTiles || rowTiles[col] === undefined) return null;
+  if (map.castle.col === col && map.castle.row === row) return 'castle';
+  if (map.spawns.some((s) => s.col === col && s.row === row)) return 'spawn';
+  return rowTiles[col];
+}
+
+// A short description of a kind of tile, shown when the player taps it (see tileKind). The numbers
+// come from the config file, so the text stays true when they are tuned.
+export function tileDescription(kind) {
+  const percent = (share) => Math.round(share * 100) + '%';
+  const seconds = (type) => CONFIG.walkTime[type];
+  // (Kept short: the text goes in the hint under the tray, and a long one makes the bar grow.)
+  if (kind === TILE.NORMAL) {
+    return 'Grass: plain ground. Grunts cross it in ' + seconds('normal') + ' second; towers can be built here.';
+  }
+  if (kind === TILE.ROCK) return 'Rock: Grunts cannot cross it and towers cannot be built on it.';
+  if (kind === TILE.WATER) {
+    return 'Water: Grunts need ' + seconds('water') + ' seconds per tile. Only a Water tower can be built here.';
+  }
+  if (kind === TILE.LAVA) {
+    return 'Lava: costs a Grunt ' + percent(CONFIG.grunt.lavaDamage) + ' of its health per tile (boss ' +
+      percent(CONFIG.boss.lavaDamage) + '). Grunts avoid it. No towers.';
+  }
+  if (kind === TILE.BUFF) {
+    return 'Buff tile: a tower built here reaches ' + CONFIG.tower.buffRangeBonus + ' tile further (not the Lure).';
+  }
+  if (kind === 'castle') return 'Castle: every Grunt that gets here costs it health.';
+  if (kind === 'spawn') return 'Spawn point: the Grunts come out here. No towers.';
+  return null;
+}
+
 // Are these two tiles the same one? (Either can be null.)
 export function sameTile(a, b) {
   if (a === null || b === null) return a === b;

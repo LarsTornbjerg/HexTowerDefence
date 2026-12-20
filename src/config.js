@@ -90,19 +90,33 @@ export const CONFIG = {
   // --- Roguelike mode (M6, GDD: Meta game) ---
   // A run is a chain of stages. A stage is `stageWaves` waves long and ends when its last wave
   // (the boss wave) ends with the castle still standing. Keep it equal to boss.everyWaves.
-  // `spawnsPerStage` = how many spawn points the map of stage 1, 2, 3 ... uses; the last number
-  // is used for every later stage. All of them attack in every wave.
+  // `spawnStages` = the first stage that uses 1, 2 and 3 spawn points: [1, 6, 11] means 1 spawn
+  // point in stages 1 to 5, 2 in stages 6 to 10 and 3 from stage 11 (a new one appears after stage
+  // 5 and after stage 10). All of them attack in every wave.
   // Difficulty in this mode: the wave number that sets a wave's size and a Grunt's health starts
-  // again at 1 in every stage, and a Grunt's starting health grows by `stageHpGrowth` (0.2 = 20%,
-  // compounding) for every stage cleared: 30, 36, 43.2 ... The boss follows (10 x a Grunt).
+  // again at 1 in every stage. A Grunt's health in wave w of stage s is
+  //   (gruntStartHp + gruntStartHpPerStage x (s - 1)) x (1 + growth) ^ (w - 1)
+  // where growth = gruntWaveGrowth + gruntWaveGrowthPerStage x (s - 1).
+  // So the start is 20, 21, 22 ... and the growth per wave is 14%, 16%, 18% ... The boss follows
+  // (10 x a Grunt). Endless mode uses grunt.hp and grunt.hpGrowth below instead.
   roguelike: {
     stageWaves: 10,
-    spawnsPerStage: [1, 2, 3],
-    stageHpGrowth: 0.2,
+    spawnStages: [1, 6, 11],
+    gruntStartHp: 20,
+    gruntStartHpPerStage: 1,
+    gruntWaveGrowth: 0.14,
+    gruntWaveGrowthPerStage: 0.02,
     // The draw pool a run starts with: the chance (in %) of each tower type when a wave ends.
-    // Arrow only. (M7 changes the pool with a pick after each stage; Endless mode uses the
+    // Arrow only. (The pick after each stage changes it, see picks.js; Endless mode uses the
     // fixed mix in towerTypes[...].weight instead.)
     startPool: { arrow: 100 },
+    // The pick after each stage (M7, GDD: Tower draw upgrades): `offers` different options are
+    // shown and the player takes one. A new tower joins the pool with `pickStep` per cent, and a
+    // tower already in the pool gains `pickStep` percentage points. Only the types in
+    // `pickTypes` can be offered (Frost stays out, like in the normal draw).
+    offers: 3,
+    pickStep: 10,
+    pickTypes: ['arrow', 'mortar', 'buffing', 'stun', 'lure', 'water'],
   },
 
   // --- Towers (GDD: Towers, Tower variants, Economy) ---
@@ -218,6 +232,7 @@ export const CONFIG = {
     hpMultiplier: 10, // its health = this many Grunts' health at that wave
     speed: 0.5, // its walking speed as a share of a Grunt's (0.5 = half as fast)
     castleDamage: 10, // castle HP lost if it arrives (a Grunt costs 1)
+    lavaDamage: 0.15, // share of its max HP the boss loses on each lava tile (a Grunt: grunt.lavaDamage)
   },
   speedOptions: [1, 2], // the speed toggle during the enemy phase
 
