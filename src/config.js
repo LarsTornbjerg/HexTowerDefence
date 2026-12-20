@@ -33,7 +33,7 @@ export const CONFIG = {
     // Share of the whole map for each terrain: [lowest, highest]
     // (Balance pass: water and lava are rare now, about 3 to 4 tiles each, but hit much harder.)
     share: {
-      rock: [0.1, 0.14],
+      rock: [0.14, 0.18], // 12 to 15 tiles (a few more rocks, scattered as singles and pairs)
       water: [0.03, 0.05],
       lava: [0.02, 0.04],
       buff: [0.04, 0.06], // 4 to 5 tiles (fewer buff tiles: they were too common at 8-10%)
@@ -114,8 +114,8 @@ export const CONFIG = {
     },
     mortar: {
       name: 'Mortar', letter: 'M', shape: 'square', weight: 20,
-      damage: 25, shotsPerSecond: 0.5, range: 2, splash: 1,
-      description: 'Mortar: 25 damage to a Grunt and every Grunt next to it, every 2 seconds. Range 2.',
+      damage: 20, shotsPerSecond: 0.5, range: 1, splash: 1,
+      description: 'Mortar: 20 damage to a Grunt and every Grunt next to it, every 2 seconds. Range 1.',
     },
     buffing: {
       name: 'Buffing', letter: 'B', shape: 'hexagon', weight: 15,

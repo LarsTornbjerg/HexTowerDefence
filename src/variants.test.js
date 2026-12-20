@@ -81,8 +81,8 @@ describe('range and aura tiles', () => {
     const state = makeState((t) => (t[6][2] = TILE.BUFF));
     expect(towerRange(state.map, 3, 6, 'arrow')).toBe(2);
     expect(towerRange(state.map, 2, 6, 'arrow')).toBe(3);
-    expect(towerRange(state.map, 3, 6, 'mortar')).toBe(2);
-    expect(towerRange(state.map, 2, 6, 'mortar')).toBe(3);
+    expect(towerRange(state.map, 3, 6, 'mortar')).toBe(1);
+    expect(towerRange(state.map, 2, 6, 'mortar')).toBe(2);
     expect([3, 6].map((col) => towerRange(state.map, col, 6, 'buffing'))).toEqual([1, 1]);
     expect(towerRange(state.map, 2, 6, 'buffing')).toBe(2);
     expect(towerRange(state.map, 3, 6, 'frost')).toBe(2);
@@ -118,12 +118,12 @@ describe('the Mortar', () => {
     const state = makeState();
     build(state, 'mortar', 3, 5);
     startEmptyWave(state);
-    const near = gruntAt(state, 6);
-    const target = gruntAt(state, 7); // furthest along and in range 2
-    const far = gruntAt(state, 9); // out of range, and 2 tiles from the target
+    const near = gruntAt(state, 5); // on the tower's own tile, 1 tile from the target
+    const target = gruntAt(state, 6); // furthest along and in range 1
+    const far = gruntAt(state, 8); // out of range, and 2 tiles from the target
     step(state, CONFIG.tick);
-    expect(target.hp).toBe(1000 - 25);
-    expect(near.hp).toBe(1000 - 25);
+    expect(target.hp).toBe(1000 - 20);
+    expect(near.hp).toBe(1000 - 20);
     expect(far.hp).toBe(1000);
     expect(state.effects.some((e) => e.kind === 'blast')).toBe(true);
   });
@@ -134,9 +134,9 @@ describe('the Mortar', () => {
     startEmptyWave(state);
     const grunt = gruntAt(state, 4);
     run(state, 1.9);
-    expect(grunt.hp).toBe(1000 - 25);
+    expect(grunt.hp).toBe(1000 - 20);
     run(state, 0.2);
-    expect(grunt.hp).toBe(1000 - 50);
+    expect(grunt.hp).toBe(1000 - 40);
   });
 });
 
@@ -173,7 +173,7 @@ describe('the Buffing tower', () => {
     startEmptyWave(state);
     const grunt = gruntAt(state, 6);
     step(state, CONFIG.tick);
-    expect(grunt.hp).toBeCloseTo(1000 - 25 * 1.25, 5);
+    expect(grunt.hp).toBeCloseTo(1000 - 20 * 1.25, 5);
   });
 });
 

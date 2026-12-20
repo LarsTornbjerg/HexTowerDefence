@@ -216,14 +216,14 @@ describe('what a level does', () => {
     }
   });
 
-  it('Mortar: level 3 does 50 damage', () => {
+  it('Mortar: level 3 does 40 damage', () => {
     const state = makeState();
     build(state, 'mortar', 3, 5);
     upgrade(state, 'mortar', 3, 5, 2);
     startEmptyWave(state);
     const grunt = gruntAt(state, 6);
     step(state, CONFIG.tick);
-    expect(grunt.hp).toBeCloseTo(1000 - 50, 5);
+    expect(grunt.hp).toBeCloseTo(1000 - 40, 5);
   });
 
   it('the level and a Buffing tower multiply: level 2 Arrow next to Buffing does 10 x 1.25 x 1.5', () => {

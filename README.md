@@ -64,7 +64,7 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 | Tower | Shape | What it does |
 | --- | --- | --- |
 | **A** Arrow | circle | 10 damage a second to the Grunt furthest along its route, range 2 |
-| **M** Mortar | square | 25 damage to that Grunt and every Grunt within 1 tile of it, every 2 seconds, range 2 |
+| **M** Mortar | square | 20 damage to that Grunt and every Grunt within 1 tile of it, every 2 seconds, range 1 |
 | **B** Buffing | hexagon | Arrow and Mortar towers on the 6 tiles around it do 25% more damage (they show a small gold **+**) |
 | **F** Frost | diamond | Grunts within 2 tiles walk 40% slower |
 | **S** Stun | triangle | every 5 seconds, Grunts within 1 tile are stopped for 1 second (a stunned Grunt has a purple outline) |
