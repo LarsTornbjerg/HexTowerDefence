@@ -6,6 +6,7 @@
 //
 // The game state is a plain object:
 //   map    = the map from generator.js
+//   mode   = 'endless' or 'roguelike' (the button pressed in the main menu)
 //   towers = a Map: tile index -> tower type id ('arrow', 'mortar', ...), for every tower on the map
 //   levels = a Map: tile index -> level (2 or 3) of the towers that have been upgraded.
 //            A tower that is not in this Map is level 1. Only towers on the map have a level.
@@ -26,9 +27,12 @@ import { findRoutes } from './pathing.js';
 import { pickActiveSpawns } from './spawns.js';
 import { typeOf, attacks, needsWater, sortTray } from './towertypes.js';
 
-export function createGameState(map) {
+// `mode` is 'endless' (one map, endless waves) or 'roguelike' (see run.js). Nothing in the fight
+// depends on it yet; the screen and the later roguelike milestones read it.
+export function createGameState(map, mode = 'endless') {
   const state = {
     map,
+    mode,
     towers: new Map(),
     levels: new Map(),
     tray: new Array(CONFIG.startingTowers).fill('arrow'), // the starting stock is Arrow towers only (GDD)

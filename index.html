@@ -12,6 +12,14 @@
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
+    <!-- The main menu (GDD: Main menu). It covers the game until a button is pressed.
+         Play = roguelike mode, Endless = endless mode. main.js shows and hides it. -->
+    <div id="menu">
+      <div id="menu-title">Hex Maze Defence</div>
+      <button id="play-button" class="menu-button" type="button">Play</button>
+      <button id="endless-button" class="menu-button" type="button">Endless</button>
+    </div>
+
     <!-- Top bar. First line: the plain-text HUD (GDD: wave number, castle HP, towers in stock).
          Second line: the seed and two debug buttons. -->
     <div id="toolbar">
@@ -21,8 +29,9 @@
         <span id="hud-towers">Towers 4</span>
       </div>
       <div id="toolbar-row">
+        <button id="menu-button" type="button">Menu</button>
         <span id="seed-label">Seed: -</span>
-        <button id="coords-button" type="button">Coords: off</button>
+        <button id="coords-button" type="button">Coords</button>
         <button id="spawns-button" type="button">Spawns: 3</button>
         <button id="new-map-button" type="button">New map</button>
       </div>

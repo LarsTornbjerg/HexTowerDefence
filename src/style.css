@@ -36,7 +36,7 @@ body {
 #toolbar-row {
   display: flex;
   align-items: center;
-  gap: 4px; /* three buttons share the row with the seed, so it is tight on a 360 px phone */
+  gap: 3px; /* four buttons share the row with the seed, so it is tight on a 360 px phone */
 }
 
 #seed-label {
@@ -50,12 +50,62 @@ body {
 
 #toolbar button {
   min-height: 40px; /* GDD: tap targets are at least 40 px */
-  padding: 0 7px;
+  padding: 0 4px;
   font-size: 14px;
   color: inherit;
   background: #2a3342;
   border: 1px solid #44516a;
   border-radius: 6px;
+}
+
+/* A toggle button that is switched on (Coords) */
+#toolbar button.on {
+  background: #3b5a8a;
+  border-color: #7db2ff;
+}
+
+/* --- Main menu: covers the whole screen until a mode is picked --- */
+
+#menu {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  background: #14181f;
+}
+
+#menu[hidden] {
+  display: none;
+}
+
+#menu-title {
+  margin-bottom: 24px;
+  padding: 0 16px;
+  font-size: 32px;
+  font-weight: bold;
+  text-align: center;
+}
+
+/* Two large buttons, stacked in the middle of the portrait screen */
+.menu-button {
+  width: min(80vw, 300px);
+  min-height: 72px;
+  font-size: 24px;
+  font-weight: bold;
+  color: #fff;
+  background: #2f8f4e;
+  border: 2px solid #5fe08a;
+  border-radius: 12px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#endless-button {
+  background: #2a3342;
+  border-color: #7db2ff;
 }
 
 /* --- The map --- */

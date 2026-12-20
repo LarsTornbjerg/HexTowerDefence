@@ -2,12 +2,11 @@
 //   config.js (numbers)      rng.js (seeded random)   generator.js (the map)
 //   hex.js (maths)           pathing.js (routes)      towers.js (towers and rules)
 //   render.js (drawing)      controller.js (what touches mean)   input.js (raw touches)
-//   combat.js (waves, Grunts, shots)
+//   combat.js (waves, Grunts, shots)   run.js (main menu, modes, start and leave a run)
 
 import { CONFIG } from './config.js';
-import { generateMap, withSpawnCount } from './generator.js';
 import { randomSeed } from './rng.js';
-import { createGameState } from './towers.js';
+import { createApp, beginRun, restartRun, leaveRun, showsSpawnsButton, MODE } from './run.js';
 import { computeLayout, draw } from './render.js';
 import { createController } from './controller.js';
 import { startWave, toggleSpeed, advance, bossNotice } from './combat.js';
@@ -18,6 +17,10 @@ import { typeOf } from './towertypes.js';
 const canvas = document.getElementById('game');
 const stage = document.getElementById('stage');
 const seedLabel = document.getElementById('seed-label');
+const menuEl = document.getElementById('menu');
+const playButton = document.getElementById('play-button');
+const endlessButton = document.getElementById('endless-button');
+const menuButton = document.getElementById('menu-button');
 const coordsButton = document.getElementById('coords-button');
 const newMapButton = document.getElementById('new-map-button');
 const spawnsButton = document.getElementById('spawns-button');
@@ -34,7 +37,11 @@ const gameOverScore = document.getElementById('game-over-score');
 const restartButton = document.getElementById('restart-button');
 const ctx = canvas.getContext('2d');
 
-// The game: the map, the towers and the routes (see towers.js). Set by startGame().
+// Which screen is showing and the run that is going (see run.js). The game starts on the main menu.
+const app = createApp();
+
+// The game: the map, the towers and the routes (see towers.js). It is app.state, or null on the
+// main menu. Set by startGame(), restart and leaving a run.
 let state = null;
 
 // What the player currently sees on top of the game. The drawing code reads this.
@@ -98,9 +105,11 @@ function levelText(level, typeId) {
 // The tray has one tile for every tower that is left, and the bar lights up when a tower from
 // the map is dragged over it.
 function updateUi() {
+  if (!state) return; // on the main menu
   const building = state.phase === 'build';
 
   // HUD (plain text)
+  spawnsButton.hidden = !showsSpawnsButton(state.mode); // endless mode only (GDD)
   hudWave.textContent = 'Wave ' + state.wave;
   hudHp.textContent = 'Castle ' + state.castleHp + '/' + CONFIG.castleHp;
   hudTowers.textContent = 'Towers ' + state.tray.length;
@@ -179,6 +188,10 @@ let looping = false;
 let lastFrame = 0;
 
 function frame(now) {
+  if (!state) { // the player left the run
+    looping = false;
+    return;
+  }
   const seconds = (now - lastFrame) / 1000;
   lastFrame = now;
   advance(state, seconds); // does nothing unless a wave is running
@@ -208,21 +221,14 @@ const controller = createController({
 
 // --- Starting a game -----------------------------------------------------------
 
-// Make the map for `seed` and start with an empty maze. The seed and the number of spawn points
-// go into the address bar, so the page can be reloaded or shared and gives the same map.
-function startGame(seed) {
-  let map;
-  try {
-    map = generateMap(seed);
-  } catch (error) {
-    // Should never happen (see generator.test.js), but never leave the player with a blank screen
-    console.error(error);
-    seed = randomSeed();
-    map = generateMap(seed);
-  }
-
-  // The map is always made with the most spawn points; fewer just uses the first ones
-  state = createGameState(withSpawnCount(map, spawnCount));
+// Start a fresh run in `mode` on the map for `seed` with an empty maze. The seed (and, in endless
+// mode, the number of spawn points) go into the address bar, so the page can be reloaded or shared
+// and gives the same map.
+function startGame(mode, seed) {
+  beginRun(app, mode, seed, spawnCount);
+  state = app.state;
+  seed = state.map.seed; // the seed that was really used
+  menuEl.hidden = true;
   controller.reset();
   hideMessage();
   seedLabel.textContent = 'Seed: ' + seed;
@@ -230,11 +236,44 @@ function startGame(seed) {
 
   const url = new URL(window.location.href);
   url.searchParams.set('seed', seed);
-  url.searchParams.set('spawns', spawnCount);
+  if (showsSpawnsButton(mode)) url.searchParams.set('spawns', spawnCount);
+  else url.searchParams.delete('spawns');
   window.history.replaceState(null, '', url);
 
   refresh();
 }
+
+// The Menu button: end the run and show the main menu. Nothing is saved (GDD).
+function showMenu() {
+  leaveRun(app);
+  state = null;
+  view.selectedTower = null;
+  view.drag = null;
+  view.infoType = null;
+  controller.reset();
+  hideMessage();
+  menuEl.hidden = false;
+
+  // The address no longer describes a game
+  const url = new URL(window.location.href);
+  url.searchParams.delete('seed');
+  url.searchParams.delete('spawns');
+  window.history.replaceState(null, '', url);
+}
+
+// A seed from the address (?seed=...) is used for the first run only; after that every run is new.
+let seedFromUrl = (new URLSearchParams(window.location.search).get('seed') || '').trim().slice(0, 20);
+
+// The two buttons of the main menu.
+playButton.addEventListener('click', () => {
+  startGame(MODE.ROGUELIKE, seedFromUrl || randomSeed());
+  seedFromUrl = '';
+});
+endlessButton.addEventListener('click', () => {
+  startGame(MODE.ENDLESS, seedFromUrl || randomSeed());
+  seedFromUrl = '';
+});
+menuButton.addEventListener('click', showMenu);
 
 // The wave button: Start in the build phase, the speed toggle during a wave.
 actionButton.addEventListener('click', () => {
@@ -249,9 +288,11 @@ actionButton.addEventListener('click', () => {
   refresh();
 });
 
-// Restart plays the same map again from wave 1 (the New map button makes a different one).
+// Restart plays the current run again: the same map from wave 1 (the New map button makes a
+// different one).
 restartButton.addEventListener('click', () => {
-  state = createGameState(state.map);
+  restartRun(app);
+  state = app.state;
   controller.reset();
   hideMessage();
   refresh();
@@ -260,28 +301,26 @@ restartButton.addEventListener('click', () => {
 // The buttons in the top bar.
 coordsButton.addEventListener('click', () => {
   view.showCoords = !view.showCoords;
-  coordsButton.textContent = 'Coords: ' + (view.showCoords ? 'on' : 'off');
+  coordsButton.classList.toggle('on', view.showCoords); // the button is lit while the coordinates show
   redraw();
 });
 
-newMapButton.addEventListener('click', () => startGame(randomSeed()));
+newMapButton.addEventListener('click', () => startGame(state.mode, randomSeed()));
 
 // The Spawns button: 1 -> 2 -> 3 -> 1. It keeps the map and restarts from wave 1 with that many
 // spawn points.
 spawnsButton.addEventListener('click', () => {
   spawnCount = (spawnCount % CONFIG.generator.spread.count) + 1;
-  startGame(state.map.seed);
+  startGame(state.mode, state.map.seed);
 });
 
 // Redraw whenever the window changes size (or the phone is rotated).
 window.addEventListener('resize', resize);
 
-// Start with the seed from the address (?seed=...), or a new random one.
-const seedFromUrl = (new URLSearchParams(window.location.search).get('seed') || '').trim().slice(0, 20);
 // ...and the number of spawn points from ?spawns=, if it is a number the game can use.
 const spawnsFromUrl = Number(new URLSearchParams(window.location.search).get('spawns'));
 if (Number.isInteger(spawnsFromUrl) && spawnsFromUrl >= 1 && spawnsFromUrl <= CONFIG.generator.spread.count) {
   spawnCount = spawnsFromUrl;
 }
-startGame(seedFromUrl || randomSeed());
+// The game opens on the main menu (index.html); a run starts when a button is pressed.
 resize();

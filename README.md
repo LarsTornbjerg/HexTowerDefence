@@ -26,6 +26,14 @@ npm run build    # builds the deployable folder: dist/
 
 Code lives in `src/`; every tuning number lives in `src/config.js`.
 
+## Main menu and modes (M5)
+
+- The game opens on a **main menu** with two large buttons: **Play** (roguelike mode) and **Endless** (the game as it was: one map, endless waves). Each button starts a fresh run; nothing is saved.
+- Until M6 and M7 are built, **Play** opens the same game as Endless (same map, all 3 spawn points, no Spawns button). The mode is kept in `state.mode` (`'endless'` or `'roguelike'`).
+- The small **Menu** button (top bar, far left) ends the run and returns to the menu, also in the middle of a wave. It does not ask first.
+- The **Spawns** button is shown in endless mode only. **Restart** replays the current run in its own mode. **New map** starts a new run in the same mode. The **Coords** button now lights up while the coordinates show (its text no longer says on/off, to make room for Menu).
+- `?seed=` in the address is used for the first run after opening the page; the address is cleared when you go back to the menu. The menu and run logic are in `src/run.js`.
+
 ## Playing the maze (M1)
 
 - Every map comes from a seed. Open `http://localhost:5173/?seed=ABC123` to get the same map every time; without `?seed=` a random one is made and put in the address. The **New map** button makes a fresh one.
