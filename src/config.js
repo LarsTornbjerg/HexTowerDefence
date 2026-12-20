@@ -87,6 +87,16 @@ export const CONFIG = {
     { wave: 12, active: 3 },
   ],
 
+  // --- Roguelike mode (M6, GDD: Meta game) ---
+  // A run is a chain of stages. A stage is `stageWaves` waves long and ends when its last wave
+  // (the boss wave) ends with the castle still standing. Keep it equal to boss.everyWaves.
+  // `spawnsPerStage` = how many spawn points the map of stage 1, 2, 3 ... uses; the last number
+  // is used for every later stage. All of them attack in every wave.
+  roguelike: {
+    stageWaves: 10,
+    spawnsPerStage: [1, 2, 3],
+  },
+
   // --- Towers (GDD: Towers, Tower variants, Economy) ---
   startingTowers: 2, // all Arrow towers
   towersPerWave: 2, // towers drawn at random into the tray when a wave ends

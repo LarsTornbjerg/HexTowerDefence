@@ -57,6 +57,22 @@ export function pickActiveSpawns(map, wave, previous) {
   return rng.pick(options);
 }
 
+// Roguelike mode (GDD: Spawn points per stage): EVERY spawn point of the stage attacks in every
+// wave, all at once, with no rotation and no wave schedule. Only a boss wave is different: one
+// boss comes from ONE spawn point, chosen by the map's seed.
+export function pickAllSpawns(map, wave) {
+  const all = map.spawns.map((_, index) => index);
+  if (!isBossWave(wave)) return all;
+  const rng = makeRng((map.seed || '') + '#boss#' + wave);
+  return [rng.pick(all)];
+}
+
+// Which spawn points attack in wave `wave` in the mode the game is in (see the two pickers above).
+// `previous` = the list used in the wave before (only endless mode looks at it).
+export function pickSpawnsFor(mode, map, wave, previous) {
+  return mode === 'roguelike' ? pickAllSpawns(map, wave) : pickActiveSpawns(map, wave, previous);
+}
+
 // The warning shown in the build phase of wave `wave`, or null if nothing changes soon.
 // (It is about the number of spawn points that attack at once.) `total` = how many spawn points
 // the map has: a map with fewer than the schedule asks for never gets the warning.

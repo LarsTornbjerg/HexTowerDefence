@@ -1,0 +1,253 @@
+// Tests for the roguelike stages (M6): stage seeds, spawn points per stage, the end of a stage,
+// the castle HP carried over, and Restart replaying the run. Run them with:  npm test
+import { describe, it, expect } from 'vitest';
+import { CONFIG } from './config.js';
+import { createGameState } from './towers.js';
+import { startWave, step, stageEnded } from './combat.js';
+import { pickAllSpawns, pickSpawnsFor } from './spawns.js';
+import { MODE, createApp, startRun, beginRun, nextStage, restartRun, stageSeed, spawnsForStage, stagesCleared } from './run.js';
+
+// Play wave `state.wave` to its end with no towers, so every Grunt walks to the castle.
+// Returns when the phase is no longer 'enemy'.
+function playWave(state) {
+  expect(startWave(state)).toBe(true);
+  let ticks = 0;
+  while (state.phase === 'enemy') {
+    step(state, CONFIG.tick);
+    if (++ticks > 60 * 60 * 10) throw new Error('wave never ended');
+  }
+}
+
+// A roguelike run that has just cleared its stage: the last wave of the stage was played with a
+// castle that survives it.
+function clearedStage(seed = 'ST1') {
+  const app = createApp();
+  beginRun(app, MODE.ROGUELIKE, seed, 3);
+  const state = app.state;
+  state.wave = CONFIG.roguelike.stageWaves; // the boss wave
+  state.wavesSurvived = state.wave - 1;
+  state.castleHp = 15;
+  playWave(state);
+  return app;
+}
+
+describe('stage seeds', () => {
+  it('stage 1 uses the run seed itself, later stages derive their own', () => {
+    expect(stageSeed('RUN', 1)).toBe('RUN');
+    expect(stageSeed('RUN', 2)).not.toBe('RUN');
+    expect(stageSeed('RUN', 2)).not.toBe(stageSeed('RUN', 3));
+  });
+
+  it('the same run seed always gives the same stage seeds', () => {
+    expect(stageSeed('RUN', 3)).toBe(stageSeed('RUN', 3));
+    expect(stageSeed('RUN', 2)).not.toBe(stageSeed('OTHER', 2));
+  });
+});
+
+describe('spawn points per stage', () => {
+  it('stage 1 has 1, stage 2 has 2 and stage 3 onward has 3', () => {
+    expect([1, 2, 3, 4, 9].map(spawnsForStage)).toEqual([1, 2, 3, 3, 3]);
+  });
+
+  it('every stage map is made with 3 and uses the first ones (same terrain as the run seed map)', () => {
+    const first = startRun(MODE.ROGUELIKE, 'ST2');
+    expect(first.map.spawns).toHaveLength(1);
+    expect(first.runSeed).toBe('ST2');
+    // the first spawn point is the same one an endless map of that seed starts with
+    expect(first.map.spawns[0]).toEqual(startRun(MODE.ENDLESS, 'ST2', 3).map.spawns[0]);
+  });
+
+  it('a run through three stages sees 1, 2 and 3 spawn points, each map new', () => {
+    const app = clearedStage('ST3');
+    const seeds = [app.state.map.seed];
+    const counts = [app.state.map.spawns.length];
+    for (let i = 0; i < 2; i++) {
+      expect(nextStage(app)).toBe(true);
+      seeds.push(app.state.map.seed);
+      counts.push(app.state.map.spawns.length);
+      app.state.phase = 'stagecleared'; // pretend the stage was played
+    }
+    expect(counts).toEqual([1, 2, 3]);
+    expect(new Set(seeds).size).toBe(3);
+  });
+});
+
+describe('every spawn point attacks in every wave', () => {
+  it('all of them attack together in a normal wave, with no rotation', () => {
+    const map = startRun(MODE.ROGUELIKE, 'ST4').map;
+    const three = { ...map, spawns: startRun(MODE.ENDLESS, 'ST4', 3).map.spawns };
+    for (const wave of [1, 2, 3, 5, 6, 12, 19]) {
+      expect(pickAllSpawns(three, wave)).toEqual([0, 1, 2]);
+    }
+  });
+
+  it('a boss wave uses one spawn point, chosen by the seed', () => {
+    const map = startRun(MODE.ENDLESS, 'ST5', 3).map;
+    const first = pickAllSpawns(map, 10);
+    expect(first).toHaveLength(1);
+    expect(pickAllSpawns(map, 10)).toEqual(first);
+    // a different boss wave or seed can pick another one: over many tries every one is used
+    const used = new Set();
+    for (let wave = 10; wave <= 300; wave += 10) used.add(pickAllSpawns(map, wave)[0]);
+    expect(used.size).toBe(3);
+  });
+
+  it('roguelike mode ignores the endless wave schedule, endless mode keeps it', () => {
+    const map = startRun(MODE.ENDLESS, 'ST6', 3).map;
+    expect(pickSpawnsFor('roguelike', map, 1, null)).toEqual([0, 1, 2]);
+    expect(pickSpawnsFor('endless', map, 1, null)).toEqual([0]);
+  });
+
+  it('stage 2 sends Grunts from both spawn points in a wave, split evenly', () => {
+    const app = clearedStage('ST7');
+    nextStage(app);
+    const state = app.state;
+    expect(state.activeSpawns).toEqual([0, 1]);
+    startWave(state);
+    expect(state.spawners).toHaveLength(2);
+    const a = state.spawners[0].remaining;
+    const b = state.spawners[1].remaining;
+    expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('the end of a stage', () => {
+  it('is not reached before wave 10 is over', () => {
+    const state = startRun(MODE.ROGUELIKE, 'ST8');
+    state.wavesSurvived = 9;
+    expect(stageEnded(state)).toBe(false);
+    state.wavesSurvived = 10;
+    expect(stageEnded(state)).toBe(true);
+    state.wavesSurvived = 20;
+    expect(stageEnded(state)).toBe(true);
+    state.wavesSurvived = 0;
+    expect(stageEnded(state)).toBe(false);
+  });
+
+  it('endless mode never ends a stage', () => {
+    const state = startRun(MODE.ENDLESS, 'ST8', 3);
+    state.wavesSurvived = 10;
+    expect(stageEnded(state)).toBe(false);
+  });
+
+  it('wave 10 ends the stage when the castle stands, even if the boss reached it', () => {
+    const app = clearedStage('ST9');
+    expect(app.state.phase).toBe('stagecleared');
+    expect(app.state.wavesSurvived).toBe(10);
+    // no towers: the boss walked to the castle and hurt it (10), yet the stage is cleared
+    expect(app.state.castleHp).toBe(15 - CONFIG.boss.castleDamage);
+    expect(stagesCleared(app.state)).toBe(1);
+  });
+
+  it('the stage is not cleared when the boss kills the castle: game over, 9 waves survived', () => {
+    const app = createApp();
+    beginRun(app, MODE.ROGUELIKE, 'ST10');
+    const state = app.state;
+    state.wave = 10;
+    state.wavesSurvived = 9;
+    state.castleHp = CONFIG.boss.castleDamage; // the boss will take all of it
+    playWave(state);
+    expect(state.phase).toBe('gameover');
+    expect(state.wavesSurvived).toBe(9);
+    expect(stagesCleared(state)).toBe(0);
+  });
+
+  it('does not hand out towers at the end of a stage (the next stage starts with 2)', () => {
+    const app = clearedStage('ST11');
+    expect(app.state.tray).toHaveLength(CONFIG.startingTowers);
+  });
+
+  it('nextStage does nothing before the stage is cleared, or in endless mode', () => {
+    const app = createApp();
+    beginRun(app, MODE.ROGUELIKE, 'ST12');
+    expect(nextStage(app)).toBe(false);
+    beginRun(app, MODE.ENDLESS, 'ST12', 3);
+    app.state.phase = 'stagecleared';
+    expect(nextStage(app)).toBe(false);
+  });
+});
+
+describe('what carries over to the next stage', () => {
+  it('castle HP exactly as it was (no healing), wave and score keep counting', () => {
+    const app = clearedStage('ST13');
+    const hp = app.state.castleHp;
+    nextStage(app);
+    const state = app.state;
+    expect(state.stage).toBe(2);
+    expect(state.castleHp).toBe(hp);
+    expect(state.wave).toBe(11);
+    expect(state.wavesSurvived).toBe(10);
+    expect(state.phase).toBe('build');
+    expect(state.runSeed).toBe('ST13');
+  });
+
+  it('a new map, an empty maze and a tray with only the 2 starting towers', () => {
+    const app = clearedStage('ST14');
+    const oldMap = app.state.map;
+    nextStage(app);
+    const state = app.state;
+    expect(state.map.seed).toBe(stageSeed('ST14', 2));
+    expect(state.map.tiles).not.toEqual(oldMap.tiles);
+    expect(state.towers.size).toBe(0);
+    expect(state.levels.size).toBe(0);
+    expect(state.tray).toEqual(new Array(CONFIG.startingTowers).fill('arrow'));
+    expect(state.speed).toBe(1);
+  });
+
+  it('wave size and health keep growing: stage 2 begins at wave 11', () => {
+    const app = clearedStage('ST15');
+    nextStage(app);
+    startWave(app.state);
+    const total = app.state.spawners.reduce((sum, s) => sum + s.remaining, 0);
+    expect(total).toBe(CONFIG.wave.baseCount + CONFIG.wave.perWave * 11);
+  });
+
+  it('the game over screen counts the stages cleared', () => {
+    const app = clearedStage('ST16');
+    nextStage(app);
+    app.state.castleHp = 1;
+    playWave(app.state);
+    expect(app.state.phase).toBe('gameover');
+    expect(stagesCleared(app.state)).toBe(1);
+    expect(app.state.wavesSurvived).toBe(10); // the castle fell in wave 11
+  });
+});
+
+describe('Restart in roguelike mode', () => {
+  it('replays the same run from stage 1: same maps, full castle, wave 1', () => {
+    const app = clearedStage('ST17');
+    nextStage(app);
+    const stage2 = app.state.map;
+    restartRun(app);
+    expect(app.state.stage).toBe(1);
+    expect(app.state.wave).toBe(1);
+    expect(app.state.wavesSurvived).toBe(0);
+    expect(app.state.castleHp).toBe(CONFIG.castleHp);
+    expect(app.state.map.seed).toBe('ST17');
+    expect(app.state.map.spawns).toHaveLength(1);
+    // and the next stage is the same map as the first time round
+    app.state.phase = 'stagecleared';
+    nextStage(app);
+    expect(app.state.map.tiles).toEqual(stage2.tiles);
+    expect(app.state.map.spawns).toEqual(stage2.spawns);
+  });
+
+  it('endless mode still replays the same map', () => {
+    const app = createApp();
+    beginRun(app, MODE.ENDLESS, 'ST18', 2);
+    const map = app.state.map;
+    restartRun(app);
+    expect(app.state.map).toBe(map);
+  });
+});
+
+describe('a state made the old way is unchanged', () => {
+  it('stage 1, wave 1, full castle, one spawn point at a time', () => {
+    const map = startRun(MODE.ENDLESS, 'ST19', 3).map;
+    const state = createGameState(map);
+    expect(state.stage).toBe(1);
+    expect(state.wave).toBe(1);
+    expect(state.castleHp).toBe(CONFIG.castleHp);
+    expect(state.activeSpawns).toEqual([0]);
+  });
+});

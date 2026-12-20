@@ -29,10 +29,18 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 ## Main menu and modes (M5)
 
 - The game opens on a **main menu** with two large buttons: **Play** (roguelike mode) and **Endless** (the game as it was: one map, endless waves). Each button starts a fresh run; nothing is saved.
-- Until M6 and M7 are built, **Play** opens the same game as Endless (same map, all 3 spawn points, no Spawns button). The mode is kept in `state.mode` (`'endless'` or `'roguelike'`).
+- The mode is kept in `state.mode` (`'endless'` or `'roguelike'`).
 - The small **Menu** button (top bar, far left) ends the run and returns to the menu, also in the middle of a wave. It does not ask first.
 - The **Spawns** button is shown in endless mode only. **Restart** replays the current run in its own mode. **New map** starts a new run in the same mode. The **Coords** button now lights up while the coordinates show (its text no longer says on/off, to make room for Menu).
 - `?seed=` in the address is used for the first run after opening the page; the address is cleared when you go back to the menu. The menu and run logic are in `src/run.js`.
+
+## Roguelike stages (M6)
+
+- **Play** runs a chain of **stages** of 10 waves each. A stage is cleared when wave 10 (the boss wave) ends with the castle still standing, whether the boss was killed or reached the castle. Then a **Stage cleared** box offers **Next stage** (M7 will turn it into the pick screen).
+- Every stage is a **new map**. Its seed comes from the run seed: stage 1 uses the run seed itself (so `?seed=` gives the same first map), later stages add the stage number. The map is always made with 3 spawn points; stage 1 uses the first 1, stage 2 the first 2, stage 3 and later all 3 (`CONFIG.roguelike.spawnsPerStage`).
+- **Every spawn point attacks in every wave**, all at once, with no rotation and no wave schedule. The wave's Grunts are split evenly; a boss still comes from ONE spawn point, chosen by the seed (`pickAllSpawns` in `src/spawns.js`).
+- Between stages the **castle HP is carried over and never healed**, and wave numbers and the score keep counting (stage 2 starts at wave 11). The towers, the tray and the tower levels reset: an empty map and the 2 starting Arrow towers. Until M7 the towers drawn after each wave still use the fixed mix.
+- The top bar shows **Stage N · Wave W**, and the game over box adds **Stages cleared**. **Restart** replays the run from stage 1 with the same maps. The stage logic is in `src/run.js` (`nextStage`, `stageSeed`) and `stageEnded` in `src/combat.js`; tests are in `src/stages.test.js`.
 
 ## Playing the maze (M1)
 

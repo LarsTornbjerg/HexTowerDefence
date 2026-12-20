@@ -20,11 +20,24 @@ export function createApp() {
   return { screen: 'menu', state: null };
 }
 
+// The seed of the map of stage `stage` in a run with seed `runSeed` (GDD: a new map every stage,
+// its seed derived from the run's seed). Stage 1 uses the run seed itself, so ?seed= still gives
+// the first map; later stages add the stage number. The same run seed always gives the same maps.
+export function stageSeed(runSeed, stage) {
+  return stage <= 1 ? runSeed : runSeed + '-stage' + stage;
+}
+
+// How many spawn points the map of stage `stage` uses in roguelike mode (GDD: Spawn points per
+// stage): 1, then 2, then 3 from stage 3 on. The list is CONFIG.roguelike.spawnsPerStage.
+export function spawnsForStage(stage) {
+  const list = CONFIG.roguelike.spawnsPerStage;
+  return list[Math.min(Math.max(stage, 1), list.length) - 1];
+}
+
 // How many spawn points a run starts with. Endless mode uses the number the Spawns button chose.
-// Until M6 the roguelike mode opens the same map as endless mode with all of them (GDD: stage
-// 1 will use 1, stage 2 two and stage 3 onward all 3).
-export function spawnCountFor(mode, chosenCount) {
-  return mode === MODE.ENDLESS ? chosenCount : CONFIG.generator.spread.count;
+// Roguelike mode sets the number by stage (the Spawns button is not shown there).
+export function spawnCountFor(mode, chosenCount, stage = 1) {
+  return mode === MODE.ENDLESS ? chosenCount : spawnsForStage(stage);
 }
 
 // The Spawns button is for endless mode only, because roguelike mode sets the spawn points by stage.
@@ -32,19 +45,26 @@ export function showsSpawnsButton(mode) {
   return mode === MODE.ENDLESS;
 }
 
-// Make a fresh game for `seed` in `mode`. Returns the game state; state.map.seed is the seed that
-// was really used (a different random one if the given seed could not make a map).
-export function startRun(mode, seed, chosenSpawnCount) {
-  let map;
-  try {
-    map = generateMap(seed);
-  } catch (error) {
-    // Should never happen (see generator.test.js), but never leave the player with a blank screen
-    console.error(error);
-    map = generateMap(randomSeed());
+// The map for `seed`. A map is always made with the most spawn points; fewer just uses the first
+// ones. Should the seed not make a map (it always does, see generator.test.js), try the next seeds
+// of the same family, and never leave the player with a blank screen.
+function makeMap(seed, spawnCount) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      return withSpawnCount(generateMap(attempt === 0 ? seed : seed + '#retry' + attempt), spawnCount);
+    } catch (error) {
+      console.error(error);
+    }
   }
-  // The map is always made with the most spawn points; fewer just uses the first ones
-  return createGameState(withSpawnCount(map, spawnCountFor(mode, chosenSpawnCount)), mode);
+  return withSpawnCount(generateMap(randomSeed()), spawnCount);
+}
+
+// Make a fresh game for `seed` in `mode`. Returns the game state; state.map.seed is the seed that
+// was really used (a different one if the given seed could not make a map). In roguelike mode this
+// is stage 1, and the seed is the run seed.
+export function startRun(mode, seed, chosenSpawnCount) {
+  const map = makeMap(seed, spawnCountFor(mode, chosenSpawnCount, 1));
+  return createGameState(map, mode, { runSeed: map.seed });
 }
 
 // Leave the main menu and start a run. Any run that was going is dropped.
@@ -53,10 +73,38 @@ export function beginRun(app, mode, seed, chosenSpawnCount) {
   app.screen = 'game';
 }
 
-// Restart replays the current run: the same map from wave 1 (endless), and from M6 on the same
-// run from stage 1 (roguelike).
+// Roguelike mode: the stage is cleared, so build the next one (GDD: What carries over between
+// stages). The castle HP is carried over exactly (no healing), and wave numbers and the score
+// keep counting. Everything else starts fresh: a new map, an empty maze, and a tray with only the
+// starting towers. Returns false when the stage is not cleared yet.
+export function nextStage(app) {
+  const old = app.state;
+  if (!old || old.mode !== MODE.ROGUELIKE || old.phase !== 'stagecleared') return false;
+  const stage = old.stage + 1;
+  const map = makeMap(stageSeed(old.runSeed, stage), spawnsForStage(stage));
+  app.state = createGameState(map, old.mode, {
+    stage,
+    runSeed: old.runSeed,
+    wave: old.wave, // already counted up to the first wave of the new stage
+    wavesSurvived: old.wavesSurvived,
+    castleHp: old.castleHp,
+  });
+  return true;
+}
+
+// Restart replays the current run from the start: the same map from wave 1 (endless), and the
+// same run from stage 1 with the same maps (roguelike).
 export function restartRun(app) {
-  app.state = createGameState(app.state.map, app.state.mode);
+  if (app.state.mode === MODE.ROGUELIKE) {
+    app.state = startRun(MODE.ROGUELIKE, app.state.runSeed);
+  } else {
+    app.state = createGameState(app.state.map, app.state.mode);
+  }
+}
+
+// How many stages the player has cleared so far (roguelike mode): stage 1 is being played, so 0.
+export function stagesCleared(state) {
+  return state.phase === 'stagecleared' ? state.stage : state.stage - 1;
 }
 
 // The Menu button: end the run and go back to the main menu. Nothing is kept.

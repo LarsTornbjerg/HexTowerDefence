@@ -7,6 +7,8 @@
 // The game state is a plain object:
 //   map    = the map from generator.js
 //   mode   = 'endless' or 'roguelike' (the button pressed in the main menu)
+//   stage  = the stage number in roguelike mode (1, 2, 3 ...); always 1 in endless mode
+//   runSeed = the seed of the whole run; in roguelike mode every stage's map seed comes from it
 //   towers = a Map: tile index -> tower type id ('arrow', 'mortar', ...), for every tower on the map
 //   levels = a Map: tile index -> level (2 or 3) of the towers that have been upgraded.
 //            A tower that is not in this Map is level 1. Only towers on the map have a level.
@@ -15,7 +17,8 @@
 //   routes = a list of { spawn, route, cost }, one per spawn point
 //
 // And the fight (combat.js changes these):
-//   phase  = 'build' (towers can be moved), 'enemy' (a wave is running) or 'gameover'
+//   phase  = 'build' (towers can be moved), 'enemy' (a wave is running), 'stagecleared' (roguelike:
+//            the last wave of a stage is over, the next stage waits) or 'gameover'
 //   wave   = the wave number: the one being fought, or the next one to start
 //   wavesSurvived, castleHp, speed (1 or 2), enemies, spawners, shots, cooldowns, castleFlash
 //   activeSpawns = the indexes (into map.spawns) of the spawn points that send Grunts this wave
@@ -24,15 +27,20 @@ import { CONFIG } from './config.js';
 import { TILE, tileIndex, isBuildableTerrain } from './grid.js';
 import { distance } from './hex.js';
 import { findRoutes } from './pathing.js';
-import { pickActiveSpawns } from './spawns.js';
+import { pickSpawnsFor } from './spawns.js';
 import { typeOf, attacks, needsWater, sortTray } from './towertypes.js';
 
-// `mode` is 'endless' (one map, endless waves) or 'roguelike' (see run.js). Nothing in the fight
-// depends on it yet; the screen and the later roguelike milestones read it.
-export function createGameState(map, mode = 'endless') {
+// `mode` is 'endless' (one map, endless waves) or 'roguelike' (see run.js). In roguelike mode
+// every spawn point attacks in every wave (see spawns.js) and a stage ends after 10 waves.
+// `carry` = what a new stage takes over from the one before (run.js): { stage, wave,
+// wavesSurvived, castleHp, runSeed }. A new run takes nothing over.
+export function createGameState(map, mode = 'endless', carry = {}) {
+  const wave = carry.wave ?? 1;
   const state = {
     map,
     mode,
+    stage: carry.stage ?? 1,
+    runSeed: carry.runSeed ?? map.seed,
     towers: new Map(),
     levels: new Map(),
     tray: new Array(CONFIG.startingTowers).fill('arrow'), // the starting stock is Arrow towers only (GDD)
@@ -40,10 +48,10 @@ export function createGameState(map, mode = 'endless') {
     routes: [],
     // The fight
     phase: 'build',
-    wave: 1,
-    activeSpawns: pickActiveSpawns(map, 1, null),
-    wavesSurvived: 0,
-    castleHp: CONFIG.castleHp,
+    wave,
+    activeSpawns: pickSpawnsFor(mode, map, wave, null),
+    wavesSurvived: carry.wavesSurvived ?? 0,
+    castleHp: carry.castleHp ?? CONFIG.castleHp,
     speed: 1,
     enemies: [], // Grunts on the map
     spawners: [], // per spawn point: how many Grunts are still to come

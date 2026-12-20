@@ -15,7 +15,7 @@ import { tileFromIndex } from './grid.js';
 import { routeLeft } from './pathing.js';
 import { distance } from './hex.js';
 import { towerRange, addToTray, levelOfIndex } from './towers.js';
-import { pickActiveSpawns, isBossWave } from './spawns.js';
+import { pickSpawnsFor, isBossWave } from './spawns.js';
 import { typeOf, attacks, drawTowerTypes, levelFactor } from './towertypes.js';
 import { damageMultiplier, slowAt } from './effects.js';
 
@@ -323,6 +323,12 @@ function fireTowers(state, dt) {
   }
 }
 
+// Has the stage just been cleared? Only in roguelike mode, after every 10th wave survived.
+export function stageEnded(state) {
+  return state.mode === 'roguelike' && state.wavesSurvived > 0 &&
+    state.wavesSurvived % CONFIG.roguelike.stageWaves === 0;
+}
+
 // Is the wave over, or the game?
 function checkWaveEnd(state) {
   if (state.castleHp <= 0) {
@@ -338,7 +344,16 @@ function checkWaveEnd(state) {
   // Every Grunt is dead or has arrived: the build phase starts, with new towers
   state.wavesSurvived = state.wave;
   state.wave += 1;
-  state.activeSpawns = pickActiveSpawns(state.map, state.wave, state.activeSpawns); // who attacks next
+  state.activeSpawns = pickSpawnsFor(state.mode, state.map, state.wave, state.activeSpawns); // who attacks next
+  // Roguelike mode: when the last wave of a stage ends with the castle standing, the stage is
+  // cleared (whether the boss was killed or reached the castle). run.js starts the next one.
+  if (stageEnded(state)) {
+    state.phase = 'stagecleared';
+    state.shots = [];
+    state.effects = [];
+    state.castleFlash = 0;
+    return;
+  }
   // The towers for the next build phase are drawn at random from the map's seed (GDD)
   for (const id of drawTowerTypes(state.map.seed || '', state.wavesSurvived, CONFIG.towersPerWave)) {
     addToTray(state, id);

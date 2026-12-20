@@ -6,7 +6,7 @@
 
 import { CONFIG } from './config.js';
 import { randomSeed } from './rng.js';
-import { createApp, beginRun, restartRun, leaveRun, showsSpawnsButton, MODE } from './run.js';
+import { createApp, beginRun, restartRun, leaveRun, nextStage, stagesCleared, showsSpawnsButton, MODE } from './run.js';
 import { computeLayout, draw } from './render.js';
 import { createController } from './controller.js';
 import { startWave, toggleSpeed, advance, bossNotice } from './combat.js';
@@ -35,6 +35,11 @@ const actionButton = document.getElementById('action-button');
 const gameOverEl = document.getElementById('game-over');
 const gameOverScore = document.getElementById('game-over-score');
 const restartButton = document.getElementById('restart-button');
+const gameOverStages = document.getElementById('game-over-stages');
+const stageClearedEl = document.getElementById('stage-cleared');
+const stageClearedTitle = document.getElementById('stage-cleared-title');
+const stageClearedInfo = document.getElementById('stage-cleared-info');
+const nextStageButton = document.getElementById('next-stage-button');
 const ctx = canvas.getContext('2d');
 
 // Which screen is showing and the run that is going (see run.js). The game starts on the main menu.
@@ -110,7 +115,10 @@ function updateUi() {
 
   // HUD (plain text)
   spawnsButton.hidden = !showsSpawnsButton(state.mode); // endless mode only (GDD)
-  hudWave.textContent = 'Wave ' + state.wave;
+  const roguelike = state.mode === MODE.ROGUELIKE;
+  // A cleared stage already counts the wave after it, so show the wave that was last played
+  const shownWave = state.phase === 'stagecleared' ? state.wavesSurvived : state.wave;
+  hudWave.textContent = (roguelike ? 'Stage ' + state.stage + ' \u00b7 ' : '') + 'Wave ' + shownWave;
   hudHp.textContent = 'Castle ' + state.castleHp + '/' + CONFIG.castleHp;
   hudTowers.textContent = 'Towers ' + state.tray.length;
 
@@ -146,20 +154,35 @@ function updateUi() {
     const levelTile = view.drag ? view.drag.fromTile : view.selectedTower;
     trayHint.textContent = typeOf(shownType).description + (levelTile ? ' ' + levelText(levelAt(state, levelTile), shownType) : '');
   } else if (building) {
-    trayHint.textContent = bossNotice(state.wave) || spawnNotice(state.wave, state.map.spawns.length) ||
+    // Endless mode warns when more spawn points will attack at once. In roguelike mode every
+    // spawn point of the stage attacks in every wave, so it says so once there is more than one.
+    const spawns = state.map.spawns.length;
+    const spawnLine = roguelike
+      ? (spawns > 1 ? 'Stage ' + state.stage + ': all ' + spawns + ' spawn points attack in every wave.' : null)
+      : spawnNotice(state.wave, spawns);
+    trayHint.textContent = bossNotice(state.wave) || spawnLine ||
       'Drag a tower onto the map. Drag it back here to take it off.';
   }
   else if (state.phase === 'enemy') trayHint.textContent = 'Towers are locked while enemies are out.';
+  else if (state.phase === 'stagecleared') trayHint.textContent = 'Stage cleared!';
   else trayHint.textContent = 'The castle has fallen.';
 
   // The wave button: Start, or the speed toggle during a wave
-  actionButton.hidden = state.phase === 'gameover';
+  actionButton.hidden = state.phase === 'gameover' || state.phase === 'stagecleared';
   actionButton.classList.toggle('speed', state.phase === 'enemy');
   actionButton.textContent = building ? 'Start' : state.speed + '\u00d7 speed';
 
   // Game over box
   gameOverEl.hidden = state.phase !== 'gameover';
   gameOverScore.textContent = 'Waves survived: ' + state.wavesSurvived;
+  gameOverStages.hidden = !roguelike; // stages are a roguelike idea
+  gameOverStages.textContent = 'Stages cleared: ' + stagesCleared(state);
+
+  // Stage cleared box (roguelike mode; M7 turns it into the pick screen)
+  stageClearedEl.hidden = state.phase !== 'stagecleared';
+  stageClearedTitle.textContent = 'Stage ' + state.stage + ' cleared!';
+  stageClearedInfo.textContent = 'Castle ' + state.castleHp + '/' + CONFIG.castleHp +
+    ' \u00b7 Waves survived: ' + state.wavesSurvived;
 }
 
 // The message over the map ("Path blocked", "Cannot build here"). It shows while the
@@ -274,6 +297,15 @@ endlessButton.addEventListener('click', () => {
   seedFromUrl = '';
 });
 menuButton.addEventListener('click', showMenu);
+
+// The stage cleared box: build the next stage (a new map, the castle HP carried over)
+nextStageButton.addEventListener('click', () => {
+  if (!nextStage(app)) return;
+  state = app.state;
+  controller.reset();
+  hideMessage();
+  refresh();
+});
 
 // The wave button: Start in the build phase, the speed toggle during a wave.
 actionButton.addEventListener('click', () => {

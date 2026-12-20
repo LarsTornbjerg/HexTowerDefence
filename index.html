@@ -47,7 +47,17 @@
         <div id="game-over-box">
           <div id="game-over-title">Game over</div>
           <div id="game-over-score">Waves survived: 0</div>
+          <!-- Roguelike mode only -->
+          <div id="game-over-stages" hidden>Stages cleared: 0</div>
           <button id="restart-button" type="button">Restart</button>
+        </div>
+      </div>
+      <!-- Roguelike mode: shown when the last wave of a stage is over. M7 puts the pick screen here. -->
+      <div id="stage-cleared" hidden>
+        <div id="stage-cleared-box">
+          <div id="stage-cleared-title">Stage 1 cleared!</div>
+          <div id="stage-cleared-info">Castle 20/20</div>
+          <button id="next-stage-button" type="button">Next stage</button>
         </div>
       </div>
     </div>

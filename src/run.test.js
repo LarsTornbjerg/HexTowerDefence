@@ -33,12 +33,13 @@ describe('the mode setting', () => {
     expect(state.map.spawns.length).toBe(3);
   });
 
-  it('until M6, roguelike mode opens the same map as endless mode with the same seed', () => {
+  it('roguelike mode starts on stage 1: the same map as endless mode with the same seed, but 1 spawn point', () => {
     const endless = startRun(MODE.ENDLESS, 'MENU2', 3);
     const roguelike = startRun(MODE.ROGUELIKE, 'MENU2', 3);
     expect(roguelike.map.tiles).toEqual(endless.map.tiles);
     expect(roguelike.map.castle).toEqual(endless.map.castle);
-    expect(roguelike.map.spawns).toEqual(endless.map.spawns);
+    expect(roguelike.map.spawns).toEqual(endless.map.spawns.slice(0, 1));
+    expect(roguelike.stage).toBe(1);
   });
 
   it('endless mode uses the number of spawn points the Spawns button chose', () => {
@@ -47,9 +48,10 @@ describe('the mode setting', () => {
     expect(spawnCountFor(MODE.ENDLESS, 2)).toBe(2);
   });
 
-  it('roguelike mode ignores the Spawns button number', () => {
-    expect(spawnCountFor(MODE.ROGUELIKE, 1)).toBe(CONFIG.generator.spread.count);
-    expect(startRun(MODE.ROGUELIKE, 'MENU3', 1).map.spawns.length).toBe(CONFIG.generator.spread.count);
+  it('roguelike mode ignores the Spawns button number and sets the spawn points by stage', () => {
+    expect(spawnCountFor(MODE.ROGUELIKE, 3)).toBe(1);
+    expect(spawnCountFor(MODE.ROGUELIKE, 3, 2)).toBe(2);
+    expect(startRun(MODE.ROGUELIKE, 'MENU3', 3).map.spawns.length).toBe(1);
   });
 
   it('the Spawns button is shown in endless mode only', () => {
@@ -102,7 +104,8 @@ describe('Restart', () => {
       expect(app.screen).toBe('game');
       expect(app.state).not.toBe(before);
       expect(app.state.mode).toBe(mode);
-      expect(app.state.map).toBe(before.map);
+      expect(app.state.map.tiles).toEqual(before.map.tiles);
+      expect(app.state.map.seed).toBe(before.map.seed);
       expect(app.state.wave).toBe(1);
       expect(app.state.wavesSurvived).toBe(0);
       expect(app.state.castleHp).toBe(CONFIG.castleHp);
