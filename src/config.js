@@ -70,6 +70,10 @@ export const CONFIG = {
     // is 4 now.)
     // `tries` = how many times we pick new places before we give the terrain up.
     // `spawnSchedule` (below) says how many of them send Grunts in each wave.
+    // `count` is also the MOST spawn points the player can choose with the "Spawns" button: a map
+    // is always made with `count` of them, and a smaller choice just uses the first ones (so the
+    // terrain stays the same). More than 3 hardly fits (4 works on ~87% of seeds but is slow, 5
+    // never fits with these distances).
     spread: { count: 3, lastRow: 5, minDistance: 4, minCastleDistance: 7, tries: 40 },
   },
 
@@ -95,7 +99,7 @@ export const CONFIG = {
     // Range and radius do NOT grow with the level (the Lure tower is the exception, see below).
     levelBonus: 0.5,
     // A Grunt is never slowed by more than this (0.9 = 90%), however high the level. Without it
-    // a level 2 Water tower (2/3 x 1.5) would stop Grunts completely.
+    // a strong slow (Frost 40% x 2 at level 3 = 80%) could come close to stopping Grunts.
     maxSlow: 0.9,
   },
   // One entry per tower type (M4). The ORDER here is the order of the tray. A type is
@@ -113,7 +117,7 @@ export const CONFIG = {
   //                                     level above 1 adds `radiusPerLevel` to the radius (the one
   //                                     exception to "range does not grow"): a bigger pull zone.
   //   slowOnHit                         (an attacker) every Grunt its shot hits walks `amount` slower
-  //                                     (2/3 = a third of the speed, as on water) for `duration` seconds,
+  //                                     (1/3 = a third slower) for `duration` seconds,
   //                                     counted from the last hit. A higher level slows more (to maxSlow).
   //   needsWater: true                  the tower may only be built ON a water tile
   //   pulse                             every `every` seconds, Grunts within `radius` tiles are
@@ -154,12 +158,13 @@ export const CONFIG = {
     water: {
       name: 'Water', letter: 'W', shape: 'drop', weight: 10,
       damage: 5, shotsPerSecond: 1, range: 2, splash: 1, // half an Arrow's damage, splash like a Mortar
-      // Every Grunt a shot hits is slowed as much as a water tile does: a third of the speed
-      // (walkTime water 3 / normal 1), for 1.5 seconds after the last hit (it shoots once a
-      // second, so the slow has no gaps between two hits)
-      slowOnHit: { amount: 2 / 3, duration: 1.5 },
+      // Every Grunt a shot hits walks a third slower (a water tile slows by 2/3; this is half of
+      // that, after a balance pass: it was too strong) for 1.5 seconds after the last hit (it
+      // shoots once a second, so the slow has no gaps between two hits). Level 2 slows 50%,
+      // level 3 slows 67%.
+      slowOnHit: { amount: 1 / 3, duration: 1.5 },
       needsWater: true, // can only be built ON a water tile (and nothing else can be built there)
-      description: 'Water: 5 damage every second to a Grunt and every Grunt next to it, and they walk at a third of the speed for 1.5 seconds. Range 2. Build it on a water tile.',
+      description: 'Water: 5 damage every second to a Grunt and every Grunt next to it, and they walk a third slower for 1.5 seconds. Range 2. Build it on a water tile.',
     },
   },
 
@@ -186,6 +191,15 @@ export const CONFIG = {
     baseCount: 6, // Grunts in a wave: baseCount + perWave * wave number
     perWave: 2,
     spawnInterval: 0.8, // seconds between Grunts from one spawn point
+  },
+  // The boss: every `everyWaves`th wave (10, 20, 30 ...) is ONE boss and nothing else, and
+  // only one spawn point sends it. It takes the same route as a Grunt would, and towers, stuns,
+  // slows and lava work on it as on a Grunt.
+  boss: {
+    everyWaves: 10,
+    hpMultiplier: 10, // its health = this many Grunts' health at that wave
+    speed: 0.5, // its walking speed as a share of a Grunt's (0.5 = half as fast)
+    castleDamage: 10, // castle HP lost if it arrives (a Grunt costs 1)
   },
   speedOptions: [1, 2], // the speed toggle during the enemy phase
 
@@ -254,6 +268,9 @@ export const CONFIG = {
     badgeText: '#0b0e13',
     grunt: '#f2c14e', // the enemy (yellow, so it stands out on green, blue and orange)
     gruntOutline: '#2b2b30',
+    boss: '#ffd21f', // the boss: a big angry smiley, a brighter yellow than a Grunt
+    bossBrow: '#b3141c', // its slanted angry eyebrows
+    bossFace: '#2b2b30', // its eyes and mouth
     gruntHpBack: 'rgba(11, 14, 19, 0.85)', // health bar background
     gruntHpFill: '#5fe08a',
     flash: '#ffffff', // a Grunt that was just hit

@@ -5,12 +5,12 @@
 //   combat.js (waves, Grunts, shots)
 
 import { CONFIG } from './config.js';
-import { generateMap } from './generator.js';
+import { generateMap, withSpawnCount } from './generator.js';
 import { randomSeed } from './rng.js';
 import { createGameState } from './towers.js';
 import { computeLayout, draw } from './render.js';
 import { createController } from './controller.js';
-import { startWave, toggleSpeed, advance } from './combat.js';
+import { startWave, toggleSpeed, advance, bossNotice } from './combat.js';
 import { spawnNotice } from './spawns.js';
 import { towerTypeAt, levelAt } from './towers.js';
 import { typeOf } from './towertypes.js';
@@ -20,6 +20,7 @@ const stage = document.getElementById('stage');
 const seedLabel = document.getElementById('seed-label');
 const coordsButton = document.getElementById('coords-button');
 const newMapButton = document.getElementById('new-map-button');
+const spawnsButton = document.getElementById('spawns-button');
 const messageEl = document.getElementById('message');
 const bottomBar = document.getElementById('bottom-bar');
 const tray = document.getElementById('tray');
@@ -44,6 +45,10 @@ const view = {
   drag: null, // the tower being dragged, or null
   infoType: null, // the type of a tray tile the player tapped (its description is shown), or null
 };
+
+// How many spawn points the map uses (1 up to CONFIG.generator.spread.count). The "Spawns" button
+// changes it, and New map keeps it.
+let spawnCount = CONFIG.generator.spread.count;
 
 // Canvas size in CSS pixels and the map layout. Set by resize().
 let width = 0;
@@ -132,7 +137,8 @@ function updateUi() {
     const levelTile = view.drag ? view.drag.fromTile : view.selectedTower;
     trayHint.textContent = typeOf(shownType).description + (levelTile ? ' ' + levelText(levelAt(state, levelTile), shownType) : '');
   } else if (building) {
-    trayHint.textContent = spawnNotice(state.wave) || 'Drag a tower onto the map. Drag it back here to take it off.';
+    trayHint.textContent = bossNotice(state.wave) || spawnNotice(state.wave, state.map.spawns.length) ||
+      'Drag a tower onto the map. Drag it back here to take it off.';
   }
   else if (state.phase === 'enemy') trayHint.textContent = 'Towers are locked while enemies are out.';
   else trayHint.textContent = 'The castle has fallen.';
@@ -202,8 +208,8 @@ const controller = createController({
 
 // --- Starting a game -----------------------------------------------------------
 
-// Make the map for `seed` and start with an empty maze. The seed goes into the address
-// bar, so the page can be reloaded or shared and gives the same map.
+// Make the map for `seed` and start with an empty maze. The seed and the number of spawn points
+// go into the address bar, so the page can be reloaded or shared and gives the same map.
 function startGame(seed) {
   let map;
   try {
@@ -215,13 +221,16 @@ function startGame(seed) {
     map = generateMap(seed);
   }
 
-  state = createGameState(map);
+  // The map is always made with the most spawn points; fewer just uses the first ones
+  state = createGameState(withSpawnCount(map, spawnCount));
   controller.reset();
   hideMessage();
   seedLabel.textContent = 'Seed: ' + seed;
+  spawnsButton.textContent = 'Spawns: ' + spawnCount;
 
   const url = new URL(window.location.href);
   url.searchParams.set('seed', seed);
+  url.searchParams.set('spawns', spawnCount);
   window.history.replaceState(null, '', url);
 
   refresh();
@@ -257,10 +266,22 @@ coordsButton.addEventListener('click', () => {
 
 newMapButton.addEventListener('click', () => startGame(randomSeed()));
 
+// The Spawns button: 1 -> 2 -> 3 -> 1. It keeps the map and restarts from wave 1 with that many
+// spawn points.
+spawnsButton.addEventListener('click', () => {
+  spawnCount = (spawnCount % CONFIG.generator.spread.count) + 1;
+  startGame(state.map.seed);
+});
+
 // Redraw whenever the window changes size (or the phone is rotated).
 window.addEventListener('resize', resize);
 
 // Start with the seed from the address (?seed=...), or a new random one.
 const seedFromUrl = (new URLSearchParams(window.location.search).get('seed') || '').trim().slice(0, 20);
+// ...and the number of spawn points from ?spawns=, if it is a number the game can use.
+const spawnsFromUrl = Number(new URLSearchParams(window.location.search).get('spawns'));
+if (Number.isInteger(spawnsFromUrl) && spawnsFromUrl >= 1 && spawnsFromUrl <= CONFIG.generator.spread.count) {
+  spawnCount = spawnsFromUrl;
+}
 startGame(seedFromUrl || randomSeed());
 resize();

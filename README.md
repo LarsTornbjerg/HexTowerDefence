@@ -51,6 +51,17 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 - Each wave's Grunts are shared evenly between the attacking spawn points, and they all send at the same time.
 - The block rule counts all 3 spawn points, attacking or not, so none can be walled off.
 
+## Boss waves
+
+- Every 10th wave (10, 20, 30 ...) is **one boss and nothing else**. It is drawn as a big angry smiley with a wide health bar. Only one spawn point sends it (one is active in a boss wave); the wave after goes back to the normal schedule.
+- The boss walks the same route as a Grunt. Towers, Stun, Water slow, Frost, Lure, water and lava all work on it as on a Grunt. It is tuned in `boss` in `src/config.js`: health = 10 x a Grunt's health at that wave, half the walking speed, and it takes 10 castle HP if it arrives (a Grunt takes 1).
+- The line under the tray warns in the wave before ("Next wave: a boss!") and during the boss wave.
+
+## Number of spawn points
+
+- The **Spawns** button in the top bar steps through 1, 2 and 3 spawn points. It keeps the map (same seed, same terrain, same first spawn points) and restarts from wave 1, so you can compare. **New map** keeps the chosen number. The number is in the address too (`?seed=ABC123&spawns=2`).
+- A map is always made with 3 spawn points; fewer just uses the first ones (`spread.count` in `src/config.js` is the most there can be: 4 works on about 87% of seeds but is slow, 5 never fits with the current distances). The schedule (1 attacking at once, 2 from wave 6, 3 from wave 12) is capped at the number of spawn points, and the "more spawn points attack" warning only shows when there really are more.
+
 ## Balance (after the first playtest)
 
 - You start with 2 towers (2 more after each wave).
@@ -69,12 +80,12 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 | **F** Frost | diamond | Grunts within 2 tiles walk 40% slower (never drawn at the moment: weight 0) |
 | **S** Stun | triangle | every 5 seconds, Grunts within 1 tile are stopped for 1 second (a stunned Grunt has a purple outline) |
 | **L** Lure | star | never attacks. A route that comes within 3 tiles of it must first walk up to a tile next to it, then goes on to the castle |
-| **W** Water | drop | 5 damage once a second (half an Arrow) to a Grunt and every Grunt within 1 tile of it, range 2. Every Grunt hit walks at a third of the speed (like on water) for 1.5 seconds. Can only be built ON a water tile |
+| **W** Water | drop | 5 damage once a second (half an Arrow) to a Grunt and every Grunt within 1 tile of it, range 2. Every Grunt hit walks a third slower for 1.5 seconds (level 2: half, level 3: two thirds). Can only be built ON a water tile |
 
 - Effects never stack: a tower gets only the strongest buff and a Grunt only the strongest slow, and a stun never extends a running stun. A buff tile gives every tower +1 range or radius (Buffing 2, Frost 3, Stun 2 on a buff tile).
 - Buffing, Frost, Stun and Lure towers never attack, but they are walls like any tower.
 - The Lure is a stop on the way with a pull zone (its tinted radius: 3 tiles). Each spawn point's cheapest route to the castle is checked: if it comes within the zone, the Grunts first walk to a tile NEXT to the Lure tower (the one that adds least to the trip), and from there take the cheapest way on, so they can be pulled by the next Lure tower too. A route that stays outside the zone is not bent, and a route that already passes right next to the tower counts as visited. A Lure tower that cannot be reached (walled in) is ignored. It never blocks anything, so it is allowed wherever a tower is. A buff tile does not widen it. Upgrading it (dropping another Lure on it) adds 1 to the zone (`radiusPerLevel`): level 2 is 4, level 3 is 5, so it pulls routes from further away, and they still walk right next to it. The route badge shows the real, longer length, and the Grunts walk at their normal speed.
-- The Water tower is the only tower that can stand on water, and it is refused on any other tile ("A Water tower must be built on a water tile"). A map has 3 to 5 water tiles, so that is where it goes. It is a wall like any tower, so it can't close the last route. Moving it works the same way, and dropping a second Water tower on it is an upgrade as usual. The slow is on the Grunts it hits (they get a blue outline), not an aura: 2/3 at level 1, capped at 90% (`maxSlow` in `src/config.js`) at higher levels because it would otherwise stop Grunts completely.
+- The Water tower is the only tower that can stand on water, and it is refused on any other tile ("A Water tower must be built on a water tile"). A map has 3 to 5 water tiles, so that is where it goes. It is a wall like any tower, so it can't close the last route. Moving it works the same way, and dropping a second Water tower on it is an upgrade as usual. The slow is on the Grunts it hits (they get a blue outline), not an aura: 1/3 at level 1, 1/2 at level 2 and 2/3 at level 3 (it was twice as strong, 2/3 at level 1, until a balance pass). `maxSlow` in `src/config.js` (90%) is still the ceiling for every slow.
 - Selecting or dragging any tower tints every tile it reaches and outlines that area along the tile edges (blue for Arrow and Mortar, the tower's own colour for the others). Range is counted in tiles: a Grunt is in range when the tile it stands on is in the area (it changes tile halfway between two tile centres).
 
 ## Tower upgrades

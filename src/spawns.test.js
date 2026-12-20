@@ -1,7 +1,7 @@
 // Tests for which spawn points send Grunts in each wave. Run them with:  npm test
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
-import { activeSpawnCount, pickActiveSpawns, spawnNotice } from './spawns.js';
+import { activeSpawnCount, pickActiveSpawns, spawnNotice, isBossWave } from './spawns.js';
 
 // A map with three spawn points is all the picking needs to look at
 function mapWith(seed, count = 3) {
@@ -55,7 +55,8 @@ describe('which spawn points attack', () => {
   it('picks the right number of different spawn points for each wave', () => {
     const list = sequence(mapWith('COUNT'), 14);
     list.forEach((active, i) => {
-      expect(active).toHaveLength(activeSpawnCount(i + 1));
+      // (wave 10 is a boss wave: one spawn point sends the boss)
+      expect(active).toHaveLength(isBossWave(i + 1) ? 1 : activeSpawnCount(i + 1));
       expect(new Set(active).size).toBe(active.length);
       for (const index of active) expect(index).toBeLessThan(3);
     });
@@ -72,7 +73,31 @@ describe('which spawn points attack', () => {
   });
 });
 
+describe('boss waves', () => {
+  it('are every 10th wave', () => {
+    expect([1, 9, 11, 19].some(isBossWave)).toBe(false);
+    expect([10, 20, 30].every(isBossWave)).toBe(true);
+  });
+
+  it('use only one spawn point, the next wave goes back to the schedule', () => {
+    const list = sequence(mapWith('BOSS'), 21);
+    expect(list[9]).toHaveLength(1); // wave 10
+    expect(list[19]).toHaveLength(1); // wave 20
+    expect(list[10]).toHaveLength(2); // wave 11
+    expect(list[20]).toHaveLength(3); // wave 21
+  });
+});
+
 describe('the warning in the build phase', () => {
+  it('does not warn about spawn points the map does not have', () => {
+    // A map with 2 spawn points: wave 6 (2 attack) is news, wave 12 (3 would attack) is not
+    expect(spawnNotice(6, 2)).toBe('2 spawn points attack at once this wave!');
+    expect(spawnNotice(11, 2)).toBe(null);
+    expect(spawnNotice(12, 2)).toBe(null);
+    // A map with 1 spawn point never has any news
+    for (let wave = 1; wave <= 14; wave++) expect(spawnNotice(wave, 1)).toBe(null);
+  });
+
   it('warns before and during the wave in which more spawn points attack at once', () => {
     expect(spawnNotice(1)).toBe(null);
     expect(spawnNotice(4)).toBe(null);

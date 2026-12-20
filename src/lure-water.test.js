@@ -323,7 +323,7 @@ describe('the Water tower', () => {
     expect(far.slowTime).toBe(0);
   });
 
-  it('slows every Grunt it hits to a third of the speed, the target and the ones next to it', () => {
+  it('slows every Grunt it hits by a third, the target and the ones next to it', () => {
     const state = makeWaterState();
     build(state, 'water', 1, 5);
     startEmptyWave(state);
@@ -331,12 +331,12 @@ describe('the Water tower', () => {
     const beside = gruntAt(state, 6);
     step(state, CONFIG.tick);
     for (const g of [target, beside]) {
-      expect(g.slow).toBeCloseTo(2 / 3, 9);
+      expect(g.slow).toBeCloseTo(1 / 3, 9);
       expect(g.slowTime).toBeGreaterThan(0.9);
     }
   });
 
-  it('a slowed Grunt walks a third as fast', () => {
+  it('a slowed Grunt walks two thirds as fast', () => {
     const state = makeWaterState();
     build(state, 'water', 1, 5);
     startEmptyWave(state);
@@ -344,7 +344,9 @@ describe('the Water tower', () => {
     const free = gruntAt(state, 9);
     run(state, 1.5);
     expect(free.leg - 10 + free.progress).toBeCloseTo(1.5, 1); // 1 tile a second
-    expect(slowed.leg - 6 + slowed.progress).toBeLessThan(0.7); // about half a tile
+    const walked = slowed.leg - 6 + slowed.progress;
+    expect(walked).toBeGreaterThan(0.8); // about 1 tile instead of 1.5
+    expect(walked).toBeLessThan(1.2);
   });
 
   it('the slow has no gaps while the tower keeps shooting', () => {
@@ -362,7 +364,7 @@ describe('the Water tower', () => {
     const state = makeState();
     startEmptyWave(state); // no towers
     const grunt = gruntAt(state, 2);
-    grunt.slow = 2 / 3;
+    grunt.slow = 1 / 3;
     grunt.slowTime = 1.5;
     run(state, 1.55);
     expect(grunt.slowTime).toBe(0);
@@ -371,13 +373,16 @@ describe('the Water tower', () => {
     expect(grunt.leg + grunt.progress - before).toBeCloseTo(1, 1); // full speed again
   });
 
-  it('a higher level slows more, but never completely', () => {
-    const state = makeWaterState();
-    build(state, 'water', 1, 5);
-    state.levels.set(tileIndex(1, 5), 2); // 2/3 x 1.5 would be 100%
-    startEmptyWave(state);
-    const grunt = gruntAt(state, 5);
-    step(state, CONFIG.tick);
-    expect(grunt.slow).toBe(CONFIG.tower.maxSlow);
+  it('a higher level slows more: a third, half and two thirds, never above the cap', () => {
+    for (const [level, expected] of [[1, 1 / 3], [2, 1 / 2], [3, 2 / 3]]) {
+      const state = makeWaterState();
+      build(state, 'water', 1, 5);
+      if (level > 1) state.levels.set(tileIndex(1, 5), level);
+      startEmptyWave(state);
+      const grunt = gruntAt(state, 5);
+      step(state, CONFIG.tick);
+      expect(grunt.slow).toBeCloseTo(expected, 9);
+      expect(grunt.slow).toBeLessThanOrEqual(CONFIG.tower.maxSlow);
+    }
   });
 });

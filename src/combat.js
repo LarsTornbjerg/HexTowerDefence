@@ -15,15 +15,29 @@ import { tileFromIndex } from './grid.js';
 import { routeLeft } from './pathing.js';
 import { distance } from './hex.js';
 import { towerRange, addToTray, levelOfIndex } from './towers.js';
-import { pickActiveSpawns } from './spawns.js';
+import { pickActiveSpawns, isBossWave } from './spawns.js';
 import { typeOf, attacks, drawTowerTypes, levelFactor } from './towertypes.js';
 import { damageMultiplier, slowAt } from './effects.js';
 
 // --- Numbers that depend on the wave -------------------------------------------
 
-// How many Grunts wave number `wave` has (GDD: 6 + 2 x wave number).
+// How many enemies wave number `wave` has: 6 + 2 x wave number Grunts (GDD), or just the one
+// boss in a boss wave (every 10th wave).
 export function waveSize(wave) {
+  if (isBossWave(wave)) return 1;
   return CONFIG.wave.baseCount + CONFIG.wave.perWave * wave;
+}
+
+// The boss's full health in boss wave number `wave`: as many Grunts' worth as CONFIG.boss says.
+export function bossHealth(wave) {
+  return gruntHealth(wave) * CONFIG.boss.hpMultiplier;
+}
+
+// The warning in the build phase before a boss wave, or null.
+export function bossNotice(wave) {
+  if (isBossWave(wave)) return 'Boss wave! One big boss comes, and it is tough.';
+  if (isBossWave(wave + 1)) return 'Next wave: a boss!';
+  return null;
 }
 
 // A Grunt's full health in wave number `wave` (GDD: 30, growing 12% per wave, compounding).
@@ -31,9 +45,9 @@ export function gruntHealth(wave) {
   return CONFIG.grunt.hp * Math.pow(1 + CONFIG.grunt.hpGrowth, wave - 1);
 }
 
-// Seconds a Grunt needs to walk onto a tile of this terrain type.
-function stepSeconds(type) {
-  return CONFIG.walkTime[type] / CONFIG.grunt.tilesPerSecond;
+// Seconds `enemy` needs to walk onto a tile of this terrain type (the boss is slower).
+function stepSeconds(enemy, type) {
+  return CONFIG.walkTime[type] / (CONFIG.grunt.tilesPerSecond * (enemy.speed ?? 1));
 }
 
 // --- Starting a wave -----------------------------------------------------------
@@ -142,7 +156,8 @@ export function step(state, dt) {
 
 // New Grunts leave each spawn point one after another (GDD: one every 0.8 seconds).
 function spawnGrunts(state, dt) {
-  const health = gruntHealth(state.wave);
+  const boss = isBossWave(state.wave);
+  const health = boss ? bossHealth(state.wave) : gruntHealth(state.wave);
   for (const spawner of state.spawners) {
     if (spawner.remaining <= 0) continue;
     spawner.timer -= dt;
@@ -157,8 +172,11 @@ function spawnGrunts(state, dt) {
       maxHp: health,
       flash: 0,
       stun: 0, // seconds of stun left (0 = not stunned)
-      slow: 0, // how much slower it walks after a Water tower hit (0.667 = a third of the speed)
+      slow: 0, // how much slower it walks after a Water tower hit (0.333 = a third slower)
       slowTime: 0, // seconds of that slow left
+      boss, // true for the boss of a boss wave (it is drawn as an angry smiley)
+      speed: boss ? CONFIG.boss.speed : 1, // walking speed, as a share of a Grunt's
+      castleDamage: boss ? CONFIG.boss.castleDamage : CONFIG.grunt.castleDamage,
       gone: false,
     });
     spawner.remaining -= 1;
@@ -179,7 +197,7 @@ function walk(state, enemy, dt) {
     const leaving = enemy.route[enemy.leg - 1];
     const firstHalf = enemy.progress < 0.5;
     // Seconds a whole tile takes at the speed of the ground under the Grunt right now
-    const seconds = stepSeconds(firstHalf ? state.map.tiles[leaving.row][leaving.col] : type);
+    const seconds = stepSeconds(enemy, firstHalf ? state.map.tiles[leaving.row][leaving.col] : type);
     const halfWay = firstHalf ? 0.5 : 1; // where this stretch of the step ends
     const needed = (halfWay - enemy.progress) * seconds; // time to finish this stretch
 
@@ -205,7 +223,7 @@ function walk(state, enemy, dt) {
     }
     if (!enemy.gone && enemy.leg >= enemy.route.length) {
       // The last tile of the route is the castle
-      state.castleHp = Math.max(0, state.castleHp - CONFIG.grunt.castleDamage);
+      state.castleHp = Math.max(0, state.castleHp - (enemy.castleDamage ?? CONFIG.grunt.castleDamage));
       state.castleFlash = CONFIG.hitFlash;
       enemy.gone = true;
     }

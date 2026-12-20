@@ -363,6 +363,14 @@ export function validateMap(map) {
   return problems;
 }
 
+// The same map with only its first `count` spawn points (1 to the number the map has). The terrain
+// does not change, so the "Spawns" button can change the number without making a new map. A spawn
+// point that is left out is just plain ground again.
+export function withSpawnCount(map, count) {
+  const keep = Math.max(1, Math.min(Math.round(count), map.spawns.length));
+  return { ...map, spawns: map.spawns.slice(0, keep) };
+}
+
 // Make the map for a seed. The same seed always gives the same map.
 // Result: { tiles, castle, spawns, seed, attempts }
 export function generateMap(seed) {

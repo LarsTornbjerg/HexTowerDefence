@@ -4,7 +4,7 @@ import { CONFIG } from './config.js';
 import { TILE, tileIndex } from './grid.js';
 import { distance, neighbors } from './hex.js';
 import { computeFlowField } from './pathing.js';
-import { generateMap, validateMap } from './generator.js';
+import { generateMap, validateMap, withSpawnCount } from './generator.js';
 
 // Count how many tiles of a type a map has
 function countOf(map, type) {
@@ -247,5 +247,42 @@ describe('validateMap', () => {
     }
     const problems = validateMap(map);
     expect(problems.some((p) => p.includes('buildable'))).toBe(true);
+  });
+});
+
+describe('withSpawnCount (the Spawns button)', () => {
+  it('keeps the first spawn points and the same terrain', () => {
+    const map = generateMap('SPAWNCOUNT');
+    for (let count = 1; count <= map.spawns.length; count++) {
+      const smaller = withSpawnCount(map, count);
+      expect(smaller.spawns).toEqual(map.spawns.slice(0, count));
+      expect(smaller.tiles).toBe(map.tiles);
+      expect(smaller.castle).toEqual(map.castle);
+      expect(smaller.seed).toBe(map.seed);
+    }
+  });
+
+  it('never gives fewer than 1 or more than the map has', () => {
+    const map = generateMap('SPAWNCOUNT');
+    expect(withSpawnCount(map, 0).spawns).toHaveLength(1);
+    expect(withSpawnCount(map, 99).spawns).toHaveLength(map.spawns.length);
+  });
+
+  it('leaves the original map alone', () => {
+    const map = generateMap('SPAWNCOUNT');
+    const before = map.spawns.length;
+    withSpawnCount(map, 1);
+    expect(map.spawns).toHaveLength(before);
+  });
+
+  it('gives a map with a route for every spawn point that is left', () => {
+    for (const map of MAPS.slice(0, 20)) {
+      for (let count = 1; count <= map.spawns.length; count++) {
+        const field = computeFlowField(map.tiles, map.castle, new Set());
+        for (const spawn of withSpawnCount(map, count).spawns) {
+          expect(field[tileIndex(spawn.col, spawn.row)]).not.toBe(Infinity);
+        }
+      }
+    }
   });
 });
