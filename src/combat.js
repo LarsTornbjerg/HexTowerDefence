@@ -21,16 +21,25 @@ import { damageMultiplier, slowAt } from './effects.js';
 
 // --- Numbers that depend on the wave -------------------------------------------
 
-// How many enemies wave number `wave` has: 6 + 2 x wave number Grunts (GDD), or just the one
-// boss in a boss wave (every 10th wave).
+// The wave number that sets the size and strength of the wave being fought. In endless mode it is
+// the wave number. In roguelike mode it starts again at 1 in every stage (GDD: Meta game), so
+// stage 2 begins with small, weak waves again; its Grunts start stronger instead (see gruntHealth).
+export function waveInStage(state) {
+  if (state.mode !== 'roguelike') return state.wave;
+  return ((state.wave - 1) % CONFIG.roguelike.stageWaves) + 1;
+}
+
+// How many enemies the wave has: 6 + 2 x wave number Grunts (GDD), or just the one boss in a boss
+// wave (every 10th wave). `wave` = the number from waveInStage.
 export function waveSize(wave) {
   if (isBossWave(wave)) return 1;
   return CONFIG.wave.baseCount + CONFIG.wave.perWave * wave;
 }
 
-// The boss's full health in boss wave number `wave`: as many Grunts' worth as CONFIG.boss says.
-export function bossHealth(wave) {
-  return gruntHealth(wave) * CONFIG.boss.hpMultiplier;
+// The boss's full health in boss wave number `wave` (a waveInStage number) of stage `stage`: as
+// many Grunts' worth as CONFIG.boss says.
+export function bossHealth(wave, stage = 1) {
+  return gruntHealth(wave, stage) * CONFIG.boss.hpMultiplier;
 }
 
 // The warning in the build phase before a boss wave, or null.
@@ -40,9 +49,12 @@ export function bossNotice(wave) {
   return null;
 }
 
-// A Grunt's full health in wave number `wave` (GDD: 30, growing 12% per wave, compounding).
-export function gruntHealth(wave) {
-  return CONFIG.grunt.hp * Math.pow(1 + CONFIG.grunt.hpGrowth, wave - 1);
+// A Grunt's full health in wave number `wave` (a waveInStage number) of stage `stage` (GDD: 30,
+// growing 14% per wave, compounding). In roguelike mode the 30 itself grows by
+// CONFIG.roguelike.stageHpGrowth for every stage cleared; stage 1 and endless mode are unchanged.
+export function gruntHealth(wave, stage = 1) {
+  const start = CONFIG.grunt.hp * Math.pow(1 + CONFIG.roguelike.stageHpGrowth, stage - 1);
+  return start * Math.pow(1 + CONFIG.grunt.hpGrowth, wave - 1);
 }
 
 // Seconds `enemy` needs to walk onto a tile of this terrain type (the boss is slower).
@@ -59,7 +71,7 @@ export function startWave(state) {
   // Only the spawn points that are active in this wave send Grunts (see spawns.js), and the
   // Grunts of the wave are shared out evenly between them (GDD). The first ones get the
   // extra Grunt when the count does not divide evenly. All active spawn points send at once.
-  const total = waveSize(state.wave);
+  const total = waveSize(waveInStage(state));
   const active = state.activeSpawns.filter((index) => index < state.map.spawns.length);
   const count = active.length;
   state.spawners = [];
@@ -157,7 +169,9 @@ export function step(state, dt) {
 // New Grunts leave each spawn point one after another (GDD: one every 0.8 seconds).
 function spawnGrunts(state, dt) {
   const boss = isBossWave(state.wave);
-  const health = boss ? bossHealth(state.wave) : gruntHealth(state.wave);
+  const health = boss
+    ? bossHealth(waveInStage(state), state.stage)
+    : gruntHealth(waveInStage(state), state.stage);
   for (const spawner of state.spawners) {
     if (spawner.remaining <= 0) continue;
     spawner.timer -= dt;

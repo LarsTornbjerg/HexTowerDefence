@@ -92,9 +92,13 @@ export const CONFIG = {
   // (the boss wave) ends with the castle still standing. Keep it equal to boss.everyWaves.
   // `spawnsPerStage` = how many spawn points the map of stage 1, 2, 3 ... uses; the last number
   // is used for every later stage. All of them attack in every wave.
+  // Difficulty in this mode: the wave number that sets a wave's size and a Grunt's health starts
+  // again at 1 in every stage, and a Grunt's starting health grows by `stageHpGrowth` (0.2 = 20%,
+  // compounding) for every stage cleared: 30, 36, 43.2 ... The boss follows (10 x a Grunt).
   roguelike: {
     stageWaves: 10,
     spawnsPerStage: [1, 2, 3],
+    stageHpGrowth: 0.2,
   },
 
   // --- Towers (GDD: Towers, Tower variants, Economy) ---

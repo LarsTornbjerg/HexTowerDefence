@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
 import { createGameState } from './towers.js';
-import { startWave, step, stageEnded } from './combat.js';
+import { startWave, step, stageEnded, waveInStage, waveSize, gruntHealth, bossHealth } from './combat.js';
 import { pickAllSpawns, pickSpawnsFor } from './spawns.js';
 import { MODE, createApp, startRun, beginRun, nextStage, restartRun, stageSeed, spawnsForStage, stagesCleared } from './run.js';
 
@@ -194,12 +194,11 @@ describe('what carries over to the next stage', () => {
     expect(state.speed).toBe(1);
   });
 
-  it('wave size and health keep growing: stage 2 begins at wave 11', () => {
+  it('the wave number keeps counting for the score: stage 2 begins at wave 11', () => {
     const app = clearedStage('ST15');
     nextStage(app);
-    startWave(app.state);
-    const total = app.state.spawners.reduce((sum, s) => sum + s.remaining, 0);
-    expect(total).toBe(CONFIG.wave.baseCount + CONFIG.wave.perWave * 11);
+    expect(app.state.wave).toBe(11);
+    expect(app.state.wavesSurvived).toBe(10);
   });
 
   it('the game over screen counts the stages cleared', () => {
@@ -210,6 +209,70 @@ describe('what carries over to the next stage', () => {
     expect(app.state.phase).toBe('gameover');
     expect(stagesCleared(app.state)).toBe(1);
     expect(app.state.wavesSurvived).toBe(10); // the castle fell in wave 11
+  });
+});
+
+describe('difficulty per stage', () => {
+  it('the wave number that sets size and health starts again at 1 in every stage', () => {
+    const state = startRun(MODE.ROGUELIKE, 'ST20');
+    const seen = [];
+    for (const wave of [1, 9, 10, 11, 15, 20, 21]) {
+      state.wave = wave;
+      seen.push(waveInStage(state));
+    }
+    expect(seen).toEqual([1, 9, 10, 1, 5, 10, 1]);
+  });
+
+  it('endless mode keeps counting up as before', () => {
+    const state = startRun(MODE.ENDLESS, 'ST20', 3);
+    state.wave = 25;
+    expect(waveInStage(state)).toBe(25);
+  });
+
+  it('stage 2 starts with as few Grunts as stage 1 did', () => {
+    const app = clearedStage('ST21');
+    nextStage(app);
+    startWave(app.state);
+    const total = app.state.spawners.reduce((sum, s) => sum + s.remaining, 0);
+    expect(total).toBe(waveSize(1));
+    expect(total).toBe(CONFIG.wave.baseCount + CONFIG.wave.perWave);
+  });
+
+  it('a Grunt starts 20% stronger for every stage cleared, then grows 14% per wave inside the stage', () => {
+    const up = 1 + CONFIG.roguelike.stageHpGrowth;
+    expect(gruntHealth(1, 1)).toBe(CONFIG.grunt.hp);
+    expect(gruntHealth(1, 2)).toBeCloseTo(CONFIG.grunt.hp * up, 5);
+    expect(gruntHealth(1, 3)).toBeCloseTo(CONFIG.grunt.hp * up * up, 5);
+    expect(gruntHealth(4, 2)).toBeCloseTo(CONFIG.grunt.hp * up * Math.pow(1 + CONFIG.grunt.hpGrowth, 3), 5);
+    // stage 1 and endless mode are as they always were
+    expect(gruntHealth(5)).toBeCloseTo(CONFIG.grunt.hp * Math.pow(1.14, 4), 5);
+  });
+
+  it('the first Grunt of stage 2 really has the stage 2 starting health', () => {
+    const app = clearedStage('ST22');
+    nextStage(app);
+    startWave(app.state);
+    step(app.state, CONFIG.tick);
+    expect(app.state.enemies[0].maxHp).toBeCloseTo(CONFIG.grunt.hp * (1 + CONFIG.roguelike.stageHpGrowth), 5);
+  });
+
+  it('the boss follows: 10 x a Grunt of the same wave and stage', () => {
+    expect(bossHealth(10, 2)).toBeCloseTo(gruntHealth(10, 2) * CONFIG.boss.hpMultiplier, 5);
+    expect(bossHealth(10, 2)).toBeGreaterThan(bossHealth(10, 1));
+    // the boss of stage 2 (wave 20) is the 10th wave of its stage
+    const state = startRun(MODE.ROGUELIKE, 'ST23');
+    state.stage = 2;
+    state.wave = 20;
+    startWave(state);
+    step(state, CONFIG.tick);
+    expect(state.enemies[0].boss).toBe(true);
+    expect(state.enemies[0].maxHp).toBeCloseTo(bossHealth(10, 2), 5);
+  });
+
+  it('a boss wave is still wave 10 and 20 of the whole run, one boss each', () => {
+    const state = startRun(MODE.ROGUELIKE, 'ST24');
+    state.wave = 20;
+    expect(waveSize(waveInStage(state))).toBe(1);
   });
 });
 
