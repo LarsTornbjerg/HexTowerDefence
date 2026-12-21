@@ -23,6 +23,7 @@
 //            the last wave of a stage is over, the next stage waits) or 'gameover'
 //   wave   = the wave number: the one being fought, or the next one to start
 //   wavesSurvived, castleHp, speed (1 or 2), enemies, spawners, shots, cooldowns, castleFlash
+//   bonus  = true while the bonus wave after a boss is running, bonusDamage = the damage it has taken
 //   activeSpawns = the indexes (into map.spawns) of the spawn points that send Grunts this wave
 
 import { CONFIG } from './config.js';
@@ -53,6 +54,8 @@ export function createGameState(map, mode = 'endless', carry = {}) {
     // The fight
     phase: 'build',
     wave,
+    bonus: false, // true while the bonus wave (which starts by itself after a boss wave) is running
+    bonusDamage: 0, // the damage the towers dealt to the bonus enemy in the latest bonus wave
     activeSpawns: pickSpawnsFor(mode, map, wave, null),
     wavesSurvived: carry.wavesSurvived ?? 0,
     castleHp: carry.castleHp ?? CONFIG.castleHp,

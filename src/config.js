@@ -206,7 +206,6 @@ export const CONFIG = {
     hp: 30, // health at wave 1
     hpGrowth: 0.14, // each wave the health grows by this share (compound)
     tilesPerSecond: 1, // speed on normal ground
-    lavaDamage: 0.3, // share of max HP lost on entering each lava tile
     castleDamage: 1, // castle HP lost per Grunt that arrives
   },
   // How long a Grunt needs to cross ONE tile at speed 1, in seconds. This is NOT the same as
@@ -224,15 +223,29 @@ export const CONFIG = {
     perWave: 2,
     spawnInterval: 0.8, // seconds between Grunts from one spawn point
   },
+  // Lava: every enemy standing on a lava tile (Grunt or boss, but not the bonus enemy) takes this
+  // much damage for every second it stands there. A slowed or stunned enemy stands longer, so it
+  // takes more. (A Grunt crosses a lava tile in 1 second.)
+  lava: {
+    damagePerSecond: 10,
+  },
   // The boss: every `everyWaves`th wave (10, 20, 30 ...) is ONE boss and nothing else, and
   // only one spawn point sends it. It takes the same route as a Grunt would, and towers, stuns,
   // slows and lava work on it as on a Grunt.
   boss: {
     everyWaves: 10,
     hpMultiplier: 10, // its health = this many Grunts' health at that wave
-    speed: 0.5, // its walking speed as a share of a Grunt's (0.5 = half as fast)
+    speed: 1, // its walking speed as a share of a Grunt's (1 = as fast, 0.5 = half as fast)
     castleDamage: 10, // castle HP lost if it arrives (a Grunt costs 1)
-    lavaDamage: 0.15, // share of its max HP the boss loses on each lava tile (a Grunt: grunt.lavaDamage)
+  },
+  // The bonus wave: right after every boss wave (and before the stage is cleared, in roguelike
+  // mode) ONE extra enemy comes that cannot be killed and never hurts the castle. It starts by
+  // itself, with no build phase in between, and walks the route until it disappears at the castle.
+  // The game only counts the damage the towers deal to it. It is not a numbered wave (the wave
+  // counter does not change). Endless mode draws the new towers when it is over.
+  bonus: {
+    speed: 0.5, // its walking speed as a share of a Grunt's (slow, so towers get more shots)
+    gameSpeed: 8, // the game runs at this speed during the bonus wave, whatever the speed button says (the button does not show it)
   },
   speedOptions: [1, 2], // the speeds the speed button switches between
   defaultSpeed: 2, // the speed when the page opens (the player's choice is then kept for the whole visit)
@@ -301,6 +314,9 @@ export const CONFIG = {
     badgeText: '#0b0e13',
     grunt: '#f2c14e', // the enemy (yellow, so it stands out on green, blue and orange)
     gruntOutline: '#2b2b30',
+    bonus: '#3fc6b7', // the bonus enemy: a big teal target
+    bonusRing: '#f4fffd', // the rings of its target
+    bonusText: '#ffffff', // the damage number above it
     boss: '#ffd21f', // the boss: a big angry smiley, a brighter yellow than a Grunt
     bossBrow: '#b3141c', // its slanted angry eyebrows
     bossFace: '#2b2b30', // its eyes and mouth

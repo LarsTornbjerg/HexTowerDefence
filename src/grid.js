@@ -46,7 +46,6 @@ export function tileKind(map, col, row) {
 // A short description of a kind of tile, shown when the player taps it (see tileKind). The numbers
 // come from the config file, so the text stays true when they are tuned.
 export function tileDescription(kind) {
-  const percent = (share) => Math.round(share * 100) + '%';
   const seconds = (type) => CONFIG.walkTime[type];
   // (Kept short: the text goes in the hint under the tray, and a long one makes the bar grow.)
   if (kind === TILE.NORMAL) {
@@ -57,8 +56,7 @@ export function tileDescription(kind) {
     return 'Water: Grunts need ' + seconds('water') + ' seconds per tile. Only a Water tower can be built here.';
   }
   if (kind === TILE.LAVA) {
-    return 'Lava: costs a Grunt ' + percent(CONFIG.grunt.lavaDamage) + ' of its health per tile (boss ' +
-      percent(CONFIG.boss.lavaDamage) + '). Grunts avoid it. No towers.';
+    return 'Lava: ' + CONFIG.lava.damagePerSecond + ' damage for every second an enemy stands on it. Grunts avoid it. No towers.';
   }
   if (kind === TILE.BUFF) {
     return 'Buff tile: a tower built here reaches ' + CONFIG.tower.buffRangeBonus + ' tile further (not the Lure).';

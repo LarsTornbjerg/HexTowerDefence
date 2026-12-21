@@ -79,8 +79,19 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 ## Boss waves
 
 - Every 10th wave (10, 20, 30 ...) is **one boss and nothing else**. It is drawn as a big angry smiley with a wide health bar. Only one spawn point sends it (one is active in a boss wave); the wave after goes back to the normal schedule.
-- The boss walks the same route as a Grunt. Towers, Stun, Water slow, Frost, Lure, water and lava all work on it as on a Grunt. It is tuned in `boss` in `src/config.js`: health = 10 x a Grunt's health at that wave, half the walking speed, it takes 10 castle HP if it arrives (a Grunt takes 1), and a lava tile costs it only 15% of its health instead of 30% (`lavaDamage`).
+- The boss walks the same route as a Grunt. Towers, Stun, Water slow, Frost, Lure, water and lava all work on it as on a Grunt. It is tuned in `boss` in `src/config.js`: health = 10 x a Grunt's health at that wave, the same walking speed as a Grunt (`speed` 1), and it takes 10 castle HP if it arrives (a Grunt takes 1).
 - The line under the tray warns in the wave before ("Next wave: a boss!") and during the boss wave.
+
+## Bonus wave
+
+- Right after every boss wave comes a **bonus wave**: ONE enemy that cannot be killed and does no damage to the castle. It **starts by itself** (no build phase, no Start button) and **the whole game runs at 8x speed until it is over** (`bonus.gameSpeed` in `src/config.js`; the speed button does not show it and keeps your 1x or 2x, which counts again afterwards).
+- It is drawn as a teal target with the damage your towers have dealt to it written above it. It walks the route at half a Grunt's speed (`bonus.speed`) and disappears at the castle. Stun and slow work on it; lava does not hurt it.
+- It is not a numbered wave: the wave counter and the score do not change. Because there is no build phase, the tower draw after the boss wave (endless mode, 2 towers) happens when the bonus wave is over. In roguelike mode the stage is cleared after the bonus wave and the damage is shown in the stage-cleared box.
+- Only the damage total is kept, for now (`state.bonusDamage`, the latest bonus wave). Meta game elements around it come later.
+
+## Lava
+
+- Lava damages every enemy (Grunt or boss) standing on it: `lava.damagePerSecond` in `src/config.js` (10) for every second. A Grunt crosses a lava tile in 1 second; a slowed or stunned enemy stands longer and takes more.
 
 ## Number of spawn points
 
@@ -90,7 +101,7 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 ## Balance (after the first playtest)
 
 - You start with 2 towers (2 more after each wave).
-- Water and lava are rare now (about 3-4 and 2-3 tiles) but hit harder: water takes 3 seconds to cross instead of 2, and each lava tile costs a Grunt 30% of its health instead of 10%.
+- Water and lava are rare now (about 3-4 and 2-3 tiles) but hit harder: water takes 3 seconds to cross instead of 2, and lava hurts (see Lava below).
 
 ## Tower variants (M4)
 

@@ -15,7 +15,7 @@ import { tileFromIndex } from './grid.js';
 import { routeLeft } from './pathing.js';
 import { distance } from './hex.js';
 import { towerRange, addToTray, levelOfIndex } from './towers.js';
-import { pickSpawnsFor, isBossWave } from './spawns.js';
+import { pickSpawnsFor, pickBonusSpawn, isBossWave } from './spawns.js';
 import { typeOf, attacks, drawTowerTypes, levelFactor } from './towertypes.js';
 import { damageMultiplier, slowAt } from './effects.js';
 
@@ -80,7 +80,7 @@ export function startWave(state) {
   // Only the spawn points that are active in this wave send Grunts (see spawns.js), and the
   // Grunts of the wave are shared out evenly between them (GDD). The first ones get the
   // extra Grunt when the count does not divide evenly. All active spawn points send at once.
-  const total = waveSize(waveInStage(state));
+  const total = state.bonus ? 1 : waveSize(waveInStage(state)); // the bonus wave is one enemy
   const active = state.activeSpawns.filter((index) => index < state.map.spawns.length);
   const count = active.length;
   state.spawners = [];
@@ -104,6 +104,7 @@ export function startWave(state) {
     if (typeOf(id).pulse) state.pulses.set(index, typeOf(id).pulse.every);
   }
   state.timeBank = 0;
+  if (state.bonus) state.bonusDamage = 0; // count the damage of this bonus wave from zero
   return true;
 }
 
@@ -160,6 +161,7 @@ export function step(state, dt) {
     const speed = enemy.stun > 0 ? 0 : 1 - Math.max(slowAt(state, enemyTile(enemy)), hitSlow);
     walk(state, enemy, dt * speed);
   }
+  burnOnLava(state, dt);
   state.enemies = state.enemies.filter((e) => !e.gone);
   fireTowers(state, dt);
   state.enemies = state.enemies.filter((e) => !e.gone);
@@ -177,8 +179,9 @@ export function step(state, dt) {
 
 // New Grunts leave each spawn point one after another (GDD: one every 0.8 seconds).
 function spawnGrunts(state, dt) {
-  const boss = isBossWave(state.wave);
-  const health = boss
+  const bonus = state.bonus; // the bonus wave after a boss: one enemy that cannot die
+  const boss = !bonus && isBossWave(state.wave);
+  const health = bonus ? 1 : boss
     ? bossHealth(waveInStage(state), state.stage, state.mode)
     : gruntHealth(waveInStage(state), state.stage, state.mode);
   for (const spawner of state.spawners) {
@@ -198,8 +201,9 @@ function spawnGrunts(state, dt) {
       slow: 0, // how much slower it walks after a Water tower hit (0.333 = a third slower)
       slowTime: 0, // seconds of that slow left
       boss, // true for the boss of a boss wave (it is drawn as an angry smiley)
-      speed: boss ? CONFIG.boss.speed : 1, // walking speed, as a share of a Grunt's
-      castleDamage: boss ? CONFIG.boss.castleDamage : CONFIG.grunt.castleDamage,
+      bonus, // true for the enemy of the bonus wave: no damage kills it and it does not hurt the castle
+      speed: bonus ? CONFIG.bonus.speed : boss ? CONFIG.boss.speed : 1, // walking speed, as a share of a Grunt's
+      castleDamage: bonus ? 0 : boss ? CONFIG.boss.castleDamage : CONFIG.grunt.castleDamage,
       gone: false,
     });
     spawner.remaining -= 1;
@@ -238,19 +242,29 @@ function walk(state, enemy, dt) {
     enemy.progress = 0;
     enemy.leg += 1;
 
-    if (type === 'lava') {
-      // A share of max HP for each lava tile entered (GDD). A boss loses less, because its health
-      // is 10 Grunts' worth and the same share would be far too much.
-      enemy.hp -= enemy.maxHp * (enemy.boss ? CONFIG.boss.lavaDamage : CONFIG.grunt.lavaDamage);
-      enemy.flash = CONFIG.hitFlash;
-      if (enemy.hp <= 0) enemy.gone = true;
-    }
     if (!enemy.gone && enemy.leg >= enemy.route.length) {
       // The last tile of the route is the castle
-      state.castleHp = Math.max(0, state.castleHp - (enemy.castleDamage ?? CONFIG.grunt.castleDamage));
-      state.castleFlash = CONFIG.hitFlash;
+      // (the bonus enemy just disappears: it does no damage, so there is no flash either)
+      if (!enemy.bonus) {
+        state.castleHp = Math.max(0, state.castleHp - (enemy.castleDamage ?? CONFIG.grunt.castleDamage));
+        state.castleFlash = CONFIG.hitFlash;
+      }
       enemy.gone = true;
     }
+  }
+}
+
+// Lava: an enemy standing on a lava tile takes CONFIG.lava.damagePerSecond for every second it
+// stands there. It stands on the tile it left until it is halfway across the next one (enemyTile).
+// The bonus enemy cannot be hurt.
+function burnOnLava(state, dt) {
+  for (const enemy of state.enemies) {
+    if (enemy.gone || enemy.bonus) continue;
+    const at = enemyTile(enemy);
+    if (state.map.tiles[at.row][at.col] !== 'lava') continue;
+    enemy.hp -= CONFIG.lava.damagePerSecond * dt;
+    enemy.flash = CONFIG.hitFlash;
+    if (enemy.hp <= 0) enemy.gone = true;
   }
 }
 
@@ -335,7 +349,8 @@ function fireTowers(state, dt) {
       ? Math.min(CONFIG.tower.maxSlow, type.slowOnHit.amount * levelFactor(levelOfIndex(state, index)))
       : 0;
     for (const enemy of hit) {
-      enemy.hp -= damage;
+      if (enemy.bonus) state.bonusDamage += damage; // the bonus enemy only counts the damage, it never loses health
+      else enemy.hp -= damage;
       enemy.flash = CONFIG.hitFlash;
       if (slow > 0 && !enemy.gone) {
         enemy.slow = slow;
@@ -365,13 +380,39 @@ function checkWaveEnd(state) {
   const comingLater = state.spawners.some((s) => s.remaining > 0);
   if (comingLater || state.enemies.length > 0) return;
 
+  // The bonus wave is over. It was not a numbered wave: on to the next wave (or, in roguelike mode,
+  // the end of the stage)
+  if (state.bonus) {
+    state.bonus = false;
+    state.activeSpawns = pickSpawnsFor(state.mode, state.map, state.wave, state.activeSpawns);
+    // Endless mode draws the towers of the boss wave now. In roguelike mode the stage is over.
+    endRound(state, state.mode !== 'roguelike');
+    return;
+  }
+
   // Every Grunt is dead or has arrived: the build phase starts, with new towers
   state.wavesSurvived = state.wave;
   state.wave += 1;
+  // After a boss wave the bonus wave starts at once, by itself: one enemy from one spawn point,
+  // before anything else (no build phase, no towers yet: endRound draws them when it is over)
+  if (isBossWave(state.wavesSurvived)) {
+    state.bonus = true;
+    state.activeSpawns = pickBonusSpawn(state.map, state.wave);
+    state.phase = 'build'; // startWave only starts from the build phase
+    state.castleFlash = 0;
+    startWave(state);
+    return;
+  }
   state.activeSpawns = pickSpawnsFor(state.mode, state.map, state.wave, state.activeSpawns); // who attacks next
-  // Roguelike mode: when the last wave of a stage ends with the castle standing, the stage is
-  // cleared (whether the boss was killed or reached the castle). run.js starts the next one.
-  if (stageEnded(state)) {
+  endRound(state, true);
+}
+
+// A wave (or the bonus wave) is over and the castle stands. Roguelike mode: when the last wave of a
+// stage is over (the boss wave, and the bonus wave after it), the stage is cleared, whether the
+// boss was killed or reached the castle. run.js starts the next one. Otherwise the build phase
+// starts, with new towers if `drawTowers` (GDD).
+function endRound(state, drawTowers) {
+  if (!state.bonus && stageEnded(state)) {
     state.phase = 'stagecleared';
     state.shots = [];
     state.effects = [];
@@ -379,8 +420,10 @@ function checkWaveEnd(state) {
     return;
   }
   // The towers for the next build phase are drawn at random from the map's seed (GDD)
-  for (const id of drawTowerTypes(state.map.seed || '', state.wavesSurvived, CONFIG.towersPerWave, state.pool)) {
-    addToTray(state, id);
+  if (drawTowers) {
+    for (const id of drawTowerTypes(state.map.seed || '', state.wavesSurvived, CONFIG.towersPerWave, state.pool)) {
+      addToTray(state, id);
+    }
   }
   state.phase = 'build';
   state.shots = [];
@@ -392,12 +435,18 @@ function checkWaveEnd(state) {
 
 // --- Real time -> game time ----------------------------------------------------
 
+// The speed the game runs at right now: the one the speed button chose, except in the bonus wave,
+// which always runs at CONFIG.bonus.gameSpeed.
+export function gameSpeedOf(state) {
+  return state.bonus && state.phase === 'enemy' ? CONFIG.bonus.gameSpeed : state.speed;
+}
+
 // Called every screen frame with the real seconds since the last frame. It turns them into
 // game steps of CONFIG.tick seconds, as many as the speed (1x or 2x) asks for.
 export function advance(state, realSeconds) {
   if (state.phase !== 'enemy') return;
   // After a phone sleeps or a tab is hidden the gap can be huge: never catch up with all of it
-  state.timeBank += Math.min(realSeconds, 0.25) * state.speed;
+  state.timeBank += Math.min(realSeconds, 0.25) * gameSpeedOf(state);
   while (state.timeBank >= CONFIG.tick && state.phase === 'enemy') {
     state.timeBank -= CONFIG.tick;
     step(state, CONFIG.tick);

@@ -43,9 +43,8 @@ describe('tileDescription', () => {
     expect(tileDescription('nothing')).toBeNull();
   });
 
-  it('lava names its damage for a Grunt and for a boss, from the config', () => {
-    expect(tileDescription('lava')).toContain('30%');
-    expect(tileDescription('lava')).toContain('boss 15%');
+  it('lava names its damage per second, from the config', () => {
+    expect(tileDescription('lava')).toContain(CONFIG.lava.damagePerSecond + ' damage for every second');
   });
 
   it('water says how slow it is and that only a Water tower can be built there', () => {

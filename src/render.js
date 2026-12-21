@@ -125,6 +125,42 @@ function drawTowerShape(ctx, x, y, size, fill, typeId) {
   ctx.fillText(type.letter, x, y + (type.shape === 'triangle' ? r * 0.22 : 0) + 1);
 }
 
+// The bonus enemy: a round target (rings that turn white for a moment when hit) with the damage
+// the towers have dealt to it written above it. A stunned or slowed one gets the same thick outline
+// as a Grunt.
+function drawBonusEnemy(ctx, x, y, radius, enemy, damage) {
+  const colors = CONFIG.colors;
+  const hit = enemy.flash > 0;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fillStyle = hit ? colors.flash : colors.bonus;
+  ctx.fill();
+  const slowed = enemy.slowTime > 0;
+  ctx.lineWidth = enemy.stun > 0 || slowed ? 4 : 2;
+  ctx.strokeStyle = enemy.stun > 0 ? colors.stunned : slowed ? colors.slowed : colors.gruntOutline;
+  ctx.stroke();
+  // The rings of the target
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = hit ? colors.bonus : colors.bonusRing;
+  for (const share of [0.62, 0.3]) {
+    ctx.beginPath();
+    ctx.arc(x, y, radius * share, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // The damage so far, in a dark box so it can be read on any tile
+  const text = String(Math.round(damage));
+  ctx.font = 'bold ' + Math.max(12, Math.round(radius * 0.9)) + 'px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const boxW = ctx.measureText(text).width + 10;
+  const boxH = Math.max(16, radius * 1.1);
+  const boxY = y - radius - boxH / 2 - 3;
+  ctx.fillStyle = colors.gruntHpBack;
+  ctx.fillRect(x - boxW / 2, boxY - boxH / 2, boxW, boxH);
+  ctx.fillStyle = colors.bonusText;
+  ctx.fillText(text, x, boxY + 1);
+}
+
 // The boss: a big angry smiley centred on (x, y). `radius` = the size of its face, `fill` = the
 // colour of the face (white while it is flashing from a hit).
 function drawBoss(ctx, x, y, radius, fill) {
@@ -448,6 +484,10 @@ export function draw(ctx, width, height, layout, state, view) {
   // 5c. The Grunts: yellow circles (white for a moment when hit) with a small health bar
   for (const enemy of state.enemies) {
     const p = pointOnRoute(enemyPosition(enemy));
+    if (enemy.bonus) {
+      drawBonusEnemy(ctx, p.x, p.y, size * 0.55, enemy, state.bonusDamage);
+      continue; // no health bar: it cannot die
+    }
     // The boss is twice as big as a Grunt and has an angry face
     const radius = size * (enemy.boss ? 0.62 : 0.32);
     ctx.beginPath();

@@ -86,15 +86,14 @@ describe('the boss itself', () => {
     expect(state.spawners.map((s) => s.remaining)).toEqual([1, 0, 0]);
   });
 
-  it('loses 15% of its max HP on a lava tile, half of what a Grunt loses', () => {
-    expect(CONFIG.boss.lavaDamage).toBeLessThan(CONFIG.grunt.lavaDamage);
+  it('takes the same lava damage per second as a Grunt', () => {
     // The whole of row 2 is lava, so the route cannot go around it
     const state = makeState((t) => t[2].fill(TILE.LAVA));
     state.wave = 10;
     startWave(state);
-    run(state, 5); // the boss walks 2 seconds per tile, so it has passed the one lava tile by now
+    run(state, 5); // it walks as fast as a Grunt, so it has passed the one lava tile by now
     const boss = state.enemies[0];
-    expect(boss.hp).toBeCloseTo(boss.maxHp * (1 - CONFIG.boss.lavaDamage), 5);
+    expect(boss.hp).toBeCloseTo(boss.maxHp - CONFIG.lava.damagePerSecond * 1 / CONFIG.boss.speed, 0);
   });
 
   it('ordinary waves still send Grunts, not a boss', () => {
@@ -105,7 +104,8 @@ describe('the boss itself', () => {
     expect(state.enemies[0].hp).toBeCloseTo(gruntHealth(9), 5);
   });
 
-  it('walks at its own (slower) speed: half a Grunt by default', () => {
+  it('walks at its own speed, a share of a Grunt (the same speed by default)', () => {
+    expect(CONFIG.boss.speed).toBe(1);
     const boss = stateAtWave(10);
     startWave(boss);
     run(boss, 4);
@@ -137,11 +137,11 @@ describe('the boss itself', () => {
 
   it('can be killed by towers, and then the wave is over', () => {
     const state = stateAtWave(10);
-    state.tray = new Array(30).fill('arrow');
-    // A wall of Arrow towers beside the route: it must walk past them all
+    state.tray = new Array(40).fill('arrow');
+    // Two walls of Arrow towers beside the route: it must walk past them all (it is as fast as a
+    // Grunt, so it needs more towers than when it was slow)
     for (let row = 1; row <= 9; row++) {
-      placeTower(state, { col: 2, row }, 'arrow');
-      placeTower(state, { col: 4, row }, 'arrow');
+      for (const col of [1, 2, 4, 5]) placeTower(state, { col, row }, 'arrow');
     }
     startWave(state);
     run(state, 400);

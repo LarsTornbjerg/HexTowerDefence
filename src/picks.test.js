@@ -22,6 +22,7 @@ function clearedStage(seed = 'PK1') {
   state.wave = CONFIG.roguelike.stageWaves; // the boss wave
   state.wavesSurvived = state.wave - 1;
   state.castleHp = 15;
+  // The boss wave and the bonus wave after it, which starts by itself (the stage is cleared after both)
   startWave(state);
   let ticks = 0;
   while (state.phase === 'enemy') {

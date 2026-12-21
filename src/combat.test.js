@@ -210,13 +210,31 @@ describe('walking', () => {
     expect(grunt.leg).toBe(3);
   });
 
-  it('crosses a lava tile in 1 second and loses 30% of max HP for it', () => {
+  it('crosses a lava tile in 1 second and takes the lava damage per second for it', () => {
     const state = makeState((t) => (t[1][3] = TILE.LAVA));
     startEmptyWave(state);
     const grunt = addGrunt(state, column(0, 5));
     run(state, 1.05);
     expect(grunt.leg).toBe(2);
-    expect(grunt.hp).toBeCloseTo(21, 5);
+    // It has stood on the lava tile for half a second so far (from halfway across the step onto it)
+    expect(grunt.hp).toBeCloseTo(30 - CONFIG.lava.damagePerSecond * 0.55, 0);
+    run(state, 1);
+    // It has left the lava again: one second of lava in all, and no more damage after that
+    expect(grunt.hp).toBeCloseTo(30 - CONFIG.lava.damagePerSecond, 0);
+    run(state, 1);
+    expect(grunt.hp).toBeCloseTo(30 - CONFIG.lava.damagePerSecond, 0);
+  });
+
+  it('a stunned Grunt standing on lava keeps taking damage', () => {
+    const state = makeState((t) => (t[1][3] = TILE.LAVA));
+    startEmptyWave(state);
+    const grunt = addGrunt(state, column(0, 5));
+    run(state, 0.6); // now on the lava tile
+    grunt.stun = 2;
+    const before = grunt.hp;
+    run(state, 1);
+    expect(grunt.leg).toBe(1); // it did not move
+    expect(grunt.hp).toBeCloseTo(before - CONFIG.lava.damagePerSecond, 0);
   });
 
   it('dies after enough lava tiles', () => {
@@ -225,9 +243,10 @@ describe('walking', () => {
     });
     startEmptyWave(state);
     addGrunt(state, column(0, 11));
-    run(state, 3.5); // 3 lava tiles entered: 10% of its health is left
+    // 30 health and 10 damage a second: dead after 3 seconds on lava, which it reaches at 0.5 s
+    run(state, 3);
     expect(state.enemies.length).toBe(1);
-    run(state, 1); // the 4th
+    run(state, 1);
     expect(state.enemies.length).toBe(0);
     expect(state.castleHp).toBe(20); // it died on the way, so the castle is not hurt
   });

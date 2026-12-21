@@ -67,6 +67,13 @@ export function pickAllSpawns(map, wave) {
   return [rng.pick(all)];
 }
 
+// The bonus wave after a boss wave sends its one enemy from ONE spawn point, chosen by the map's
+// seed (the same map always gives the same one). Returns a list with one index into map.spawns.
+export function pickBonusSpawn(map, wave) {
+  const all = map.spawns.map((_, index) => index);
+  return [makeRng((map.seed || '') + '#bonus#' + wave).pick(all)];
+}
+
 // Which spawn points attack in wave `wave` in the mode the game is in (see the two pickers above).
 // `previous` = the list used in the wave before (only endless mode looks at it).
 export function pickSpawnsFor(mode, map, wave, previous) {

@@ -122,6 +122,7 @@ function updateUi() {
 
   // The speed button shows the chosen speed, and a new game state gets it too
   state.speed = gameSpeed;
+  // (the bonus wave runs at its own speed, see gameSpeedOf; the button never shows that one)
   speedButton.textContent = 'Speed: ' + gameSpeed + '\u00d7';
 
   // HUD (plain text)
@@ -129,7 +130,9 @@ function updateUi() {
   const roguelike = state.mode === MODE.ROGUELIKE;
   // A cleared stage already counts the wave after it, so show the wave that was last played
   const shownWave = state.phase === 'stagecleared' ? state.wavesSurvived : state.wave;
-  hudWave.textContent = (roguelike ? 'Stage ' + state.stage + ' \u00b7 ' : '') + 'Wave ' + shownWave;
+  // The bonus wave after a boss is not a numbered wave
+  const waveText = state.bonus && state.phase !== 'gameover' ? (roguelike ? 'Bonus' : 'Bonus wave') : 'Wave ' + shownWave;
+  hudWave.textContent = (roguelike ? 'Stage ' + state.stage + ' \u00b7 ' : '') + waveText;
   hudHp.textContent = 'Castle ' + state.castleHp + '/' + CONFIG.castleHp;
   hudTowers.textContent = 'Towers ' + state.tray.length;
 
@@ -174,8 +177,13 @@ function updateUi() {
     const spawnLine = roguelike
       ? (spawns > 1 ? 'Stage ' + state.stage + ': all ' + spawns + ' spawn points attack in every wave.' : null)
       : spawnNotice(state.wave, spawns);
-    trayHint.textContent = bossNotice(state.wave) || spawnLine ||
-      'Drag a tower onto the map. Drag it back here to take it off.';
+    // What the last bonus wave scored stays in the hint until the next one
+    const lastBonus = state.bonusDamage > 0 ? ' Last bonus wave: ' + Math.round(state.bonusDamage) + ' damage.' : '';
+    trayHint.textContent = (bossNotice(state.wave) || spawnLine ||
+      'Drag a tower onto the map. Drag it back here to take it off.') + lastBonus;
+  }
+  else if (state.phase === 'enemy' && state.bonus) {
+    trayHint.textContent = 'Bonus wave: an enemy that cannot be killed. ' + Math.round(state.bonusDamage) + ' damage dealt.';
   }
   else if (state.phase === 'enemy') trayHint.textContent = 'Towers are locked while enemies are out.';
   else if (state.phase === 'stagecleared') trayHint.textContent = 'Stage cleared!';
@@ -194,7 +202,8 @@ function updateUi() {
   stageClearedEl.hidden = state.phase !== 'stagecleared';
   stageClearedTitle.textContent = 'Stage ' + state.stage + ' cleared!';
   stageClearedInfo.textContent = 'Castle ' + state.castleHp + '/' + CONFIG.castleHp +
-    ' \u00b7 Waves survived: ' + state.wavesSurvived;
+    ' \u00b7 Waves survived: ' + state.wavesSurvived +
+    (state.bonusDamage > 0 ? ' \u00b7 Bonus damage: ' + Math.round(state.bonusDamage) : '');
   if (state.phase === 'stagecleared') showPick();
 }
 

@@ -19,8 +19,8 @@ function playWave(state) {
   }
 }
 
-// A roguelike run that has just cleared its stage: the last wave of the stage was played with a
-// castle that survives it.
+// A roguelike run that has just cleared its stage: the last wave of the stage (the boss wave) was
+// played with a castle that survives it, and the bonus wave that starts by itself after it too.
 function clearedStage(seed = 'ST1', stage = 1) {
   const app = createApp();
   beginRun(app, MODE.ROGUELIKE, seed, 3);
@@ -29,7 +29,7 @@ function clearedStage(seed = 'ST1', stage = 1) {
   state.wave = CONFIG.roguelike.stageWaves; // the boss wave
   state.wavesSurvived = state.wave - 1;
   state.castleHp = 15;
-  playWave(state);
+  playWave(state); // the boss wave, and the bonus wave after it (it starts by itself)
   return app;
 }
 
