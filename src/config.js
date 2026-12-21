@@ -21,7 +21,7 @@ export const CONFIG = {
   terrainCost: {
     normal: 1,
     buff: 1,
-    water: 3,
+    water: 2,
     lava: 4,
     rock: Infinity,
   },
@@ -190,8 +190,8 @@ export const CONFIG = {
     water: {
       name: 'Water', letter: 'W', shape: 'drop', weight: 10,
       damage: 5, shotsPerSecond: 1, range: 2, splash: 1, // half an Arrow's damage, splash like a Mortar
-      // Every Grunt a shot hits walks a third slower (a water tile slows by 2/3; this is half of
-      // that, after a balance pass: it was too strong) for 1.5 seconds after the last hit (it
+      // Every Grunt a shot hits walks a third slower (a water tile slows by 1/2; the tower's
+      // slow is its own number, set in a balance pass) for 1.5 seconds after the last hit (it
       // shoots once a second, so the slow has no gaps between two hits). Level 2 slows 50%,
       // level 3 slows 67%.
       slowOnHit: { amount: 1 / 3, duration: 1.5 },
@@ -209,12 +209,12 @@ export const CONFIG = {
     castleDamage: 1, // castle HP lost per Grunt that arrives
   },
   // How long a Grunt needs to cross ONE tile at speed 1, in seconds. This is NOT the same as
-  // terrainCost: the cost only decides which way enemies go. Water is a third of the speed. Lava is
+  // terrainCost: the cost only decides which way enemies go. Water is half the speed. Lava is
   // walked at full speed (its cost of 4 includes a +3 "avoid it" penalty, see GDD: Terrain).
   walkTime: {
     normal: 1,
     buff: 1,
-    water: 3,
+    water: 2,
     lava: 1,
     rock: Infinity,
   },
@@ -224,8 +224,10 @@ export const CONFIG = {
     spawnInterval: 0.8, // seconds between Grunts from one spawn point
   },
   // Lava: every enemy standing on a lava tile (Grunt or boss, but not the bonus enemy) takes this
-  // much damage for every second it stands there. A slowed or stunned enemy stands longer, so it
-  // takes more. (A Grunt crosses a lava tile in 1 second.)
+  // much damage for every second it stands there at a Grunt's speed, so a lava tile deals the same
+  // damage to a Grunt, the boss and any other speed (an enemy half as fast takes half as much per
+  // second, but stands there twice as long). A slowed or stunned enemy stands longer, so it takes
+  // more. (A Grunt crosses a lava tile in 1 second.)
   lava: {
     damagePerSecond: 10,
   },

@@ -215,7 +215,7 @@ function spawnGrunts(state, dt) {
 // A step goes from one tile centre to the next. The first half of it is walked on the tile the
 // Grunt is leaving, the second half on the tile it is entering, so it is slowed down exactly
 // while it stands on water, not before it gets there or after it has left.
-// (Crossing a whole water tile therefore takes 3 seconds, as walkTime says.)
+// (Crossing a whole water tile therefore takes 2 seconds, as walkTime says.)
 function walk(state, enemy, dt) {
   let timeLeft = dt;
   while (timeLeft > 0 && !enemy.gone) {
@@ -255,14 +255,14 @@ function walk(state, enemy, dt) {
 }
 
 // Lava: an enemy standing on a lava tile takes CONFIG.lava.damagePerSecond for every second it
-// stands there. It stands on the tile it left until it is halfway across the next one (enemyTile).
+// stands there, scaled by its walking speed so a lava tile does the same damage at any speed. It stands on the tile it left until it is halfway across the next one (enemyTile).
 // The bonus enemy cannot be hurt.
 function burnOnLava(state, dt) {
   for (const enemy of state.enemies) {
     if (enemy.gone || enemy.bonus) continue;
     const at = enemyTile(enemy);
     if (state.map.tiles[at.row][at.col] !== 'lava') continue;
-    enemy.hp -= CONFIG.lava.damagePerSecond * dt;
+    enemy.hp -= CONFIG.lava.damagePerSecond * (enemy.speed ?? 1) * dt;
     enemy.flash = CONFIG.hitFlash;
     if (enemy.hp <= 0) enemy.gone = true;
   }

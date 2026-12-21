@@ -187,25 +187,25 @@ describe('walking', () => {
     expect(grunt.leg).toBe(2);
   });
 
-  it('needs 3 seconds to cross a water tile (a third of the speed), and is slow only while on it', () => {
+  it('needs 2 seconds to cross a water tile (half the speed), and is slow only while on it', () => {
     const state = makeState((t) => (t[1][3] = TILE.WATER));
     startEmptyWave(state);
     const grunt = addGrunt(state, column(0, 5)); // stands on the normal tile (3,0)
     // Before the water: the first half of the step is on normal ground, at normal speed
     run(state, 0.45);
     expect(grunt.progress).toBeCloseTo(0.45, 1);
-    // Now it is on the water tile; the water tile's centre is reached after 0.5 + 1.5 seconds
-    run(state, 1.45);
+    // Now it is on the water tile; the water tile's centre is reached after 0.5 + 1 seconds
+    run(state, 0.95);
     expect(grunt.leg).toBe(1);
     run(state, 0.2);
     expect(grunt.leg).toBe(2);
-    // It spends 1.5 seconds on the water tile's second half and then runs normally again:
-    // 3 seconds on the tile in all (1.5 before its centre and 1.5 after it)
-    run(state, 1.4);
+    // It spends 1 second on the water tile's second half and then runs normally again:
+    // 2 seconds on the tile in all (1 before its centre and 1 after it)
+    run(state, 0.8);
     expect(grunt.leg).toBe(2); // still crossing the water
-    run(state, 0.25); // 3.75 s in total: 0.25 s into the normal second half of the step
+    run(state, 0.25); // 2.65 s in total: 0.15 s into the normal second half of the step
     expect(grunt.leg).toBe(2);
-    expect(grunt.progress).toBeCloseTo(0.5 + 0.25, 1);
+    expect(grunt.progress).toBeCloseTo(0.5 + 0.15, 1);
     run(state, 0.4);
     expect(grunt.leg).toBe(3);
   });
@@ -223,6 +223,15 @@ describe('walking', () => {
     expect(grunt.hp).toBeCloseTo(30 - CONFIG.lava.damagePerSecond, 0);
     run(state, 1);
     expect(grunt.hp).toBeCloseTo(30 - CONFIG.lava.damagePerSecond, 0);
+  });
+
+  it('a lava tile does the same damage at any walking speed (a slower enemy takes less per second)', () => {
+    const state = makeState((t) => (t[1][3] = TILE.LAVA));
+    startEmptyWave(state);
+    const slow = addGrunt(state, column(0, 5));
+    slow.speed = 0.5; // twice as long on the tile
+    run(state, 6); // well past the lava tile
+    expect(slow.hp).toBeCloseTo(30 - CONFIG.lava.damagePerSecond, 0);
   });
 
   it('a stunned Grunt standing on lava keeps taking damage', () => {

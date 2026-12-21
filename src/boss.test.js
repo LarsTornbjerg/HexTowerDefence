@@ -93,7 +93,7 @@ describe('the boss itself', () => {
     startWave(state);
     run(state, 5); // it walks as fast as a Grunt, so it has passed the one lava tile by now
     const boss = state.enemies[0];
-    expect(boss.hp).toBeCloseTo(boss.maxHp - CONFIG.lava.damagePerSecond * 1 / CONFIG.boss.speed, 0);
+    expect(boss.hp).toBeCloseTo(boss.maxHp - CONFIG.lava.damagePerSecond, 0) // one lava tile = the same damage as for a Grunt;
   });
 
   it('ordinary waves still send Grunts, not a boss', () => {

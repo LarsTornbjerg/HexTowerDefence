@@ -54,7 +54,7 @@ describe('computeFlowField', () => {
     expect(field[tileIndex(3, 0)]).toBe(Infinity);
   });
 
-  it('charges 3 for water and 4 for lava when stepping onto them', () => {
+  it('charges 2 for water and 4 for lava when stepping onto them', () => {
     // Make row 10 (the row above the castle) all water except the tiles next to... simply
     // test one tile: put water directly above the castle and make everything else around rock.
     const map = makeMap((t) => {
@@ -63,7 +63,7 @@ describe('computeFlowField', () => {
     });
     const field = computeFlowField(map.tiles, map.castle, NONE);
     expect(field[tileIndex(3, 10)]).toBe(1); // the castle costs 1 to step onto
-    expect(field[tileIndex(3, 9)]).toBe(1 + 3); // stepping onto the water costs 3
+    expect(field[tileIndex(3, 9)]).toBe(1 + 2); // stepping onto the water costs 2
 
     const lavaMap = makeMap((t) => {
       wall(t, 10, [3]);

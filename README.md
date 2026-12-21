@@ -91,7 +91,7 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 
 ## Lava
 
-- Lava damages every enemy (Grunt or boss) standing on it: `lava.damagePerSecond` in `src/config.js` (10) for every second. A Grunt crosses a lava tile in 1 second; a slowed or stunned enemy stands longer and takes more.
+- Lava damages every enemy (Grunt or boss) standing on it: `lava.damagePerSecond` in `src/config.js` (10) for every second at a Grunt's speed. The damage is scaled by the enemy's walking speed, so one lava tile deals the same damage at any speed (an enemy half as fast takes half as much per second but stands there twice as long). A Grunt crosses a lava tile in 1 second; a slowed or stunned enemy stands longer and takes more.
 
 ## Number of spawn points
 
@@ -101,7 +101,7 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 ## Balance (after the first playtest)
 
 - You start with 2 towers (2 more after each wave).
-- Water and lava are rare now (about 3-4 and 2-3 tiles) but hit harder: water takes 3 seconds to cross instead of 2, and lava hurts (see Lava below).
+- Water and lava are rare now (about 3-4 and 2-3 tiles) but hit harder: water takes 2 seconds to cross (half speed; it was 3 for a while), and lava hurts (see Lava below).
 
 ## Tower variants (M4)
 
