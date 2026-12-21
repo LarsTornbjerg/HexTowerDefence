@@ -55,7 +55,7 @@
       </div>
       <!-- Roguelike mode: the pick screen, shown when the last wave of a stage is over (GDD: Tower
            draw upgrades). main.js fills #pick-options with one card per option and #pool-list
-           with the current draw pool. Tapping a card takes that option and starts the next stage. -->
+           with the current draw pool and #terrain-list with the buff, water and lava tiles of the later maps. Tapping a card takes that option and starts the next stage. -->
       <div id="stage-cleared" hidden>
         <div id="stage-cleared-box">
           <div id="stage-cleared-title">Stage 1 cleared!</div>
@@ -64,6 +64,9 @@
           <div id="pick-options"></div>
           <div id="pool-heading">Your draw pool</div>
           <div id="pool-list"></div>
+          <div id="start-towers"></div>
+          <div id="terrain-heading">Your terrain: tiles per map (+ = stronger)</div>
+          <div id="terrain-list"></div>
         </div>
       </div>
     </div>

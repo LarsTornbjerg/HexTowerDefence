@@ -133,16 +133,18 @@ describe('taking a pick', () => {
     const offers = offersFor(app.state);
     const hp = app.state.castleHp; // the boss walked in, so this is below 15
     expect(offers).toHaveLength(3);
-    expect(choosePick(app, offers[0])).toBe(true);
+    // (the offers mix towers and terrain: take a tower here, terrain picks are in terrain-picks.test.js)
+    const tower = allowedOptions(app.state.pool).find((o) => isOffered('PK8', 1, app.state.pool, o, app.state.map.terrain));
+    expect(choosePick(app, tower)).toBe(true);
     expect(app.state.stage).toBe(2);
     expect(app.state.phase).toBe('build');
-    expect(app.state.pool).toEqual({ arrow: 90, [offers[0].type]: 10 });
+    expect(app.state.pool).toEqual({ arrow: 90, [tower.type]: 10 });
     expect(app.state.castleHp).toBe(hp); // still carried over
   });
 
   it('refuses an option that was not offered, and keeps the stage waiting', () => {
     const app = clearedStage('PK9');
-    const notOffered = allowedOptions(app.state.pool).find((o) => !isOffered('PK9', 1, app.state.pool, o));
+    const notOffered = allowedOptions(app.state.pool).find((o) => !isOffered('PK9', 1, app.state.pool, o, app.state.map.terrain));
     expect(choosePick(app, notOffered)).toBe(false);
     expect(app.state.phase).toBe('stagecleared');
     expect(app.state.pool).toEqual({ arrow: 100 });

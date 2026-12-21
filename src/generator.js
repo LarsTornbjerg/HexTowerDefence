@@ -102,7 +102,9 @@ function planClusterSizes(total, minSize, maxSize, rng) {
 }
 
 // Build one candidate map. Returns null if the terrain could not be placed.
-function buildCandidate(seed, attempt) {
+// `counts` (optional) = an exact number of tiles for some terrains, e.g. { buff: 1, water: 1, lava: 1 }
+// (roguelike mode). A terrain that is not in `counts` gets a random number inside its share.
+function buildCandidate(seed, attempt, counts = null) {
   const rng = makeRng(seed + '#' + attempt);
   const cols = CONFIG.mapCols;
   const rows = CONFIG.mapRows;
@@ -192,7 +194,7 @@ function buildCandidate(seed, attempt) {
     const [lowShare, highShare] = settings.share[type];
     const lowCount = Math.ceil(lowShare * everyTile.length);
     const highCount = Math.floor(highShare * everyTile.length);
-    const total = rng.int(lowCount, highCount);
+    const total = counts && counts[type] !== undefined ? counts[type] : rng.int(lowCount, highCount);
     // Rock is in clusters of 1 to 2; water, lava and buff are single tiles with a rare pair
     const sizes = settings.pairChance[type] !== undefined
       ? planMostlySingles(total, settings.pairChance[type], rng)
@@ -223,6 +225,11 @@ function buildCandidate(seed, attempt) {
   const field = computeFlowField(tiles, castle, new Set());
   const route = traceRoute(tiles, field, spawn);
   if (route === null) return null;
+  // Most candidates fail on the length of this route (validateMap checks it again), so stop here
+  // instead of placing buff tiles and spawn points that will be thrown away. (Buff tiles cost the
+  // same as normal ground, so they cannot change the route, and a map that passes is the same.)
+  const steps = route.length - 1;
+  if (steps < settings.pathSteps[0] || steps > settings.pathSteps[1]) return null;
   const nearRoute = everyTile.filter((t) =>
     route.some((r) => distance(t.col, t.row, r.col, r.row) <= settings.buffNearPath.distance)
   );
@@ -271,7 +278,9 @@ function pickSpawns(tiles, castle, firstSpawn, rng) {
 }
 
 // Check a map against the GDD rules. Returns a list of problems (empty list = the map is good).
-export function validateMap(map) {
+// `counts` (optional) = the exact tile counts the map was asked for (see buildCandidate): those
+// terrains must have exactly that many tiles instead of a share of the map.
+export function validateMap(map, counts = null) {
   const settings = CONFIG.generator;
   const problems = [];
   const spawn = map.spawns[0];
@@ -295,7 +304,9 @@ export function validateMap(map) {
   for (const type of ['rock', 'water', 'lava', 'buff']) {
     const count = everyTile.filter((t) => map.tiles[t.row][t.col] === type).length;
     const [low, high] = settings.share[type];
-    if (count / everyTile.length < low || count / everyTile.length > high) {
+    if (counts && counts[type] !== undefined) {
+      if (count !== counts[type]) problems.push(count + ' ' + type + ' tiles instead of ' + counts[type]);
+    } else if (count / everyTile.length < low || count / everyTile.length > high) {
       problems.push(count + ' ' + type + ' tiles is outside its share');
     }
   }
@@ -334,7 +345,9 @@ export function validateMap(map) {
         nearBuff++;
       }
     }
-    if (nearBuff < settings.buffNearPath.count) problems.push('only ' + nearBuff + ' buff tiles near the route');
+    // (a map that asks for fewer buff tiles than that only needs all of them near the route)
+    const needNear = counts && counts.buff !== undefined ? Math.min(settings.buffNearPath.count, counts.buff) : settings.buffNearPath.count;
+    if (nearBuff < needNear) problems.push('only ' + nearBuff + ' buff tiles near the route');
   }
 
   // 4. All the spawn points (M3): the right number, each on the edge in the top half of the map,
@@ -371,12 +384,13 @@ export function withSpawnCount(map, count) {
   return { ...map, spawns: map.spawns.slice(0, keep) };
 }
 
-// Make the map for a seed. The same seed always gives the same map.
+// Make the map for a seed. The same seed (and the same `counts`) always gives the same map.
+// `counts` (optional) = exact numbers of buff, water and/or lava tiles, see buildCandidate.
 // Result: { tiles, castle, spawns, seed, attempts }
-export function generateMap(seed) {
+export function generateMap(seed, counts = null) {
   for (let attempt = 0; attempt < CONFIG.generator.maxAttempts; attempt++) {
-    const map = buildCandidate(seed, attempt);
-    if (map !== null && validateMap(map).length === 0) {
+    const map = buildCandidate(seed, attempt, counts);
+    if (map !== null && validateMap(map, counts).length === 0) {
       map.seed = seed;
       map.attempts = attempt + 1;
       return map;

@@ -9,11 +9,12 @@ import { randomSeed } from './rng.js';
 import { createApp, beginRun, restartRun, leaveRun, choosePick, offersFor, stagesCleared, showsSpawnsButton, MODE } from './run.js';
 import { computeLayout, draw } from './render.js';
 import { createController } from './controller.js';
-import { startWave, toggleSpeed, advance, bossNotice } from './combat.js';
+import { startWave, toggleSpeed, advance, bossNotice, bossHealth } from './combat.js';
 import { spawnNotice } from './spawns.js';
 import { towerTypeAt, levelAt } from './towers.js';
 import { typeOf } from './towertypes.js';
 import { tileKind, tileDescription } from './grid.js';
+import { isTerrainOption, isStartTowerOption, describeTerrainOption, bonusProgress } from './picks.js';
 
 const canvas = document.getElementById('game');
 const stage = document.getElementById('stage');
@@ -40,8 +41,11 @@ const gameOverStages = document.getElementById('game-over-stages');
 const stageClearedEl = document.getElementById('stage-cleared');
 const stageClearedTitle = document.getElementById('stage-cleared-title');
 const stageClearedInfo = document.getElementById('stage-cleared-info');
+const pickHeadingEl = document.getElementById('pick-heading');
+const startTowersEl = document.getElementById('start-towers');
 const pickOptionsEl = document.getElementById('pick-options');
 const poolListEl = document.getElementById('pool-list');
+const terrainListEl = document.getElementById('terrain-list');
 const ctx = canvas.getContext('2d');
 
 // Which screen is showing and the run that is going (see run.js). The game starts on the main menu.
@@ -169,7 +173,7 @@ function updateUi() {
     trayHint.textContent = typeOf(shownType).description + (levelTile ? ' ' + levelText(levelAt(state, levelTile), shownType) : '');
   } else if (view.infoTile) {
     // A tapped tile without a tower: what that kind of tile does (any phase)
-    trayHint.textContent = tileDescription(tileKind(state.map, view.infoTile.col, view.infoTile.row));
+    trayHint.textContent = tileDescription(tileKind(state.map, view.infoTile.col, view.infoTile.row), state.map);
   } else if (building) {
     // Endless mode warns when more spawn points will attack at once. In roguelike mode every
     // spawn point of the stage attacks in every wave, so it says so once there is more than one.
@@ -183,7 +187,7 @@ function updateUi() {
       'Drag a tower onto the map. Drag it back here to take it off.') + lastBonus;
   }
   else if (state.phase === 'enemy' && state.bonus) {
-    trayHint.textContent = 'Bonus wave: an enemy that cannot be killed. ' + Math.round(state.bonusDamage) + ' damage dealt.';
+    trayHint.textContent = 'Bonus wave: an enemy that cannot be killed. ' + Math.round(state.bonusDamage) + ' damage dealt.' + bonusGoalText();
   }
   else if (state.phase === 'enemy') trayHint.textContent = 'Towers are locked while enemies are out.';
   else if (state.phase === 'stagecleared') trayHint.textContent = 'Stage cleared!';
@@ -203,17 +207,38 @@ function updateUi() {
   stageClearedTitle.textContent = 'Stage ' + state.stage + ' cleared!';
   stageClearedInfo.textContent = 'Castle ' + state.castleHp + '/' + CONFIG.castleHp +
     ' \u00b7 Waves survived: ' + state.wavesSurvived +
-    (state.bonusDamage > 0 ? ' \u00b7 Bonus damage: ' + Math.round(state.bonusDamage) : '');
+    '\nBonus damage: ' + Math.round(state.bonusDamage) + ' (' + (state.bonusDamage / (state.bossHealth || 1)).toFixed(1) +
+    '\u00d7 the boss\'s health)';
+  // One pick, or more when the bonus wave went well; the heading counts them
+  pickHeadingEl.textContent = state.picksTotal > 1 ? 'Pick ' + (state.picksTaken + 1) + ' of ' + state.picksTotal : 'Pick one';
   if (state.phase === 'stagecleared') showPick();
 }
 
+// What the bonus wave is aiming for, as text for the hint: the next number of picks and the damage it takes
+function bonusGoalText() {
+  if (state.mode !== MODE.ROGUELIKE) return '';
+  const progress = bonusProgress(state.bonusDamage, bossHealth(CONFIG.roguelike.stageWaves, state.stage, state.mode));
+  if (!progress.next) return ' ' + progress.picks + ' picks earned!';
+  return ' ' + progress.next.picks + ' picks at ' + Math.round(progress.next.damage) + ' (' + progress.next.times + '\u00d7 the boss).';
+}
+
+// A small icon for a terrain option: a hexagon in the colour of the tile, with a mark on it
+function makeTileIcon(terrain) {
+  const icon = document.createElement('span');
+  icon.className = 'tower-icon shape-hexagon tile-icon';
+  icon.style.background = CONFIG.colors[terrain];
+  icon.textContent = { buff: '+', water: '~', lava: '^' }[terrain];
+  return icon;
+}
+
 // A small tower icon: the type's shape, colour and letter (the same look as in the tray)
-function makeIcon(id) {
+// (`letter` replaces the type's own letter, for the "more starting towers" card)
+function makeIcon(id, letter = null) {
   const type = typeOf(id);
   const icon = document.createElement('span');
   icon.className = 'tower-icon shape-' + type.shape;
   icon.style.background = CONFIG.colors.towerTypes[id];
-  icon.textContent = type.letter;
+  icon.textContent = letter || type.letter;
   return icon;
 }
 
@@ -221,7 +246,7 @@ function makeIcon(id) {
 // for example "Mortar 0% -> 10%") and the current draw pool under them. Only rebuilt when the
 // stage or the pool changes, so a tap is never lost to a rebuild.
 function showPick() {
-  const key = state.runSeed + ':' + state.stage + ':' + JSON.stringify(state.pool);
+  const key = state.runSeed + ':' + state.stage + ':' + state.picksTaken + ':' + state.extraTowers + JSON.stringify(state.pool) + JSON.stringify(state.map.terrain);
   if (pickOptionsEl.dataset.key === key) return;
   pickOptionsEl.dataset.key = key;
 
@@ -230,13 +255,26 @@ function showPick() {
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'pick-card';
-    card.appendChild(makeIcon(option.type));
     const text = document.createElement('span');
     text.className = 'pick-text';
-    const name = typeOf(option.type).name;
     text.innerHTML = '<span class="pick-change"></span><span class="pick-kind"></span>';
-    text.children[0].textContent = name + ' ' + option.from + '% \u2192 ' + option.to + '%';
-    text.children[1].textContent = option.kind === 'new' ? 'New tower in the draw' : 'Drawn more often';
+    if (isStartTowerOption(option)) {
+      // One more tower at the start of every stage
+      card.appendChild(makeIcon('arrow', '+'));
+      text.children[0].textContent = 'Start towers ' + option.from + ' \u2192 ' + option.to;
+      text.children[1].textContent = 'One more tower at the start of every stage';
+    } else if (isTerrainOption(option)) {
+      // Terrain: one more tile on the later maps, or a stronger tile
+      const words = describeTerrainOption(option);
+      card.appendChild(makeTileIcon(option.terrain));
+      text.children[0].textContent = words.title;
+      text.children[1].textContent = words.subtitle;
+    } else {
+      card.appendChild(makeIcon(option.type));
+      const name = typeOf(option.type).name;
+      text.children[0].textContent = name + ' ' + option.from + '% \u2192 ' + option.to + '%';
+      text.children[1].textContent = option.kind === 'new' ? 'New tower in the draw' : 'Drawn more often';
+    }
     card.appendChild(text);
     card.addEventListener('click', () => takePick(option));
     pickOptionsEl.appendChild(card);
@@ -250,6 +288,19 @@ function showPick() {
     entry.appendChild(makeIcon(id));
     entry.append(state.pool[id] + '%');
     poolListEl.appendChild(entry);
+  }
+
+  startTowersEl.textContent = 'Every stage starts with ' + (CONFIG.startingTowers + state.extraTowers) + ' towers';
+
+  // The terrain of the later maps: how many tiles of each, with a mark for every stronger pick
+  terrainListEl.replaceChildren();
+  for (const id of ['buff', 'water', 'lava']) {
+    const entry = document.createElement('span');
+    entry.className = 'pool-entry';
+    entry.appendChild(makeTileIcon(id));
+    const boost = state.map.terrain.boost[id];
+    entry.append(state.map.terrain.counts[id] + (boost > 0 ? ' (+' + boost + ')' : ''));
+    terrainListEl.appendChild(entry);
   }
 }
 

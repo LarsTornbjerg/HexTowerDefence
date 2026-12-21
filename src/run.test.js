@@ -33,13 +33,14 @@ describe('the mode setting', () => {
     expect(state.map.spawns.length).toBe(3);
   });
 
-  it('roguelike mode starts on stage 1: the same map as endless mode with the same seed, but 1 spawn point', () => {
-    const endless = startRun(MODE.ENDLESS, 'MENU2', 3);
+  it('roguelike mode starts on stage 1: its own map (1 buff, 1 water, 1 lava) with 1 spawn point', () => {
     const roguelike = startRun(MODE.ROGUELIKE, 'MENU2', 3);
-    expect(roguelike.map.tiles).toEqual(endless.map.tiles);
-    expect(roguelike.map.castle).toEqual(endless.map.castle);
-    expect(roguelike.map.spawns).toEqual(endless.map.spawns.slice(0, 1));
+    expect(roguelike.map.seed).toBe('MENU2');
+    expect(roguelike.map.castle).toEqual({ col: 3, row: 11 });
+    expect(roguelike.map.spawns).toHaveLength(1);
     expect(roguelike.stage).toBe(1);
+    // (the terrain counts are tested in terrain-picks.test.js)
+    expect(roguelike.map.terrain.counts).toEqual({ buff: 1, water: 1, lava: 1 });
   });
 
   it('endless mode uses the number of spawn points the Spawns button chose', () => {

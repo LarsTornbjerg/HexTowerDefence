@@ -329,13 +329,15 @@ canvas {
 }
 
 #stage-cleared-info {
+  white-space: pre-line; /* the bonus damage is on a second line */
   margin: 6px 0 12px;
   font-size: 15px;
   opacity: 0.8;
 }
 
 #pick-heading,
-#pool-heading {
+#pool-heading,
+#terrain-heading {
   font-size: 14px;
   opacity: 0.7;
 }
@@ -344,8 +346,15 @@ canvas {
   margin-bottom: 8px;
 }
 
-#pool-heading {
+#pool-heading,
+#terrain-heading {
   margin-top: 14px;
+}
+
+#start-towers {
+  margin-top: 14px;
+  font-size: 14px;
+  opacity: 0.7;
 }
 
 /* The options, one card per row. A tap on a card takes it. */
@@ -395,8 +404,15 @@ canvas {
   opacity: 0.7;
 }
 
+/* A terrain icon: a hexagon in the tile colour with a dark mark on it */
+.tower-icon.tile-icon {
+  color: #1c1c1c;
+  font-weight: bold;
+}
+
 /* The current draw pool: one small icon and a percentage for each type in it */
-#pool-list {
+#pool-list,
+#terrain-list {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;

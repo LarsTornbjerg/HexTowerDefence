@@ -12,7 +12,8 @@ import { CONFIG } from './config.js';
 import { generateMap, withSpawnCount } from './generator.js';
 import { randomSeed } from './rng.js';
 import { createGameState } from './towers.js';
-import { pickOffers, isOffered, applyPick } from './picks.js';
+import { startTerrain } from './grid.js';
+import { pickOffers, isOffered, applyPick, applyTerrainPick, applyStartTowerPick } from './picks.js';
 
 export const MODE = { ROGUELIKE: 'roguelike', ENDLESS: 'endless' };
 
@@ -49,22 +50,27 @@ export function showsSpawnsButton(mode) {
 // The map for `seed`. A map is always made with the most spawn points; fewer just uses the first
 // ones. Should the seed not make a map (it always does, see generator.test.js), try the next seeds
 // of the same family, and never leave the player with a blank screen.
-function makeMap(seed, spawnCount) {
+// `terrain` (roguelike mode only, see grid.js) sets how many buff, water and lava tiles the map
+// has, and is kept on the map as map.terrain (its "stronger" levels are read from there).
+function makeMap(seed, spawnCount, terrain = null) {
+  const counts = terrain ? terrain.counts : null;
+  const finish = (map) => withSpawnCount(terrain ? { ...map, terrain } : map, spawnCount);
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
-      return withSpawnCount(generateMap(attempt === 0 ? seed : seed + '#retry' + attempt), spawnCount);
+      return finish(generateMap(attempt === 0 ? seed : seed + '#retry' + attempt, counts));
     } catch (error) {
       console.error(error);
     }
   }
-  return withSpawnCount(generateMap(randomSeed()), spawnCount);
+  return finish(generateMap(randomSeed(), counts));
 }
 
 // Make a fresh game for `seed` in `mode`. Returns the game state; state.map.seed is the seed that
 // was really used (a different one if the given seed could not make a map). In roguelike mode this
 // is stage 1, and the seed is the run seed.
 export function startRun(mode, seed, chosenSpawnCount) {
-  const map = makeMap(seed, spawnCountFor(mode, chosenSpawnCount, 1));
+  const terrain = mode === MODE.ROGUELIKE ? startTerrain() : null; // 1 buff, 1 water and 1 lava tile
+  const map = makeMap(seed, spawnCountFor(mode, chosenSpawnCount, 1), terrain);
   return createGameState(map, mode, { runSeed: map.seed });
 }
 
@@ -75,19 +81,32 @@ export function beginRun(app, mode, seed, chosenSpawnCount) {
 }
 
 // The options of the pick screen after the stage that was just cleared (GDD: Tower draw upgrades).
-// Empty unless a roguelike stage is cleared.
+// Empty unless a roguelike stage is cleared. Tower options, terrain options and the "one more
+// starting tower" option are mixed. A stage can give several picks (the bonus wave decides, see
+// picksFor in picks.js): each one has its own offers, based on what was taken before it.
 export function offersFor(state) {
   if (!state || state.mode !== MODE.ROGUELIKE || state.phase !== 'stagecleared') return [];
-  return pickOffers(state.runSeed, state.stage, state.pool);
+  return pickOffers(state.runSeed, state.stage, state.pool, state.map.terrain, runOf(state));
 }
 
-// The player takes `option` on the pick screen: it changes the draw pool, and the next stage
-// starts. Refused (returns false) if the stage is not cleared or the option was not offered.
+// What the pick offers need to know about the run besides the pool and the terrain.
+function runOf(state) {
+  return { extraTowers: state.extraTowers, pick: state.picksTaken };
+}
+
+// The player takes `option` on the pick screen: it changes the draw pool, the terrain of the later
+// maps or the number of starting towers. When that was the last pick of the stage (the stage gave
+// `picksTotal`), the next stage starts; otherwise the pick screen stays with the next set of offers.
+// Refused (returns false) if the stage is not cleared or the option was not offered.
 export function choosePick(app, option) {
   const old = app.state;
   if (!old || old.mode !== MODE.ROGUELIKE || old.phase !== 'stagecleared') return false;
-  if (!isOffered(old.runSeed, old.stage, old.pool, option)) return false;
+  if (!isOffered(old.runSeed, old.stage, old.pool, option, old.map.terrain, runOf(old))) return false;
   old.pool = applyPick(old.pool, option);
+  old.map = { ...old.map, terrain: applyTerrainPick(old.map.terrain, option) };
+  old.extraTowers = applyStartTowerPick(old.extraTowers, option);
+  old.picksTaken += 1;
+  if (old.picksTaken < old.picksTotal) return true; // more picks to come
   return nextStage(app);
 }
 
@@ -95,19 +114,21 @@ export function choosePick(app, option) {
 // stages). The castle HP is carried over exactly (no healing), and wave numbers and the score
 // keep counting. Everything else starts fresh: a new map, an empty maze, and a tray with 2 towers
 // drawn from the draw pool. Returns false when the stage is not cleared yet. (The player's pick
-// is added to the pool first, see choosePick.)
-export function nextStage(app) {
+// is added to the pool first, see choosePick.) `terrain` = the terrain of the new map (after the
+// pick); without it the terrain stays as it was.
+export function nextStage(app, terrain = app.state && app.state.map.terrain) {
   const old = app.state;
   if (!old || old.mode !== MODE.ROGUELIKE || old.phase !== 'stagecleared') return false;
   const stage = old.stage + 1;
-  const map = makeMap(stageSeed(old.runSeed, stage), spawnsForStage(stage));
+  const map = makeMap(stageSeed(old.runSeed, stage), spawnsForStage(stage), terrain);
   app.state = createGameState(map, old.mode, {
     stage,
     runSeed: old.runSeed,
     wave: old.wave, // already counted up to the first wave of the new stage
     wavesSurvived: old.wavesSurvived,
     castleHp: old.castleHp,
-    pool: old.pool, // the draw pool is carried over, with the pick already added
+    pool: old.pool, // the draw pool is carried over, with the picks already added
+    extraTowers: old.extraTowers, // so is the number of extra starting towers
   });
   return true;
 }

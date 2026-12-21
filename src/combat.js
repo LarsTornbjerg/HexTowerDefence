@@ -11,10 +11,11 @@
 // second (see advance), so the fight plays out exactly the same at 1x and 2x.
 
 import { CONFIG } from './config.js';
-import { tileFromIndex } from './grid.js';
+import { tileFromIndex, walkSeconds, lavaDamagePerSecond } from './grid.js';
 import { routeLeft } from './pathing.js';
 import { distance } from './hex.js';
 import { towerRange, addToTray, levelOfIndex } from './towers.js';
+import { picksFor } from './picks.js';
 import { pickSpawnsFor, pickBonusSpawn, isBossWave } from './spawns.js';
 import { typeOf, attacks, drawTowerTypes, levelFactor } from './towertypes.js';
 import { damageMultiplier, slowAt } from './effects.js';
@@ -66,9 +67,10 @@ export function gruntHealth(wave, stage = 1, mode = 'endless') {
   return start * Math.pow(1 + growth, wave - 1);
 }
 
-// Seconds `enemy` needs to walk onto a tile of this terrain type (the boss is slower).
-function stepSeconds(enemy, type) {
-  return CONFIG.walkTime[type] / (CONFIG.grunt.tilesPerSecond * (enemy.speed ?? 1));
+// Seconds `enemy` needs to walk onto a tile of this terrain type (the boss is slower). Water gets
+// slower with each "stronger water" pick of the map (see grid.js walkSeconds).
+function stepSeconds(map, enemy, type) {
+  return walkSeconds(map, type) / (CONFIG.grunt.tilesPerSecond * (enemy.speed ?? 1));
 }
 
 // --- Starting a wave -----------------------------------------------------------
@@ -224,7 +226,7 @@ function walk(state, enemy, dt) {
     const leaving = enemy.route[enemy.leg - 1];
     const firstHalf = enemy.progress < 0.5;
     // Seconds a whole tile takes at the speed of the ground under the Grunt right now
-    const seconds = stepSeconds(enemy, firstHalf ? state.map.tiles[leaving.row][leaving.col] : type);
+    const seconds = stepSeconds(state.map, enemy, firstHalf ? state.map.tiles[leaving.row][leaving.col] : type);
     const halfWay = firstHalf ? 0.5 : 1; // where this stretch of the step ends
     const needed = (halfWay - enemy.progress) * seconds; // time to finish this stretch
 
@@ -254,7 +256,7 @@ function walk(state, enemy, dt) {
   }
 }
 
-// Lava: an enemy standing on a lava tile takes CONFIG.lava.damagePerSecond for every second it
+// Lava: an enemy standing on a lava tile takes lavaDamagePerSecond (config, plus the "stronger lava" picks) for every second it
 // stands there, scaled by its walking speed so a lava tile does the same damage at any speed. It stands on the tile it left until it is halfway across the next one (enemyTile).
 // The bonus enemy cannot be hurt.
 function burnOnLava(state, dt) {
@@ -262,7 +264,7 @@ function burnOnLava(state, dt) {
     if (enemy.gone || enemy.bonus) continue;
     const at = enemyTile(enemy);
     if (state.map.tiles[at.row][at.col] !== 'lava') continue;
-    enemy.hp -= CONFIG.lava.damagePerSecond * (enemy.speed ?? 1) * dt;
+    enemy.hp -= lavaDamagePerSecond(state.map) * (enemy.speed ?? 1) * dt;
     enemy.flash = CONFIG.hitFlash;
     if (enemy.hp <= 0) enemy.gone = true;
   }
@@ -414,6 +416,10 @@ function checkWaveEnd(state) {
 function endRound(state, drawTowers) {
   if (!state.bonus && stageEnded(state)) {
     state.phase = 'stagecleared';
+    // The bonus wave decides how many picks the stage gives: its damage against the boss's full health
+    state.bossHealth = bossHealth(CONFIG.roguelike.stageWaves, state.stage, state.mode);
+    state.picksTotal = picksFor(state.bonusDamage, state.bossHealth);
+    state.picksTaken = 0;
     state.shots = [];
     state.effects = [];
     state.castleFlash = 0;

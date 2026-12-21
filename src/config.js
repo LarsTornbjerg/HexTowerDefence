@@ -117,6 +117,30 @@ export const CONFIG = {
     offers: 3,
     pickStep: 10,
     pickTypes: ['arrow', 'mortar', 'buffing', 'stun', 'lure', 'water'],
+    // Terrain picks (the pick screen also offers these, mixed in with the towers above).
+    // `startTiles` = how many buff, water and lava tiles every map of a run has to begin with
+    // (rock still follows the share in generator.share). A "more tiles" pick adds `tileStep`
+    // to one of the three counts for all later stages, up to `maxTiles` (so the map generator
+    // always has room). A "stronger" pick raises the strength of one terrain by one level, up to
+    // `maxBoost` levels, and adds `boostStep` of that terrain for every level:
+    //   buff  = extra tiles of range for a tower on a buff tile (on top of tower.buffRangeBonus)
+    //   water = extra seconds a Grunt needs to cross a water tile (on top of walkTime.water)
+    //   lava  = extra damage per second on a lava tile (on top of lava.damagePerSecond)
+    startTiles: { buff: 1, water: 1, lava: 1 },
+    tileStep: 1,
+    maxTiles: 8,
+    maxBoost: 3,
+    boostStep: { buff: 1, water: 1, lava: 10 },
+    // The "start with more towers" pick: every stage starts with CONFIG.startingTowers towers plus
+    // one more for each time it was picked (drawn from the draw pool), up to `maxExtraTowers`.
+    maxExtraTowers: 4,
+    // The bonus wave decides how many picks a cleared stage gives (the player always gets 1).
+    // The damage the towers deal to the bonus enemy is compared with the boss's full health in that
+    // stage: at least `times` x that gives `picks` picks. The highest tier reached counts.
+    bonusPicks: [
+      { times: 3, picks: 2 },
+      { times: 6, picks: 3 },
+    ],
   },
 
   // --- Towers (GDD: Towers, Tower variants, Economy) ---

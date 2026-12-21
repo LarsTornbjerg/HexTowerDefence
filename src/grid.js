@@ -43,10 +43,48 @@ export function tileKind(map, col, row) {
   return rowTiles[col];
 }
 
+// --- Terrain strength (roguelike terrain picks) ---------------------------------------
+// The three terrains that a pick can add more of or make stronger.
+export const PICK_TERRAINS = ['buff', 'water', 'lava'];
+
+// A map made in roguelike mode carries `map.terrain = { counts, boost }`: how many buff, water and
+// lava tiles the run asks for, and how many "stronger" picks each has had (0 = none). Endless mode
+// has no `terrain`, so everything below gives the plain config numbers there.
+// The terrain of a run before any pick.
+export function startTerrain() {
+  return {
+    counts: { ...CONFIG.roguelike.startTiles },
+    boost: { buff: 0, water: 0, lava: 0 },
+  };
+}
+
+// How many "stronger" picks `terrain` ('buff', 'water' or 'lava') has had on this map.
+export function boostOf(map, terrain) {
+  return (map.terrain && map.terrain.boost[terrain]) || 0;
+}
+
+// Extra tiles of range for a tower on a buff tile.
+export function buffRangeBonus(map) {
+  return CONFIG.tower.buffRangeBonus + boostOf(map, 'buff') * CONFIG.roguelike.boostStep.buff;
+}
+
+// Seconds a Grunt needs to cross one tile of this terrain type at speed 1 (config walkTime, and
+// water gets slower with each "stronger water" pick). This is only the walking time: which way
+// Grunts go (terrainCost) does not change.
+export function walkSeconds(map, type) {
+  const extra = type === TILE.WATER ? boostOf(map, 'water') * CONFIG.roguelike.boostStep.water : 0;
+  return CONFIG.walkTime[type] + extra;
+}
+
+// Damage per second on a lava tile.
+export function lavaDamagePerSecond(map) {
+  return CONFIG.lava.damagePerSecond + boostOf(map, 'lava') * CONFIG.roguelike.boostStep.lava;
+}
+
 // A short description of a kind of tile, shown when the player taps it (see tileKind). The numbers
-// come from the config file, so the text stays true when they are tuned.
-export function tileDescription(kind) {
-  const seconds = (type) => CONFIG.walkTime[type];
+// come from the config file (and the terrain picks of `map`, if given), so the text stays true.
+export function tileDescription(kind, map = {}) {
+  const seconds = (type) => walkSeconds(map, type);
   // (Kept short: the text goes in the hint under the tray, and a long one makes the bar grow.)
   if (kind === TILE.NORMAL) {
     return 'Grass: plain ground. Grunts cross it in ' + seconds('normal') + ' second; towers can be built here.';
@@ -56,10 +94,11 @@ export function tileDescription(kind) {
     return 'Water: Grunts need ' + seconds('water') + ' seconds per tile. Only a Water tower can be built here.';
   }
   if (kind === TILE.LAVA) {
-    return 'Lava: ' + CONFIG.lava.damagePerSecond + ' damage for every second an enemy stands on it. Grunts avoid it. No towers.';
+    return 'Lava: ' + lavaDamagePerSecond(map) + ' damage for every second an enemy stands on it. Grunts avoid it. No towers.';
   }
   if (kind === TILE.BUFF) {
-    return 'Buff tile: a tower built here reaches ' + CONFIG.tower.buffRangeBonus + ' tile further (not the Lure).';
+    const range = buffRangeBonus(map);
+    return 'Buff tile: a tower built here reaches ' + range + (range === 1 ? ' tile' : ' tiles') + ' further (not the Lure).';
   }
   if (kind === 'castle') return 'Castle: every Grunt that gets here costs it health.';
   if (kind === 'spawn') return 'Spawn point: the Grunts come out here. No towers.';
