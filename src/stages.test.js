@@ -252,16 +252,16 @@ describe('difficulty per stage', () => {
     expect(total).toBe(CONFIG.wave.baseCount + CONFIG.wave.perWave);
   });
 
-  it('in a roguelike stage a Grunt starts at 20 plus 1 per stage and grows 14% plus 2 points per stage each wave', () => {
+  it('in a roguelike stage a Grunt starts at 12 plus 1 per stage and grows 22% plus 2 points per stage each wave', () => {
     const r = CONFIG.roguelike;
-    expect(r.gruntStartHp).toBe(20);
-    expect(gruntHealth(1, 1, 'roguelike')).toBe(20);
-    expect(gruntHealth(1, 2, 'roguelike')).toBe(21);
-    expect(gruntHealth(1, 5, 'roguelike')).toBe(24);
-    // stage 1 grows 14% per wave, stage 2 grows 16%, stage 3 grows 18%
-    expect(gruntHealth(4, 1, 'roguelike')).toBeCloseTo(20 * Math.pow(1.14, 3), 5);
-    expect(gruntHealth(4, 2, 'roguelike')).toBeCloseTo(21 * Math.pow(1.16, 3), 5);
-    expect(gruntHealth(10, 3, 'roguelike')).toBeCloseTo(22 * Math.pow(1.18, 9), 5);
+    expect(r.gruntStartHp).toBe(12);
+    expect(gruntHealth(1, 1, 'roguelike')).toBe(12);
+    expect(gruntHealth(1, 2, 'roguelike')).toBe(13);
+    expect(gruntHealth(1, 5, 'roguelike')).toBe(16);
+    // stage 1 grows 22% per wave, stage 2 grows 24%, stage 3 grows 26%
+    expect(gruntHealth(4, 1, 'roguelike')).toBeCloseTo(12 * Math.pow(1.22, 3), 5);
+    expect(gruntHealth(4, 2, 'roguelike')).toBeCloseTo(13 * Math.pow(1.24, 3), 5);
+    expect(gruntHealth(10, 3, 'roguelike')).toBeCloseTo(14 * Math.pow(1.26, 9), 5);
   });
 
   it('endless mode keeps 30 health growing 14% per wave, whatever the stage number says', () => {
@@ -275,7 +275,7 @@ describe('difficulty per stage', () => {
     nextStage(app);
     startWave(app.state);
     step(app.state, CONFIG.tick);
-    expect(app.state.enemies[0].maxHp).toBe(21);
+    expect(app.state.enemies[0].maxHp).toBe(13);
   });
 
   it('the boss follows: 10 x a Grunt of the same wave and stage', () => {

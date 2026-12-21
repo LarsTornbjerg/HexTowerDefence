@@ -63,9 +63,9 @@ function column(from, to, col = 3) {
 }
 
 describe('wave numbers (GDD: Enemies and waves)', () => {
-  it('a wave has 6 + 2 x wave number Grunts', () => {
-    expect(waveSize(1)).toBe(8);
-    expect(waveSize(5)).toBe(16);
+  it('a wave has 4 + 2 x wave number Grunts', () => {
+    expect(waveSize(1)).toBe(6);
+    expect(waveSize(5)).toBe(14);
   });
 
   it('Grunt health is 30 at wave 1 and grows 14% per wave', () => {
@@ -87,7 +87,7 @@ describe('starting a wave', () => {
     const state = makeState();
     expect(startWave(state)).toBe(true);
     expect(state.phase).toBe('enemy');
-    expect(state.spawners[0].remaining).toBe(8);
+    expect(state.spawners[0].remaining).toBe(6);
   });
 
   it('cannot start a wave while one is running', () => {
@@ -113,16 +113,16 @@ describe('starting a wave', () => {
 
   it('shares the Grunts evenly between the active spawn points', () => {
     const state = threeSpawns();
-    state.wave = 12; // all 3 spawn points are active from wave 12 (see CONFIG.spawnSchedule)
+    state.wave = 13; // all 3 spawn points are active from wave 12 (see CONFIG.spawnSchedule)
     state.activeSpawns = [0, 1, 2];
-    startWave(state); // 30 Grunts over 3 spawn points
+    startWave(state); // 30 Grunts (wave 13) over 3 spawn points
     expect(state.spawners.map((s) => s.remaining)).toEqual([10, 10, 10]);
 
     const odd = threeSpawns();
     odd.wave = 5;
     odd.activeSpawns = [0, 1, 2];
-    startWave(odd); // 16 Grunts over 3 spawn points: the first ones get the extra
-    expect(odd.spawners.map((s) => s.remaining)).toEqual([6, 5, 5]);
+    startWave(odd); // 14 Grunts over 3 spawn points: the first ones get the extra
+    expect(odd.spawners.map((s) => s.remaining)).toEqual([5, 5, 4]);
   });
 
   it('only the active spawn points send Grunts, along their own routes (balance pass)', () => {
@@ -130,7 +130,7 @@ describe('starting a wave', () => {
     state.activeSpawns = [2]; // wave 1, but the third spawn point is the active one
     startWave(state);
     expect(state.spawners).toHaveLength(1);
-    expect(state.spawners[0].remaining).toBe(8); // all of wave 1 comes from that one
+    expect(state.spawners[0].remaining).toBe(6); // all of wave 1 comes from that one
     step(state, CONFIG.tick);
     expect(state.enemies[0].route[0].col).toBe(5);
   });
@@ -414,7 +414,7 @@ describe('the end of a wave', () => {
     expect(state.phase).toBe('build');
     expect(state.wave).toBe(2);
     expect(state.wavesSurvived).toBe(1);
-    expect(state.castleHp).toBe(12); // 8 Grunts arrived with nobody shooting
+    expect(state.castleHp).toBe(14); // 6 Grunts arrived with nobody shooting
     expect(state.tray.length).toBe(CONFIG.startingTowers + CONFIG.towersPerWave);
   });
 
@@ -500,8 +500,8 @@ describe('speed and real time', () => {
     oneSecond(fast);
 
     // After 1 game second 2 Grunts are out (at 0 and 0.8 s); after 2 game seconds, 3
-    expect(slow.spawners[0].remaining).toBe(6);
-    expect(fast.spawners[0].remaining).toBe(5);
+    expect(slow.spawners[0].remaining).toBe(4);
+    expect(fast.spawners[0].remaining).toBe(3);
   });
 
   it('toggles 1x -> 2x -> 1x', () => {
@@ -515,7 +515,7 @@ describe('speed and real time', () => {
     startWave(state);
     advance(state, 100);
     // Only a quarter of a second of game time is played
-    expect(state.spawners[0].remaining).toBe(7);
+    expect(state.spawners[0].remaining).toBe(5);
     expect(state.phase).toBe('enemy');
   });
 

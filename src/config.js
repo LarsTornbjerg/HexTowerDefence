@@ -102,9 +102,9 @@ export const CONFIG = {
   roguelike: {
     stageWaves: 10,
     spawnStages: [1, 6, 11],
-    gruntStartHp: 20,
+    gruntStartHp: 12,
     gruntStartHpPerStage: 1,
-    gruntWaveGrowth: 0.14,
+    gruntWaveGrowth: 0.22,
     gruntWaveGrowthPerStage: 0.02,
     // The draw pool a run starts with: the chance (in %) of each tower type when a wave ends.
     // Arrow only. (The pick after each stage changes it, see picks.js; Endless mode uses the
@@ -219,7 +219,7 @@ export const CONFIG = {
     rock: Infinity,
   },
   wave: {
-    baseCount: 6, // Grunts in a wave: baseCount + perWave * wave number
+    baseCount: 4, // Grunts in a wave: baseCount + perWave * wave number
     perWave: 2,
     spawnInterval: 0.8, // seconds between Grunts from one spawn point
   },

@@ -36,11 +36,11 @@ describe('which waves have a boss', () => {
     expect(bossWaves).toEqual([10, 20, 30, 40]);
   });
 
-  it('a boss wave is a single enemy, other waves keep 6 + 2 x wave number Grunts', () => {
+  it('a boss wave is a single enemy, other waves keep 4 + 2 x wave number Grunts', () => {
     expect(waveSize(10)).toBe(1);
     expect(waveSize(20)).toBe(1);
-    expect(waveSize(9)).toBe(24);
-    expect(waveSize(11)).toBe(28);
+    expect(waveSize(9)).toBe(22);
+    expect(waveSize(11)).toBe(26);
   });
 
   it('the build phase warns one wave ahead and during the boss wave', () => {
