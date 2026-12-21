@@ -154,11 +154,11 @@ describe('taking several picks in a row', () => {
 });
 
 describe('the "start with one more tower" pick', () => {
-  it('is offered with 2 starting towers and made into 3, and stops after the most allowed', () => {
-    expect(CONFIG.startingTowers).toBe(2);
-    expect(allowedStartTowerOptions(0)).toEqual([{ kind: 'towers', from: 2, to: 3 }]);
-    expect(allowedStartTowerOptions(1)).toEqual([{ kind: 'towers', from: 3, to: 4 }]);
-    expect(allowedStartTowerOptions(CONFIG.roguelike.maxExtraTowers - 1)[0].to).toBe(2 + CONFIG.roguelike.maxExtraTowers);
+  it('is offered with 4 starting towers and made into 5, and stops after the most allowed', () => {
+    expect(CONFIG.roguelike.startingTowers).toBe(4);
+    expect(allowedStartTowerOptions(0)).toEqual([{ kind: 'towers', from: 4, to: 5 }]);
+    expect(allowedStartTowerOptions(1)).toEqual([{ kind: 'towers', from: 5, to: 6 }]);
+    expect(allowedStartTowerOptions(CONFIG.roguelike.maxExtraTowers - 1)[0].to).toBe(4 + CONFIG.roguelike.maxExtraTowers);
     expect(allowedStartTowerOptions(CONFIG.roguelike.maxExtraTowers)).toEqual([]);
   });
 
@@ -193,17 +193,17 @@ describe('the "start with one more tower" pick', () => {
     const { app, card } = clearedWithStartTower('ST1');
     expect(choosePick(app, card)).toBe(true);
     expect(app.state.extraTowers).toBe(1);
-    expect(app.state.tray).toHaveLength(CONFIG.startingTowers + 1);
+    expect(app.state.tray).toHaveLength(CONFIG.roguelike.startingTowers + 1);
     // Another stage on: the extra tower is still there (taken from the pick screen of stage 2)
     const state = app.state;
     state.phase = 'stagecleared';
     state.wavesSurvived = state.wave - 1;
     choosePick(app, offersFor(app.state)[0]);
     expect(app.state.extraTowers).toBeGreaterThanOrEqual(1);
-    expect(app.state.tray).toHaveLength(CONFIG.startingTowers + app.state.extraTowers);
+    expect(app.state.tray).toHaveLength(CONFIG.roguelike.startingTowers + app.state.extraTowers);
   });
 
-  it('the extra towers come from the draw pool, like the first two', () => {
+  it('the extra towers come from the draw pool, like the first four', () => {
     // A pick that leaves the pool alone (terrain or start tower), so the pool stays Mortar only
     let app = null;
     let card = null;
@@ -215,7 +215,7 @@ describe('the "start with one more tower" pick', () => {
     }
     expect(card).toBeTruthy();
     choosePick(app, card);
-    expect(app.state.tray).toHaveLength(CONFIG.startingTowers + app.state.extraTowers);
+    expect(app.state.tray).toHaveLength(CONFIG.roguelike.startingTowers + app.state.extraTowers);
     expect(app.state.tray.every((id) => id === 'mortar')).toBe(true);
   });
 
@@ -223,7 +223,7 @@ describe('the "start with one more tower" pick', () => {
     const app = createApp();
     beginRun(app, MODE.ROGUELIKE, 'ST3');
     expect(app.state.extraTowers).toBe(0);
-    expect(app.state.tray).toHaveLength(CONFIG.startingTowers);
+    expect(app.state.tray).toHaveLength(CONFIG.roguelike.startingTowers);
     beginRun(app, MODE.ENDLESS, 'ST3', 3);
     expect(app.state.extraTowers).toBe(0);
     expect(app.state.tray).toHaveLength(CONFIG.startingTowers);

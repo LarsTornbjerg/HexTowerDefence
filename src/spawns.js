@@ -23,9 +23,12 @@ export function activeSpawnCount(wave) {
   return active;
 }
 
-// Is wave number `wave` a boss wave (10, 20, 30 ...)? (CONFIG.boss.everyWaves)
-export function isBossWave(wave) {
-  return wave > 0 && wave % CONFIG.boss.everyWaves === 0;
+// Is wave number `wave` a boss wave? Endless mode: every 10th (10, 20, 30 ...), CONFIG.boss.everyWaves.
+// Roguelike mode: the last wave of every stage (5, 10, 15 ...), CONFIG.roguelike.stageWaves, counted
+// on the wave number of the whole run (it does not restart in a new stage).
+export function isBossWave(wave, mode = 'endless') {
+  const every = mode === 'roguelike' ? CONFIG.roguelike.stageWaves : CONFIG.boss.everyWaves;
+  return wave > 0 && wave % every === 0;
 }
 
 // Every way to choose `size` numbers out of 0 .. total-1, as sorted lists.
@@ -62,7 +65,7 @@ export function pickActiveSpawns(map, wave, previous) {
 // boss comes from ONE spawn point, chosen by the map's seed.
 export function pickAllSpawns(map, wave) {
   const all = map.spawns.map((_, index) => index);
-  if (!isBossWave(wave)) return all;
+  if (!isBossWave(wave, 'roguelike')) return all;
   const rng = makeRng((map.seed || '') + '#boss#' + wave);
   return [rng.pick(all)];
 }

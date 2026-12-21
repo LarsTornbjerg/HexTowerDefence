@@ -95,7 +95,7 @@ export function allowedTerrainOptions(terrain) {
 // The start-tower option, if another one is allowed: `extra` = the towers picked so far.
 export function allowedStartTowerOptions(extra) {
   if (extra >= CONFIG.roguelike.maxExtraTowers) return [];
-  const from = CONFIG.startingTowers + extra;
+  const from = CONFIG.roguelike.startingTowers + extra;
   return [{ kind: 'towers', from, to: from + 1 }];
 }
 

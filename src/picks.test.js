@@ -169,11 +169,11 @@ describe('taking a pick', () => {
 });
 
 describe('the towers drawn from the pool', () => {
-  it('the 2 starting towers of a new stage come from the pool, the same way every time', () => {
+  it('the starting towers of a new stage come from the pool, the same way every time', () => {
     const app = clearedStage('PK12');
     app.state.pool = { mortar: 50, stun: 50 }; // no Arrow at all
     nextStage(app);
-    expect(app.state.tray).toHaveLength(CONFIG.startingTowers);
+    expect(app.state.tray).toHaveLength(CONFIG.roguelike.startingTowers);
     expect(app.state.tray.every((id) => id === 'mortar' || id === 'stun')).toBe(true);
     const tray = [...app.state.tray];
     const again = clearedStage('PK12');
@@ -193,10 +193,10 @@ describe('the towers drawn from the pool', () => {
     expect(trays.size).toBeGreaterThan(1);
   });
 
-  it('a new state with the starting pool starts with 2 Arrow towers, and endless mode is unchanged', () => {
+  it('a new state with the starting pool starts with 4 Arrow towers, and endless mode is unchanged (2)', () => {
     const app = createApp();
     beginRun(app, MODE.ROGUELIKE, 'PK13');
-    expect(app.state.tray).toEqual(['arrow', 'arrow']);
+    expect(app.state.tray).toEqual(['arrow', 'arrow', 'arrow', 'arrow']);
     beginRun(app, MODE.ENDLESS, 'PK13', 3);
     expect(app.state.tray).toEqual(['arrow', 'arrow']);
   });

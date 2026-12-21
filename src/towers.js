@@ -9,7 +9,7 @@
 //   mode   = 'endless' or 'roguelike' (the button pressed in the main menu)
 //   stage  = the stage number in roguelike mode (1, 2, 3 ...); always 1 in endless mode
 //   runSeed = the seed of the whole run; in roguelike mode every stage's map seed comes from it
-//   extraTowers = roguelike: how many towers more than CONFIG.startingTowers every stage starts with
+//   extraTowers = roguelike: how many towers more than CONFIG.roguelike.startingTowers every stage starts with
 //            (the "start with more towers" pick), 0 in endless mode
 //   picksTotal, picksTaken = roguelike: how many picks the cleared stage gives (the bonus wave
 //            decides, see picks.js picksFor) and how many have been taken so far
@@ -90,7 +90,7 @@ export function createGameState(map, mode = 'endless', carry = {}) {
 // that the player has picked (roguelike): they are the later draws of the same seeded draw.
 function startingTray(map, pool, extra = 0) {
   if (!pool) return new Array(CONFIG.startingTowers).fill('arrow');
-  return sortTray(drawTowerTypes(map.seed || '', 'start', CONFIG.startingTowers + extra, pool));
+  return sortTray(drawTowerTypes(map.seed || '', 'start', CONFIG.roguelike.startingTowers + extra, pool));
 }
 
 // Recalculate the flow field and the routes. Done after EVERY tower change (GDD).

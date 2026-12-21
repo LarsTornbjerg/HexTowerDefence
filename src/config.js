@@ -89,7 +89,11 @@ export const CONFIG = {
 
   // --- Roguelike mode (M6, GDD: Meta game) ---
   // A run is a chain of stages. A stage is `stageWaves` waves long and ends when its last wave
-  // (the boss wave) ends with the castle still standing. Keep it equal to boss.everyWaves.
+  // (the boss wave) ends with the castle still standing. In this mode the boss comes every
+  // `stageWaves`th wave (boss.everyWaves below is for Endless mode only).
+  // `towersPerWave` and `startingTowers` = how many towers are drawn into the tray when a wave
+  // ends and when a stage starts in this mode (Endless mode uses CONFIG.towersPerWave and
+  // CONFIG.startingTowers). 4 + 4 per wave = 20 towers before the boss, as with 10 waves of 2.
   // `spawnStages` = the first stage that uses 1, 2 and 3 spawn points: [1, 6, 11] means 1 spawn
   // point in stages 1 to 5, 2 in stages 6 to 10 and 3 from stage 11 (a new one appears after stage
   // 5 and after stage 10). All of them attack in every wave.
@@ -100,7 +104,14 @@ export const CONFIG = {
   // So the start is 20, 21, 22 ... and the growth per wave is 14%, 16%, 18% ... The boss follows
   // (10 x a Grunt). Endless mode uses grunt.hp and grunt.hpGrowth below instead.
   roguelike: {
-    stageWaves: 10,
+    stageWaves: 5,
+    towersPerWave: 4,
+    startingTowers: 4, // towers in the tray when a stage starts (Endless mode: CONFIG.startingTowers)
+    // One wave of a stage stands for this many steps of the old difficulty curve (the one with
+    // 10 waves per stage): its Grunt count is the sum of those waves' counts, and its Grunt health
+    // is their average, so the total health is the same as before. With 2, waves 1 to 4 are the old
+    // waves 1+2, 3+4, 5+6 and 7+8, and the boss (wave 5) has the health of the old wave 10.
+    wavesMerged: 2,
     spawnStages: [1, 6, 11],
     gruntStartHp: 12,
     gruntStartHpPerStage: 1,
@@ -131,7 +142,7 @@ export const CONFIG = {
     maxTiles: 8,
     maxBoost: 3,
     boostStep: { buff: 1, water: 1, lava: 10 },
-    // The "start with more towers" pick: every stage starts with CONFIG.startingTowers towers plus
+    // The "start with more towers" pick: every stage starts with CONFIG.roguelike.startingTowers towers plus
     // one more for each time it was picked (drawn from the draw pool), up to `maxExtraTowers`.
     maxExtraTowers: 4,
     // The bonus wave decides how many picks a cleared stage gives (the player always gets 1).
@@ -145,7 +156,7 @@ export const CONFIG = {
 
   // --- Towers (GDD: Towers, Tower variants, Economy) ---
   startingTowers: 2, // all Arrow towers
-  towersPerWave: 2, // towers drawn at random into the tray when a wave ends
+  towersPerWave: 2, // towers drawn at random into the tray when a wave ends (Endless mode; roguelike has its own: roguelike.towersPerWave)
   tower: {
     buffRangeBonus: 1, // extra range for an Arrow or Mortar tower standing on a buff tile
     // Upgrades: drop a tower on another of the same type to raise its level by 1.
@@ -255,7 +266,7 @@ export const CONFIG = {
   lava: {
     damagePerSecond: 10,
   },
-  // The boss: every `everyWaves`th wave (10, 20, 30 ...) is ONE boss and nothing else, and
+  // The boss (Endless mode; a roguelike stage ends with its boss, see roguelike.stageWaves): every `everyWaves`th wave (10, 20, 30 ...) is ONE boss and nothing else, and
   // only one spawn point sends it. It takes the same route as a Grunt would, and towers, stuns,
   // slows and lava work on it as on a Grunt.
   boss: {

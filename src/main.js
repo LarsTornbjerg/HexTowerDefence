@@ -183,7 +183,7 @@ function updateUi() {
       : spawnNotice(state.wave, spawns);
     // What the last bonus wave scored stays in the hint until the next one
     const lastBonus = state.bonusDamage > 0 ? ' Last bonus wave: ' + Math.round(state.bonusDamage) + ' damage.' : '';
-    trayHint.textContent = (bossNotice(state.wave) || spawnLine ||
+    trayHint.textContent = (bossNotice(state.wave, state.mode) || spawnLine ||
       'Drag a tower onto the map. Drag it back here to take it off.') + lastBonus;
   }
   else if (state.phase === 'enemy' && state.bonus) {
@@ -290,7 +290,7 @@ function showPick() {
     poolListEl.appendChild(entry);
   }
 
-  startTowersEl.textContent = 'Every stage starts with ' + (CONFIG.startingTowers + state.extraTowers) + ' towers';
+  startTowersEl.textContent = 'Every stage starts with ' + (CONFIG.roguelike.startingTowers + state.extraTowers) + ' towers';
 
   // The terrain of the later maps: how many tiles of each, with a mark for every stronger pick
   terrainListEl.replaceChildren();
