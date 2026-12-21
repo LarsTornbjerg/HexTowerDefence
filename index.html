@@ -31,7 +31,8 @@
       <div id="toolbar-row">
         <button id="menu-button" type="button">Menu</button>
         <span id="seed-label">Seed: -</span>
-        <button id="coords-button" type="button">Coords</button>
+        <!-- Shows the current game speed; tapping it switches between 2x and 1x -->
+        <button id="speed-button" type="button">Speed: 2&times;</button>
         <button id="spawns-button" type="button">Spawns: 3</button>
         <button id="new-map-button" type="button">New map</button>
       </div>
@@ -73,7 +74,7 @@
       <div id="bottom-row">
         <!-- The tray: main.js puts one tile in here for every tower in stock -->
         <div id="tray" aria-label="Towers in stock"></div>
-        <!-- "Start wave" in the build phase, the 1x / 2x speed toggle during a wave -->
+        <!-- "Start" (build phase only; hidden during a wave) -->
         <button id="action-button" type="button">Start</button>
       </div>
       <div id="tray-hint">Drag a tower onto the map. Drag it back here to take it off.</div>

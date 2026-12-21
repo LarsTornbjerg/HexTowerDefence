@@ -58,12 +58,6 @@ body {
   border-radius: 6px;
 }
 
-/* A toggle button that is switched on (Coords) */
-#toolbar button.on {
-  background: #3b5a8a;
-  border-color: #7db2ff;
-}
-
 /* --- Main menu: covers the whole screen until a mode is picked --- */
 
 #menu {
@@ -262,7 +256,7 @@ canvas {
   pointer-events: none;
 }
 
-/* The wave button, far right: "Start", then the speed toggle */
+/* The wave button, far right: "Start" (only shown in the build phase) */
 #action-button {
   flex: none;
   width: 84px;
@@ -275,11 +269,6 @@ canvas {
   border: 2px solid #5fe08a;
   border-radius: 8px;
   -webkit-tap-highlight-color: transparent;
-}
-
-#action-button.speed {
-  background: #2a3342;
-  border-color: #7db2ff;
 }
 
 #action-button[hidden] {

@@ -168,7 +168,6 @@ function drawBoss(ctx, x, y, radius, fill) {
 //   layout = result of computeLayout
 //   state  = the game state (see towers.js): map, towers, routes
 //   view   = what to show on top of the game:
-//     showCoords      true to draw the coordinate overlay
 //     selectedTower   the tapped tower { col, row } or null (its range is shown)
 //     infoTile        the tapped tile without a tower { col, row } or null (outlined)
 //     previewRoutes   routes to show instead of the real ones (while dragging) or null
@@ -500,18 +499,5 @@ export function draw(ctx, width, height, layout, state, view) {
       ghostColor = drag.check.ok ? colors.ghostValid : colors.ghostInvalid;
     }
     drawTowerShape(ctx, drag.ghost.x, drag.ghost.y, size, ghostColor, drag.type);
-  }
-
-  // 8. Coordinate overlay (switched on with the toolbar button)
-  if (view.showCoords) {
-    ctx.fillStyle = colors.coordText;
-    ctx.font = Math.round(size * 0.42) + 'px system-ui, sans-serif';
-    for (let row = 0; row < CONFIG.mapRows; row++) {
-      for (let col = 0; col < CONFIG.mapCols; col++) {
-        const c = centerOf(col, row);
-        // Put the label a little below the centre so it does not cover the C / S letters
-        ctx.fillText(col + ',' + row, c.x, c.y + size * 0.55);
-      }
-    }
   }
 }

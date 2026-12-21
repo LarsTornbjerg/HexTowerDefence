@@ -22,7 +22,7 @@ const menuEl = document.getElementById('menu');
 const playButton = document.getElementById('play-button');
 const endlessButton = document.getElementById('endless-button');
 const menuButton = document.getElementById('menu-button');
-const coordsButton = document.getElementById('coords-button');
+const speedButton = document.getElementById('speed-button');
 const newMapButton = document.getElementById('new-map-button');
 const spawnsButton = document.getElementById('spawns-button');
 const messageEl = document.getElementById('message');
@@ -53,13 +53,17 @@ let state = null;
 
 // What the player currently sees on top of the game. The drawing code reads this.
 const view = {
-  showCoords: false,
   selectedTower: null, // the tapped tower, or null
   previewRoutes: null, // routes shown while dragging, or null
   drag: null, // the tower being dragged, or null
   infoType: null, // the type of a tray tile the player tapped (its description is shown), or null
   infoTile: null, // the tile without a tower the player tapped (what it does is shown), or null
 };
+
+// The game speed the player has chosen (1 or 2). It starts at CONFIG.defaultSpeed and stays the
+// same for new waves, stages and runs; only the speed button changes it. updateUi() copies it into
+// every new game state.
+let gameSpeed = CONFIG.defaultSpeed;
 
 // How many spawn points the map uses (1 up to CONFIG.generator.spread.count). The "Spawns" button
 // changes it, and New map keeps it.
@@ -115,6 +119,10 @@ function levelText(level, typeId) {
 function updateUi() {
   if (!state) return; // on the main menu
   const building = state.phase === 'build';
+
+  // The speed button shows the chosen speed, and a new game state gets it too
+  state.speed = gameSpeed;
+  speedButton.textContent = 'Speed: ' + gameSpeed + '\u00d7';
 
   // HUD (plain text)
   spawnsButton.hidden = !showsSpawnsButton(state.mode); // endless mode only (GDD)
@@ -173,10 +181,8 @@ function updateUi() {
   else if (state.phase === 'stagecleared') trayHint.textContent = 'Stage cleared!';
   else trayHint.textContent = 'The castle has fallen.';
 
-  // The wave button: Start, or the speed toggle during a wave
-  actionButton.hidden = state.phase === 'gameover' || state.phase === 'stagecleared';
-  actionButton.classList.toggle('speed', state.phase === 'enemy');
-  actionButton.textContent = building ? 'Start' : state.speed + '\u00d7 speed';
+  // The wave button (Start) is only there in the build phase; the speed button is in the top bar
+  actionButton.hidden = !building;
 
   // Game over box
   gameOverEl.hidden = state.phase !== 'gameover';
@@ -362,15 +368,13 @@ endlessButton.addEventListener('click', () => {
 });
 menuButton.addEventListener('click', showMenu);
 
-// The wave button: Start in the build phase, the speed toggle during a wave.
+// The Start button: begin the wave.
 actionButton.addEventListener('click', () => {
   if (state.phase === 'build') {
     startWave(state);
     controller.reset(); // forget any half-finished drag or selected tower
     hideMessage();
     startLoop();
-  } else if (state.phase === 'enemy') {
-    toggleSpeed(state);
   }
   refresh();
 });
@@ -386,10 +390,11 @@ restartButton.addEventListener('click', () => {
 });
 
 // The buttons in the top bar.
-coordsButton.addEventListener('click', () => {
-  view.showCoords = !view.showCoords;
-  coordsButton.classList.toggle('on', view.showCoords); // the button is lit while the coordinates show
-  redraw();
+// The speed button: 2x <-> 1x, in any phase. It also changes the speed of a wave that is running.
+speedButton.addEventListener('click', () => {
+  if (!state) return;
+  gameSpeed = toggleSpeed(state);
+  refresh();
 });
 
 newMapButton.addEventListener('click', () => startGame(state.mode, randomSeed()));

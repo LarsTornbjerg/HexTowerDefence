@@ -31,7 +31,7 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 - The game opens on a **main menu** with two large buttons: **Play** (roguelike mode) and **Endless** (the game as it was: one map, endless waves). Each button starts a fresh run; nothing is saved.
 - The mode is kept in `state.mode` (`'endless'` or `'roguelike'`).
 - The small **Menu** button (top bar, far left) ends the run and returns to the menu, also in the middle of a wave. It does not ask first.
-- The **Spawns** button is shown in endless mode only. **Restart** replays the current run in its own mode. **New map** starts a new run in the same mode. The **Coords** button now lights up while the coordinates show (its text no longer says on/off, to make room for Menu).
+- The **Spawns** button is shown in endless mode only. **Restart** replays the current run in its own mode. **New map** starts a new run in the same mode. The **Coords** button is gone; in its place the **Speed** button shows the game speed (`Speed: 2×`) and switches between 2× and 1×. The game opens at 2× (`CONFIG.defaultSpeed`) and keeps the chosen speed across waves, stages and runs.
 - `?seed=` in the address is used for the first run after opening the page; the address is cleared when you go back to the menu. The menu and run logic are in `src/run.js`.
 
 ## Roguelike stages (M6)

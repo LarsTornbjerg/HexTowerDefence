@@ -234,7 +234,8 @@ export const CONFIG = {
     castleDamage: 10, // castle HP lost if it arrives (a Grunt costs 1)
     lavaDamage: 0.15, // share of its max HP the boss loses on each lava tile (a Grunt: grunt.lavaDamage)
   },
-  speedOptions: [1, 2], // the speed toggle during the enemy phase
+  speedOptions: [1, 2], // the speeds the speed button switches between
+  defaultSpeed: 2, // the speed when the page opens (the player's choice is then kept for the whole visit)
 
   // --- Simulation and effects ---
   tick: 1 / 60, // the game logic moves in steps of this many seconds (same result on every phone)
@@ -261,7 +262,6 @@ export const CONFIG = {
     spawnIdle: '#5b3a40', // a spawn point that is not sending Grunts this wave (dim)
     routeIdle: '#a9b0bb', // the thin grey route from a spawn point that is idle this wave
     selected: '#ffffff', // outline of the selected tower
-    coordText: '#0b0e13',
     tower: '#e9e2cf', // tower body (Arrow)
     towerOutline: '#2b2b30',
     towerTypes: {
