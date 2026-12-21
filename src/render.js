@@ -4,7 +4,7 @@
 import { CONFIG } from './config.js';
 import { hexToPixel, hexCorners, hexWidth, mapPixelSize, rangeRadius } from './hex.js';
 import { tileFromIndex } from './grid.js';
-import { towerRange, towerTypeAt, levelAt, levelOfIndex } from './towers.js';
+import { towerRange, towerTypeAt, levelAt, levelOfIndex, upgradedLevel } from './towers.js';
 import { enemyPosition } from './combat.js';
 import { attacks } from './towertypes.js';
 import { tilesAround, damageMultiplier } from './effects.js';
@@ -263,6 +263,20 @@ export function draw(ctx, width, height, layout, state, view) {
     }
   }
 
+  // 1c. Speed tiles (an enemy ability) get a white lightning bolt, so they are told apart by shape as well as by colour
+  const bolt = [[0.15, -0.55], [-0.35, 0.08], [-0.03, 0.08], [-0.15, 0.55], [0.35, -0.1], [0.03, -0.1]];
+  ctx.fillStyle = colors.speedMark;
+  for (let row = 0; row < CONFIG.mapRows; row++) {
+    for (let col = 0; col < CONFIG.mapCols; col++) {
+      if (map.tiles[row][col] !== 'speed') continue;
+      const c = centerOf(col, row);
+      ctx.beginPath();
+      bolt.forEach(([dx, dy], i) => (i === 0 ? ctx.moveTo(c.x + dx * size, c.y + dy * size) : ctx.lineTo(c.x + dx * size, c.y + dy * size)));
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
   // 3. Range of the tower being dragged (around the tile it would land on) or of the tapped
   //    tower. Every tower shows it the same way: a tint on each tile it reaches, and a clear
   //    outline that follows the edges of those tiles. (Arrow and Mortar: the tiles they can
@@ -277,7 +291,7 @@ export function draw(ctx, width, height, layout, state, view) {
     let rangeLevel = rangeCenter ? levelAt(state, rangeCenter) : 1;
     if (drag && drag.target) {
       rangeLevel = drag.fromTile ? levelAt(state, drag.fromTile) : 1;
-      if (drag.check && drag.check.upgrade) rangeLevel = Math.min(CONFIG.tower.maxLevel, levelAt(state, drag.target) + 1);
+      if (drag.check && drag.check.upgrade) rangeLevel = upgradedLevel(state, drag.target, drag.fromTile);
     }
     const range = towerRange(map, rangeCenter.col, rangeCenter.row, rangeType, rangeLevel);
     for (const tile of tilesAround(rangeCenter.col, rangeCenter.row, range)) {
@@ -476,7 +490,8 @@ export function draw(ctx, width, height, layout, state, view) {
     ctx.arc(p.x, p.y, rangeRadius(effect.radius) * hexWidth(size) * (0.5 + 0.5 * k), 0, Math.PI * 2);
     ctx.globalAlpha = 1 - k;
     ctx.lineWidth = 4;
-    ctx.strokeStyle = effect.kind === 'blast' ? (effect.type === 'water' ? colors.waterBlast : colors.blast) : colors.pulse;
+    ctx.strokeStyle = effect.kind === 'blast' ? (effect.type === 'water' ? colors.waterBlast : colors.blast)
+      : effect.kind === 'boost' ? colors.boosted : colors.pulse;
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
@@ -501,10 +516,11 @@ export function draw(ctx, width, height, layout, state, view) {
       ctx.fillStyle = enemy.flash > 0 ? colors.flash : colors.grunt;
       ctx.fill();
     }
-    // A stunned Grunt has a thick purple outline, a Grunt slowed by a Water tower a thick blue one
+    // A stunned Grunt has a thick purple outline, a Grunt slowed by a Water tower a thick blue one, a boosted one a pink one
     const slowed = enemy.slowTime > 0;
-    ctx.lineWidth = enemy.stun > 0 || slowed ? 4 : 2;
-    ctx.strokeStyle = enemy.stun > 0 ? colors.stunned : slowed ? colors.slowed : colors.gruntOutline;
+    const boosted = enemy.boostTime > 0;
+    ctx.lineWidth = enemy.stun > 0 || slowed || boosted ? 4 : 2;
+    ctx.strokeStyle = enemy.stun > 0 ? colors.stunned : slowed ? colors.slowed : boosted ? colors.boosted : colors.gruntOutline;
     ctx.stroke();
 
     const barW = size * (enemy.boss ? 1.3 : 0.8);

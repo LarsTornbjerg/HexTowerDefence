@@ -277,6 +277,32 @@ function pickSpawns(tiles, castle, firstSpawn, rng) {
   return null;
 }
 
+// A NEW spawn point for a map that is already being played (the enemy ability "spawn", see
+// abilities.js). It follows the same rules as the map's own spawn points (pickSpawns above): on the
+// map edge in the top half, on plain grass with no rock, water or lava next to it, far enough from
+// the castle and from every spawn point that is already there, and able to reach the castle. The
+// towers count as walls for that last rule, and a tile with a tower on it is not allowed.
+// `towers` = a Map or Set of tile indexes (see towers.js). Returns { col, row }, or null if there is
+// no place left. `rng` picks among the places that are left.
+export function pickNewSpawn(map, towers, rng) {
+  const settings = CONFIG.generator.spread;
+  const field = computeFlowField(map.tiles, map.castle, towers);
+  const options = allTiles().filter((t) => {
+    const index = tileIndex(t.col, t.row);
+    return (
+      isEdge(t) &&
+      t.row <= settings.lastRow &&
+      map.tiles[t.row][t.col] === TILE.NORMAL &&
+      !towers.has(index) &&
+      field[index] !== Infinity &&
+      !touchesHazard(map.tiles, t) &&
+      distance(t.col, t.row, map.castle.col, map.castle.row) >= settings.minCastleDistance &&
+      map.spawns.every((s) => distance(t.col, t.row, s.col, s.row) >= settings.minDistance)
+    );
+  });
+  return options.length > 0 ? rng.pick(options) : null;
+}
+
 // Check a map against the GDD rules. Returns a list of problems (empty list = the map is good).
 // `counts` (optional) = the exact tile counts the map was asked for (see buildCandidate): those
 // terrains must have exactly that many tiles instead of a share of the map.

@@ -76,6 +76,7 @@ export function createGameState(map, mode = 'endless', carry = {}) {
     pulses: new Map(), // Stun tower tile index -> seconds until its next pulse
     effects: [], // blast rings and stun rings (drawn for a moment)
     castleFlash: 0, // seconds left of the red flash after a Grunt arrives
+    lastAbility: null, // roguelike: what the enemy did when the last wave ended { id, text, tiles, wave }, or null (abilities.js)
     nextEnemyId: 1,
     timeBank: 0, // real time not yet turned into game steps (see combat.js)
   };
@@ -93,8 +94,9 @@ function startingTray(map, pool, extra = 0) {
   return sortTray(drawTowerTypes(map.seed || '', 'start', CONFIG.roguelike.startingTowers + extra, pool));
 }
 
-// Recalculate the flow field and the routes. Done after EVERY tower change (GDD).
-function refreshRoutes(state) {
+// Recalculate the flow field and the routes. Done after EVERY tower change (GDD), and when an enemy
+// ability changes the map (abilities.js).
+export function refreshRoutes(state) {
   const found = findRoutes(state.map, state.towers, state.levels);
   state.field = found.field;
   state.routes = found.routes;
@@ -117,6 +119,15 @@ export function levelOfIndex(state, index) {
 // The level (1 to 3) of the tower on this tile ({ col, row }).
 export function levelAt(state, tile) {
   return levelOfIndex(state, tileIndex(tile.col, tile.row));
+}
+
+// The level the tower on `target` gets when another tower of the same type is dropped on it. A tower
+// is worth its level in towers, so the two levels are added: a tower from the tray (`fromTile`
+// null) is level 1, and a tower from the map brings its own level (level 2 on level 1 makes level
+// 3). The most a tower can reach is CONFIG.tower.maxLevel.
+export function upgradedLevel(state, target, fromTile = null) {
+  const brought = fromTile ? levelAt(state, fromTile) : 1;
+  return Math.min(CONFIG.tower.maxLevel, levelAt(state, target) + brought);
 }
 
 // How far a tower of type `type` on this tile reaches, in tiles: the shooting range of an Arrow
@@ -166,7 +177,7 @@ export function previewRoutes(state, fromTile, toTile, type) {
     const toIndex = tileIndex(toTile.col, toTile.row);
     if (towers.has(toIndex)) {
       // Dropped on a tower of the same type: that tower goes up a level (a bigger Lure radius)
-      levels.set(toIndex, Math.min(CONFIG.tower.maxLevel, levelOfIndex(state, toIndex) + 1));
+      levels.set(toIndex, Math.min(CONFIG.tower.maxLevel, levelOfIndex(state, toIndex) + level));
     } else {
       towers.set(toIndex, landing);
       if (level > 1) levels.set(toIndex, level);
@@ -251,10 +262,12 @@ export function moveTower(state, from, to) {
   const fromIndex = tileIndex(from.col, from.row);
   const type = state.towers.get(fromIndex);
   const level = levelOfIndex(state, fromIndex);
+  // The level the target gets, worked out while the dragged tower is still there
+  const upgraded = check.upgrade ? upgradedLevel(state, to, from) : 1;
   state.towers.delete(fromIndex);
   state.levels.delete(fromIndex);
   if (check.upgrade) {
-    raiseLevel(state, to);
+    state.levels.set(tileIndex(to.col, to.row), upgraded); // the two levels are added together
   } else {
     // A moved tower keeps its level
     state.towers.set(tileIndex(to.col, to.row), type);
@@ -265,6 +278,7 @@ export function moveTower(state, from, to) {
 }
 
 // The tower on `tile` goes up one level (the caller has already checked it is below the maximum).
+// (A tower from the tray is level 1, so it adds one level; see upgradedLevel for one from the map.)
 function raiseLevel(state, tile) {
   const index = tileIndex(tile.col, tile.row);
   state.levels.set(index, levelOfIndex(state, index) + 1);

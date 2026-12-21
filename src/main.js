@@ -183,11 +183,13 @@ function updateUi() {
       : spawnNotice(state.wave, spawns);
     // What the last bonus wave scored stays in the hint until the next one
     const lastBonus = state.bonusDamage > 0 ? ' Last bonus wave: ' + Math.round(state.bonusDamage) + ' damage.' : '';
-    trayHint.textContent = (bossNotice(state.wave, state.mode) || spawnLine ||
+    // What the enemy did when the last wave ended (roguelike mode, see abilities.js)
+    const ability = state.lastAbility ? state.lastAbility.text + ' ' : '';
+    trayHint.textContent = ability + (bossNotice(state.wave, state.mode, state.map.spawns.length) || spawnLine ||
       'Drag a tower onto the map. Drag it back here to take it off.') + lastBonus;
   }
   else if (state.phase === 'enemy' && state.bonus) {
-    trayHint.textContent = 'Bonus wave: an enemy that cannot be killed. ' + Math.round(state.bonusDamage) + ' damage dealt.' + bonusGoalText();
+    trayHint.textContent = 'Bonus wave: ' + (state.spawners.length > 1 ? 'enemies that cannot be killed' : 'an enemy that cannot be killed') + '. ' + Math.round(state.bonusDamage) + ' damage dealt.' + bonusGoalText();
   }
   else if (state.phase === 'enemy') trayHint.textContent = 'Towers are locked while enemies are out.';
   else if (state.phase === 'stagecleared') trayHint.textContent = 'Stage cleared!';

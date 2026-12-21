@@ -26,6 +26,7 @@ import {
   hasTower,
   towerTypeAt,
   levelAt,
+  upgradedLevel,
 } from './towers.js';
 
 // The short message for a refused placement on `tile`, or null if there is nothing to say.
@@ -37,7 +38,12 @@ function reasonText(reason, state, tile) {
   if (reason === 'occupied') return 'There is already a tower here';
   if (reason === 'needwater') return 'A Water tower must be built on a water tile';
   if (reason === 'maxlevel') return 'Already level ' + CONFIG.tower.maxLevel;
-  if (reason === 'terrain') return "Can't build on " + state.map.tiles[tile.row][tile.col];
+  if (reason === 'terrain') {
+    const type = state.map.tiles[tile.row][tile.col];
+    if (type === 'burnt') return "Can't build on burnt ground";
+    if (type === 'speed') return "Can't build on a speed tile";
+    return "Can't build on " + type;
+  }
   return null;
 }
 
@@ -101,7 +107,7 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
     // is an upgrade (shown in green).
     const text = check && !check.ok ? reasonText(check.reason, state, target) : null;
     if (text) ui.showMessage(text);
-    else if (check && check.upgrade) ui.showMessage('Upgrade to level ' + (levelAt(state, target) + 1), true);
+    else if (check && check.upgrade) ui.showMessage('Upgrade to level ' + upgradedLevel(state, target, fromTile), true);
     else if (trayRefused) ui.showMessage("Upgraded towers can't go back in the tray");
     else ui.hideMessage();
     ui.refresh();

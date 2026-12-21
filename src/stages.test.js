@@ -95,15 +95,9 @@ describe('every spawn point attacks in every wave', () => {
     }
   });
 
-  it('a boss wave uses one spawn point, chosen by the seed', () => {
+  it('a boss wave uses every spawn point too (the boss is split between them, see boss-split.test.js)', () => {
     const map = startRun(MODE.ENDLESS, 'ST5', 3).map;
-    const first = pickAllSpawns(map, 10);
-    expect(first).toHaveLength(1);
-    expect(pickAllSpawns(map, 10)).toEqual(first);
-    // a different boss wave or seed can pick another one: over many tries every one is used
-    const used = new Set();
-    for (let wave = 10; wave <= 300; wave += 10) used.add(pickAllSpawns(map, wave)[0]);
-    expect(used.size).toBe(3);
+    expect(pickAllSpawns(map, 10)).toEqual([0, 1, 2]);
   });
 
   it('roguelike mode ignores the endless wave schedule, endless mode keeps it', () => {

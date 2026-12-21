@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
 import { TILE, tileIndex } from './grid.js';
 import {
-  createGameState, placeTower, moveTower, removeTower, checkPlacement, levelAt,
+  createGameState, placeTower, moveTower, removeTower, checkPlacement, levelAt, upgradedLevel, previewRoutes,
 } from './towers.js';
 import { startWave, step } from './combat.js';
 import { damageMultiplier, slowAt } from './effects.js';
@@ -131,14 +131,47 @@ describe('upgrading with a tower from the map', () => {
     expect(levelAt(state, at(5, 5))).toBe(2);
   });
 
-  it('a dragged upgraded tower is used up too, and the target only goes up one level', () => {
+  it('a dragged upgraded tower brings its level: the two levels are added (never above 3)', () => {
+    const cases = [[2, 1, 3], [3, 1, 3], [2, 2, 3], [1, 2, 3]]; // [dragged level, target level, result]
+    for (const [dragged, target, result] of cases) {
+      const state = makeState();
+      build(state, 'arrow', 1, 5);
+      upgrade(state, 'arrow', 1, 5, dragged - 1);
+      build(state, 'arrow', 5, 5);
+      upgrade(state, 'arrow', 5, 5, target - 1);
+      expect(moveTower(state, at(1, 5), at(5, 5))).toEqual({ ok: true, upgrade: true });
+      expect(levelAt(state, at(5, 5))).toBe(result);
+      expect(state.towers.size).toBe(1);
+      expect(state.levels.has(tileIndex(1, 5))).toBe(false); // no level left behind
+    }
+  });
+
+  it('a level 2 tower dragged onto a level 1 tower of the same type gives level 3 (it is not just lost)', () => {
     const state = makeState();
-    build(state, 'arrow', 1, 5);
-    upgrade(state, 'arrow', 1, 5, 2); // level 3
-    build(state, 'arrow', 5, 5);
+    build(state, 'mortar', 1, 5);
+    upgrade(state, 'mortar', 1, 5, 1); // level 2
+    build(state, 'mortar', 5, 5);
+    const check = checkPlacement(state, at(5, 5), at(1, 5));
+    expect(check).toEqual({ ok: true, upgrade: true });
+    expect(upgradedLevel(state, at(5, 5), at(1, 5))).toBe(3);
     moveTower(state, at(1, 5), at(5, 5));
-    expect(levelAt(state, at(5, 5))).toBe(2);
-    expect(state.levels.has(tileIndex(1, 5))).toBe(false); // no level left behind
+    expect(levelAt(state, at(5, 5))).toBe(3);
+  });
+
+  it('the preview of the routes uses the same level (a Lure tower\'s radius depends on it)', () => {
+    const state = makeState();
+    build(state, 'lure', 1, 5);
+    upgrade(state, 'lure', 1, 5, 1);
+    build(state, 'lure', 5, 5);
+    const real = (() => {
+      const copy = makeState();
+      build(copy, 'lure', 1, 5);
+      upgrade(copy, 'lure', 1, 5, 1);
+      build(copy, 'lure', 5, 5);
+      moveTower(copy, at(1, 5), at(5, 5));
+      return copy.routes.map((r) => r.route);
+    })();
+    expect(previewRoutes(state, at(1, 5), at(5, 5)).routes.map((r) => r.route)).toEqual(real);
   });
 
   it('is refused when the target is level 3, and both towers stay', () => {

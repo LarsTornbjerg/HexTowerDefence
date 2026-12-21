@@ -7,7 +7,8 @@
 //     gives the same order (and Restart replays it),
 //   - the choice is never the same as in the wave before (when there is any other choice),
 //   - CONFIG.spawnSchedule says how many send Grunts at once: 1 early on, 2 and then 3 later,
-//   - in a boss wave only ONE spawn point is active: the boss comes from there.
+//   - in a boss wave only ONE spawn point is active: the boss comes from there. (Roguelike mode is
+//     different: every spawn point sends a boss with its share of the health, see pickAllSpawns.)
 // The choice is made when the build phase starts, so the player can see where the next Grunts
 // will come from and shape the maze for it. Nothing here draws anything.
 
@@ -61,26 +62,26 @@ export function pickActiveSpawns(map, wave, previous) {
 }
 
 // Roguelike mode (GDD: Spawn points per stage): EVERY spawn point of the stage attacks in every
-// wave, all at once, with no rotation and no wave schedule. Only a boss wave is different: one
-// boss comes from ONE spawn point, chosen by the map's seed.
-export function pickAllSpawns(map, wave) {
-  const all = map.spawns.map((_, index) => index);
-  if (!isBossWave(wave, 'roguelike')) return all;
-  const rng = makeRng((map.seed || '') + '#boss#' + wave);
-  return [rng.pick(all)];
+// wave, all at once, with no rotation and no wave schedule. That goes for a boss wave too: every
+// spawn point sends a boss, and the boss's health is shared between them (see combat.js).
+export function pickAllSpawns(map) {
+  return map.spawns.map((_, index) => index);
 }
 
-// The bonus wave after a boss wave sends its one enemy from ONE spawn point, chosen by the map's
-// seed (the same map always gives the same one). Returns a list with one index into map.spawns.
-export function pickBonusSpawn(map, wave) {
+// The spawn points that send an enemy in the bonus wave after a boss wave. Roguelike mode: every
+// spawn point sends one, and the damage done to all of them is added up. Endless mode: ONE spawn
+// point, chosen by the map's seed (the same map always gives the same one).
+// Returns a list of indexes into map.spawns.
+export function pickBonusSpawn(map, wave, mode = 'endless') {
   const all = map.spawns.map((_, index) => index);
+  if (mode === 'roguelike') return all;
   return [makeRng((map.seed || '') + '#bonus#' + wave).pick(all)];
 }
 
 // Which spawn points attack in wave `wave` in the mode the game is in (see the two pickers above).
 // `previous` = the list used in the wave before (only endless mode looks at it).
 export function pickSpawnsFor(mode, map, wave, previous) {
-  return mode === 'roguelike' ? pickAllSpawns(map, wave) : pickActiveSpawns(map, wave, previous);
+  return mode === 'roguelike' ? pickAllSpawns(map) : pickActiveSpawns(map, wave, previous);
 }
 
 // The warning shown in the build phase of wave `wave`, or null if nothing changes soon.

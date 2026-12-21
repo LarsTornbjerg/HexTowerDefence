@@ -15,6 +15,10 @@ export const TILE = {
   WATER: 'water',
   LAVA: 'lava',
   BUFF: 'buff',
+  // The two tiles an enemy ability makes out of grass (see abilities.js). Neither can be built on
+  // (isBuildableTerrain only allows normal and buff tiles).
+  BURNT: 'burnt',
+  SPEED: 'speed',
 };
 
 // Every tile gets one number: 0 is the top-left tile, then along the row, then the next row.
@@ -34,7 +38,7 @@ export function isBuildableTerrain(type) {
 }
 
 // What is on this tile: 'castle', 'spawn' or the terrain type ('normal', 'rock', 'water', 'lava',
-// 'buff'). Returns null for a tile that is not on the map.
+// 'buff', 'burnt', 'speed'). Returns null for a tile that is not on the map.
 export function tileKind(map, col, row) {
   const rowTiles = map.tiles[row];
   if (!rowTiles || rowTiles[col] === undefined) return null;
@@ -99,6 +103,13 @@ export function tileDescription(kind, map = {}) {
   if (kind === TILE.BUFF) {
     const range = buffRangeBonus(map);
     return 'Buff tile: a tower built here reaches ' + range + (range === 1 ? ' tile' : ' tiles') + ' further (not the Lure).';
+  }
+  if (kind === TILE.BURNT) {
+    return 'Burnt ground: the enemy burnt this grass. No towers can be built here. Grunts cross it in ' + seconds('burnt') + ' second.';
+  }
+  if (kind === TILE.SPEED) {
+    const { boost, duration } = CONFIG.enemyAbilities.speed;
+    return 'Speed tile: an enemy that steps here runs ' + Math.round(boost * 100) + '% faster for ' + duration + ' seconds. Grunts go out of their way for it. No towers.';
   }
   if (kind === 'castle') return 'Castle: every Grunt that gets here costs it health.';
   if (kind === 'spawn') return 'Spawn point: the Grunts come out here. No towers.';

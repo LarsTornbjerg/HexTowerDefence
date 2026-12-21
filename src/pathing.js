@@ -133,6 +133,22 @@ function lureTowers(map, towers, levels) {
   return lures;
 }
 
+// The speed tiles of the map (an enemy ability, see abilities.js) work like Lure towers that a Grunt
+// walks ONTO: a route that comes within CONFIG.enemyAbilities.speed.pull tiles of one must first
+// walk to that tile, and then goes on to the castle. Returned in the same shape as lureTowers
+// (the one stop is the tile itself). A speed tile never has a tower on it, so it can always be reached.
+function speedPulls(map, towers) {
+  const pulls = [];
+  for (let row = 0; row < CONFIG.mapRows; row++) {
+    for (let col = 0; col < CONFIG.mapCols; col++) {
+      if (map.tiles[row][col] !== 'speed') continue;
+      const tile = { col, row };
+      pulls.push({ at: tile, radius: CONFIG.enemyAbilities.speed.pull, stops: [{ tile, field: computeFlowField(map.tiles, tile, towers) }] });
+    }
+  }
+  return pulls;
+}
+
 // The route from `spawn`, bent by the Lure towers. `field` = the flow field to the castle.
 // The Grunt follows its cheapest way to the castle. If that way comes within the pull zone of a
 // Lure tower, it first walks to a tile next to that tower (the stop that adds least to the whole
@@ -182,7 +198,7 @@ function routeVia(map, field, spawn, lures) {
 // `levels` = (optional) Map of tile index -> level: a higher level Lure tower has a bigger pull zone.
 export function findRoutes(map, blocked, levels = null) {
   const field = computeFlowField(map.tiles, map.castle, blocked);
-  const lures = lureTowers(map, blocked, levels);
+  const lures = [...lureTowers(map, blocked, levels), ...speedPulls(map, blocked)];
   const routes = [];
   for (const spawn of map.spawns) {
     let route = traceRoute(map.tiles, field, spawn);

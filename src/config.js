@@ -24,6 +24,8 @@ export const CONFIG = {
     water: 2,
     lava: 4,
     rock: Infinity,
+    burnt: 1, // burnt grass (an enemy ability): walked like grass
+    speed: 1, // speed tile (an enemy ability): walked like grass (Grunts are drawn to it by a detour, see pathing.js)
   },
 
   // --- Map generation (GDD: Hex grid, map and castle). All numbers are first guesses. ---
@@ -154,6 +156,23 @@ export const CONFIG = {
     ],
   },
 
+  // --- Enemy abilities (roguelike mode only, GDD: Enemy abilities) ---
+  // When a wave ends (and the stage is not over), the enemy uses ONE ability from `pool`, picked at
+  // random from the map's seed and the wave number. An ability that cannot be used right now (no
+  // room left) is left out of the draw. Burnt and speed tiles last until the stage ends.
+  //   burn    `tiles` grass tiles with no tower on them become burnt: no tower can be built there
+  //   spawn   a new spawn point is placed by the same rules as the map's own (see generator.js
+  //           pickNewSpawn); every Grunt of a wave is shared out evenly between all spawn points
+  //   speed   `tiles` grass tiles with no tower on them become speed tiles (no towers there
+  //           either): an enemy that steps on one walks `boost` faster (0.5 = 50% faster) for
+  //           `duration` seconds. A Grunt is drawn to them: when its route comes within `pull`
+  //           tiles of a speed tile it first walks over that tile, like a Lure tower (see pathing.js)
+  enemyAbilities: {
+    pool: ['burn', 'spawn', 'speed'],
+    burn: { tiles: 5 },
+    speed: { tiles: 2, boost: 0.5, duration: 2, pull: 3 },
+  },
+
   // --- Towers (GDD: Towers, Tower variants, Economy) ---
   startingTowers: 2, // all Arrow towers
   towersPerWave: 2, // towers drawn at random into the tray when a wave ends (Endless mode; roguelike has its own: roguelike.towersPerWave)
@@ -252,6 +271,8 @@ export const CONFIG = {
     water: 2,
     lava: 1,
     rock: Infinity,
+    burnt: 1,
+    speed: 1,
   },
   wave: {
     baseCount: 4, // Grunts in a wave: baseCount + perWave * wave number
@@ -267,7 +288,8 @@ export const CONFIG = {
     damagePerSecond: 10,
   },
   // The boss (Endless mode; a roguelike stage ends with its boss, see roguelike.stageWaves): every `everyWaves`th wave (10, 20, 30 ...) is ONE boss and nothing else, and
-  // only one spawn point sends it. It takes the same route as a Grunt would, and towers, stuns,
+  // only one spawn point sends it (in roguelike mode every spawn point sends one, each with the full
+  // boss health divided by the number of spawn points). It takes the same route as a Grunt would, and towers, stuns,
   // slows and lava work on it as on a Grunt.
   boss: {
     everyWaves: 10,
@@ -306,6 +328,10 @@ export const CONFIG = {
     water: '#3d7fc4', // blue
     lava: '#d4552c', // orange-red
     buff: '#d1b84a', // gold
+    burnt: '#1e3a1b', // burnt grass: a very dark green
+    speed: '#d96a8c', // speed tile: pink (an enemy runs faster after stepping on it)
+    speedMark: '#ffffff', // the bolt on a speed tile
+    boosted: '#ff9ad0', // the ring and the outline of an enemy that has a speed boost
     buffMark: '#7a5f0f', // the "+" on a buff tile
     castle: '#8a4fb3', // purple
     spawn: '#b8323c', // red: a spawn point that sends Grunts this wave
