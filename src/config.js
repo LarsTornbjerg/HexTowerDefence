@@ -25,7 +25,7 @@ export const CONFIG = {
     lava: 4,
     rock: Infinity,
     burnt: 1, // burnt grass (an enemy ability): walked like grass
-    speed: 1, // speed tile (an enemy ability): walked like grass (Grunts are drawn to it by a detour, see pathing.js)
+    speed: 1, // speed tile (an enemy ability): walked like grass (Grunts detour to it when that pays off, see pathing.js)
   },
 
   // --- Map generation (GDD: Hex grid, map and castle). All numbers are first guesses. ---
@@ -164,13 +164,13 @@ export const CONFIG = {
   //   spawn   a new spawn point is placed by the same rules as the map's own (see generator.js
   //           pickNewSpawn); every Grunt of a wave is shared out evenly between all spawn points
   //   speed   `tiles` grass tiles with no tower on them become speed tiles (no towers there
-  //           either): an enemy that steps on one walks `boost` faster (0.5 = 50% faster) for
-  //           `duration` seconds. A Grunt is drawn to them: when its route comes within `pull`
-  //           tiles of a speed tile it first walks over that tile, like a Lure tower (see pathing.js)
+  //           either): an enemy that steps on one walks `boost` faster (1 = 100% faster, twice the
+  //           speed) for `duration` game seconds (so the same distance at every game speed). Grunts
+  //           take a detour to one only when that gets them to the castle sooner (see pathing.js)
   enemyAbilities: {
     pool: ['burn', 'spawn', 'speed'],
     burn: { tiles: 5 },
-    speed: { tiles: 2, boost: 0.5, duration: 2, pull: 3 },
+    speed: { tiles: 2, boost: 1, duration: 2 },
   },
 
   // --- Towers (GDD: Towers, Tower variants, Economy) ---
@@ -304,7 +304,8 @@ export const CONFIG = {
   // counter does not change). Endless mode draws the new towers when it is over.
   bonus: {
     speed: 0.5, // its walking speed as a share of a Grunt's (slow, so towers get more shots)
-    gameSpeed: 8, // the game runs at this speed during the bonus wave, whatever the speed button says (the button does not show it)
+    gameSpeed: 16, // the game runs at this speed during the bonus wave, whatever the speed button says (the button does not show it)
+    barFullTime: 0.5, // real seconds the progress bar stays full when a new pick is earned (roguelike mode)
   },
   speedOptions: [1, 2], // the speeds the speed button switches between
   defaultSpeed: 2, // the speed when the page opens (the player's choice is then kept for the whole visit)

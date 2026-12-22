@@ -159,9 +159,43 @@ canvas {
 }
 
 #bottom-row {
+  position: relative; /* the bonus bar lies on top of this row */
   display: flex;
   align-items: flex-start;
   gap: 12px;
+}
+
+/* The progress bar of the bonus wave: it covers the row, so the map above keeps its size */
+#bonus-bar {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #2a3342;
+  border: 1px solid #44516a;
+  border-radius: 8px;
+}
+
+#bonus-bar[hidden] {
+  display: none;
+}
+
+#bonus-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: #2a9d90; /* a darker shade of the bonus enemy's teal, so white text reads on it */
+}
+
+#bonus-text {
+  position: relative; /* above the fill */
+  font-size: 15px;
+  font-weight: bold;
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
 }
 
 /* While a tower from the map is dragged over the bar, the bar lights up: "let go to put it back" */

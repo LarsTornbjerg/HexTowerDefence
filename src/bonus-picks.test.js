@@ -61,9 +61,20 @@ describe('how many picks the bonus wave earns', () => {
   });
 
   it('bonusProgress says what the next goal is, and nothing at the top', () => {
-    expect(bonusProgress(0, 100)).toEqual({ picks: 1, next: { times: 3, picks: 2, damage: 300 } });
-    expect(bonusProgress(300, 100)).toEqual({ picks: 2, next: { times: 6, picks: 3, damage: 600 } });
-    expect(bonusProgress(600, 100)).toEqual({ picks: 3, next: null });
+    expect(bonusProgress(0, 100)).toMatchObject({ picks: 1, next: { times: 3, picks: 2, damage: 300 } });
+    expect(bonusProgress(300, 100)).toMatchObject({ picks: 2, next: { times: 6, picks: 3, damage: 600 } });
+    expect(bonusProgress(600, 100)).toMatchObject({ picks: 3, next: null });
+  });
+
+  it('the progress bar fills up to each new pick and then starts over', () => {
+    const fill = (damage) => bonusProgress(damage, 100).fraction;
+    expect(fill(0)).toBe(0);
+    expect(fill(150)).toBeCloseTo(0.5); // half way to 300
+    expect(fill(299.9)).toBeCloseTo(1, 2); // almost full
+    expect(fill(300)).toBe(0); // the second pick: start over
+    expect(fill(450)).toBeCloseTo(0.5); // half way from 300 to 600
+    expect(fill(600)).toBe(1); // the top: the bar stays full
+    expect(fill(5000)).toBe(1);
   });
 
   it('a cleared stage sets the number of picks from the bonus damage and the boss health of that stage', () => {

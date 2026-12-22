@@ -84,9 +84,11 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 
 ## Bonus wave
 
-- Right after every boss wave comes a **bonus wave**: ONE enemy that cannot be killed and does no damage to the castle. It **starts by itself** (no build phase, no Start button) and **the whole game runs at 8x speed until it is over** (`bonus.gameSpeed` in `src/config.js`; the speed button does not show it and keeps your 1x or 2x, which counts again afterwards).
+- Right after every boss wave comes a **bonus wave**: ONE enemy that cannot be killed and does no damage to the castle. It **starts by itself** (no build phase, no Start button) and **the whole game runs at 16x speed until it is over** (`bonus.gameSpeed` in `src/config.js`; the speed button does not show it and keeps your 1x or 2x, which counts again afterwards).
 - It is drawn as a teal target with the damage your towers have dealt to it written above it. It walks the route at half a Grunt's speed (`bonus.speed`) and disappears at the castle. Stun and slow work on it; lava does not hurt it.
 - In roguelike mode **every spawn point sends one bonus enemy** and the damage done to all of them is added into one total (the picks go by that total). Endless mode sends one.
+- In roguelike mode a **progress bar** over the tray fills up towards the next pick. When a pick is earned it shows full for a moment and then starts over (`updateBonusBar` in `src/main.js`, `bonus.barFullTime` in the config).
+- Stun, Frost, Water slow and speed tiles work on the bonus enemy as on any other enemy.
 - It is not a numbered wave: the wave counter and the score do not change. Because there is no build phase, the tower draw after the boss wave (endless mode, 2 towers) happens when the bonus wave is over. In roguelike mode the stage is cleared after the bonus wave and the damage is shown in the stage-cleared box.
 - Only the damage total is kept, for now (`state.bonusDamage`, the latest bonus wave). Meta game elements around it come later.
 
@@ -95,7 +97,7 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 - When a wave ends and the stage is not over (not after the boss wave), the enemy uses **one ability** from a pool of three, picked at random from the map seed and the wave number (the same seed gives the same abilities). The line under the tray says what it did. Everything lasts until the stage ends; the next stage has a new map. An ability with no room left is left out of the draw. The code is `src/abilities.js`, the numbers are `enemyAbilities` in `src/config.js`, tests are in `src/abilities.test.js`.
 - **Burn:** 5 random grass tiles with no tower on them turn **burnt** (very dark green). No towers can be built there; Grunts walk over them like grass. Tapping one says so.
 - **New spawn point:** a new spawn point is placed by the map's own rules (`pickNewSpawn` in `src/generator.js`): on the edge in the top half, on grass, not next to rock, water or lava, 7 tiles from the castle, 4 from the other spawn points, with a route to the castle, and not under a tower. It attacks from the next wave and the Grunts are shared evenly.
-- **Speed tiles:** 2 random grass tiles with no tower become **speed tiles** (pink with a lightning bolt, no towers). An enemy that steps on one walks 50% faster for 2 seconds (`speed.boost`, `speed.duration`), once per tile; the boss is boosted too, the bonus enemy is not. Grunts go out of their way: a route that comes within 3 tiles (`speed.pull`) of a speed tile first walks over it, like a Lure tower. A boosted enemy has a pink outline.
+- **Speed tiles:** 2 random grass tiles with no tower become **speed tiles** (pink with a lightning bolt, no towers). An enemy that steps on one walks 100% faster for 2 game seconds (`speed.boost`, `speed.duration`), so the same distance at every game speed, once per tile; the boss and the bonus enemy are boosted too. Grunts detour to a speed tile only when that gets them to the castle sooner: the normal route is compared with routes over one or more speed tiles, counting the boost (`quickestRoute` in `src/pathing.js`). On plain grass that is worth one extra step; more when the boost is used on water or lava. Lure towers still pull as before. A boosted enemy has a pink outline.
 
 ## Lava
 

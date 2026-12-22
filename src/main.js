@@ -30,6 +30,9 @@ const messageEl = document.getElementById('message');
 const bottomBar = document.getElementById('bottom-bar');
 const tray = document.getElementById('tray');
 const trayHint = document.getElementById('tray-hint');
+const bonusBarEl = document.getElementById('bonus-bar');
+const bonusFillEl = document.getElementById('bonus-fill');
+const bonusTextEl = document.getElementById('bonus-text');
 const hudWave = document.getElementById('hud-wave');
 const hudHp = document.getElementById('hud-hp');
 const hudTowers = document.getElementById('hud-towers');
@@ -195,6 +198,8 @@ function updateUi() {
   else if (state.phase === 'stagecleared') trayHint.textContent = 'Stage cleared!';
   else trayHint.textContent = 'The castle has fallen.';
 
+  updateBonusBar();
+
   // The wave button (Start) is only there in the build phase; the speed button is in the top bar
   actionButton.hidden = !building;
 
@@ -222,6 +227,33 @@ function bonusGoalText() {
   const progress = bonusProgress(state.bonusDamage, bossHealth(CONFIG.roguelike.stageWaves, state.stage, state.mode));
   if (!progress.next) return ' ' + progress.picks + ' picks earned!';
   return ' ' + progress.next.picks + ' picks at ' + Math.round(progress.next.damage) + ' (' + progress.next.times + '\u00d7 the boss).';
+}
+
+// The progress bar of the bonus wave (roguelike mode). It fills up towards the next pick, stays
+// full for a moment when that pick is earned, and then starts over.
+let barPicks = 1; // the picks the bar has celebrated so far (the first pick is free)
+let barFullUntil = 0; // until this time (ms) the bar is shown full
+
+function updateBonusBar() {
+  const shown = state.mode === MODE.ROGUELIKE && state.phase === 'enemy' && state.bonus;
+  bonusBarEl.hidden = !shown;
+  if (!shown) {
+    barPicks = 1;
+    barFullUntil = 0;
+    return;
+  }
+  const progress = bonusProgress(state.bonusDamage, bossHealth(CONFIG.roguelike.stageWaves, state.stage, state.mode));
+  const now = performance.now();
+  if (progress.picks > barPicks) {
+    barPicks = progress.picks;
+    barFullUntil = now + CONFIG.bonus.barFullTime * 1000;
+  }
+  const celebrating = now < barFullUntil;
+  const part = celebrating ? 1 : progress.fraction;
+  bonusFillEl.style.width = (part * 100).toFixed(1) + '%';
+  if (!progress.next) bonusTextEl.textContent = progress.picks + ' picks earned, the most there is!';
+  else if (celebrating) bonusTextEl.textContent = 'New pick! ' + progress.picks + ' picks earned';
+  else bonusTextEl.textContent = 'Pick ' + progress.next.picks + ': ' + Math.floor(part * 100) + '%';
 }
 
 // A small icon for a terrain option: a hexagon in the colour of the tile, with a mark on it

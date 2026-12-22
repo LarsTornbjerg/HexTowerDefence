@@ -109,7 +109,7 @@ export function tileDescription(kind, map = {}) {
   }
   if (kind === TILE.SPEED) {
     const { boost, duration } = CONFIG.enemyAbilities.speed;
-    return 'Speed tile: an enemy that steps here runs ' + Math.round(boost * 100) + '% faster for ' + duration + ' seconds. Grunts go out of their way for it. No towers.';
+    return 'Speed tile: an enemy that steps here runs ' + Math.round(boost * 100) + '% faster for ' + duration + ' seconds. Grunts take a detour to it when that gets them there sooner. No towers.';
   }
   if (kind === 'castle') return 'Castle: every Grunt that gets here costs it health.';
   if (kind === 'spawn') return 'Spawn point: the Grunts come out here. No towers.';

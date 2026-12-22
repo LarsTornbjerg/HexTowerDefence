@@ -142,7 +142,7 @@ describe('when the bonus wave comes', () => {
 });
 
 describe('the speed of the bonus wave', () => {
-  it('always runs at 8x, whatever the speed button says, and only then', () => {
+  it('always runs at 16x, whatever the speed button says, and only then', () => {
     const state = makeState();
     state.speed = 1;
     expect(gameSpeedOf(state)).toBe(1);
@@ -150,19 +150,19 @@ describe('the speed of the bonus wave', () => {
     startWave(state);
     expect(gameSpeedOf(state)).toBe(1); // the boss wave runs at the chosen speed
     while (!state.bonus) step(state, CONFIG.tick);
-    expect(CONFIG.bonus.gameSpeed).toBe(8);
-    expect(gameSpeedOf(state)).toBe(8);
+    expect(CONFIG.bonus.gameSpeed).toBe(16);
+    expect(gameSpeedOf(state)).toBe(16);
     state.speed = 2;
-    expect(gameSpeedOf(state)).toBe(8);
+    expect(gameSpeedOf(state)).toBe(16);
     finish(state);
     expect(gameSpeedOf(state)).toBe(2); // the speed button counts again
   });
 
-  it('advance feeds the bonus wave 8 game seconds per real second', () => {
+  it('advance feeds the bonus wave 16 game seconds per real second', () => {
     const state = atBonusStart();
     state.speed = 1;
     expect(state.enemies).toHaveLength(0); // the enemy has not come out yet
-    advance(state, 0.2); // 0.2 real seconds = 1.6 game seconds
+    advance(state, 0.1); // 0.1 real seconds = 1.6 game seconds
     expect(state.enemies).toHaveLength(1);
     const enemy = state.enemies[0];
     const walked = enemy.leg - 1 + enemy.progress;

@@ -79,6 +79,11 @@
         <div id="tray" aria-label="Towers in stock"></div>
         <!-- "Start" (build phase only; hidden during a wave) -->
         <button id="action-button" type="button">Start</button>
+        <!-- Bonus wave (roguelike mode): progress towards the next pick. It lies over the locked tray. -->
+        <div id="bonus-bar" hidden>
+          <div id="bonus-fill"></div>
+          <span id="bonus-text"></span>
+        </div>
       </div>
       <div id="tray-hint">Drag a tower onto the map. Drag it back here to take it off.</div>
     </div>

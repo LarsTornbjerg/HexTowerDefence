@@ -116,11 +116,18 @@ export function picksFor(bonusDamage, bossHp) {
 
 // How the bonus wave is going: { picks, next } where picks = the picks earned so far and next =
 // the next tier ({ times, picks, damage }, damage = what it needs in all) or null when the top
-// tier is reached.
+// tier is reached. fraction = how full the progress bar is (0 to 1): from the tier reached last
+// (or no damage) up to the next one, so it starts over after every new pick. 1 at the top.
 export function bonusProgress(bonusDamage, bossHp) {
   const picks = picksFor(bonusDamage, bossHp);
   const tier = CONFIG.roguelike.bonusPicks.find((t) => t.picks > picks);
-  return { picks, next: tier ? { times: tier.times, picks: tier.picks, damage: tier.times * bossHp } : null };
+  if (!tier) return { picks, next: null, fraction: 1 };
+  // The damage that earned the picks we have (0 while there is only the first, free pick)
+  const reached = CONFIG.roguelike.bonusPicks.filter((t) => t.picks <= picks);
+  const from = Math.max(0, ...reached.map((t) => t.times * bossHp));
+  const damage = tier.times * bossHp;
+  const fraction = (bonusDamage - from) / (damage - from);
+  return { picks, next: { times: tier.times, picks: tier.picks, damage }, fraction };
 }
 
 const TERRAIN_NAMES = { buff: 'Buff', water: 'Water', lava: 'Lava' };

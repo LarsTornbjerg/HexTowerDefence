@@ -328,11 +328,11 @@ function burnOnLava(state, dt) {
 // Speed tiles (the enemy ability, see abilities.js): an enemy that steps onto a speed tile walks
 // CONFIG.enemyAbilities.speed.boost faster for CONFIG.enemyAbilities.speed.duration seconds, once
 // per tile (it counts as standing on the tile from halfway across, as with lava). Another speed
-// tile starts the two seconds again, it does not add to them. The boss is boosted too; the bonus
-// enemy is left alone. A little ring shows the boost.
+// tile starts the two seconds again, it does not add to them. The boss and the bonus enemy are
+// boosted too. A little ring shows the boost.
 function boostOnSpeedTiles(state) {
   for (const enemy of state.enemies) {
-    if (enemy.gone || enemy.bonus) continue;
+    if (enemy.gone) continue;
     const at = enemyTile(enemy);
     if (state.map.tiles[at.row][at.col] !== 'speed') continue;
     const index = tileIndex(at.col, at.row);

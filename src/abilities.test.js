@@ -3,11 +3,12 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { CONFIG } from './config.js';
 import { TILE, tileIndex, tileKind, tileDescription, isBuildableTerrain } from './grid.js';
-import { distance } from './hex.js';
+import { distance, neighbors } from './hex.js';
+import { boostedCost, findRoutes } from './pathing.js';
 import { makeRng } from './rng.js';
 import { MODE, startRun } from './run.js';
 import { checkPlacement, placeTower, refreshRoutes } from './towers.js';
-import { startWave, step } from './combat.js';
+import { startWave, step, advance } from './combat.js';
 import { useEnemyAbility, usableAbilities } from './abilities.js';
 import { pickNewSpawn } from './generator.js';
 
@@ -142,9 +143,10 @@ describe('speed tiles', () => {
     expect(tilesOf(state, TILE.SPEED)).toHaveLength(2);
   });
 
-  // The stage 1 map with ONE speed tile on , and the routes worked out again
-  function withSpeedTile(tile, seed = 'AB1') {
-    const state = stageWith('speed', seed);
+  // A copy of a stage with ONE speed tile on `tile`, and the routes worked out again. (A copy,
+  // because making a new map for every tile that is tried would be slow.)
+  function withSpeedTile(tile, from = stageWith('speed')) {
+    const state = { ...from };
     const tiles = state.map.tiles.map((row) => [...row]);
     tiles[tile.row][tile.col] = TILE.SPEED;
     state.map = { ...state.map, tiles };
@@ -168,44 +170,107 @@ describe('speed tiles', () => {
     return list;
   }
 
-  it('pull the route: a route that comes near one walks over it first', () => {
+  const onRoute = (route, tile) => route.some((t) => t.col === tile.col && t.row === tile.row);
+
+  // Every off-route grass tile, tried as the only speed tile
+  function tryEveryTile(seed = 'AB1') {
+    const plain = stageWith('speed', seed);
+    return offRoute(plain).map((tile) => ({ plain, tile, state: withSpeedTile(tile, plain) }));
+  }
+
+  it('without speed tiles a route costs the same as its length', () => {
+    const state = stageWith('speed');
+    expect(boostedCost(state.map, state.routes[0].route)).toBeCloseTo(state.routes[0].cost, 6);
+  });
+
+  it('on the route make it cheaper to walk, without changing it', () => {
     const plain = stageWith('speed');
-    const near = offRoute(plain).filter((t) => t.away >= 2 && t.away <= CONFIG.enemyAbilities.speed.pull);
-    expect(near.length).toBeGreaterThan(0);
-    for (const tile of near.slice(0, 3)) {
-      const state = withSpeedTile(tile);
-      expect(state.routes[0].route.some((t) => t.col === tile.col && t.row === tile.row)).toBe(true);
+    const state = withSpeedTile(plain.routes[0].route[2]);
+    expect(state.routes[0].route).toEqual(plain.routes[0].route);
+    expect(state.routes[0].cost).toBe(plain.routes[0].cost); // the badge still shows the length
+    expect(boostedCost(state.map, state.routes[0].route)).toBeLessThan(plain.routes[0].cost);
+  });
+
+  it('are only walked to when that is quicker than the normal route', () => {
+    for (const { plain, tile, state } of ['AB1', 'AB2', 'AB3'].flatMap(tryEveryTile)) {
+      const route = state.routes[0].route;
+      if (onRoute(route, tile)) {
+        expect(boostedCost(state.map, route)).toBeLessThan(boostedCost(state.map, plain.routes[0].route));
+      } else {
+        expect(route).toEqual(plain.routes[0].route);
+      }
     }
   });
 
-  it('do not pull a route that stays further away than the pull distance', () => {
-    const plain = stageWith('speed');
-    const far = offRoute(plain).filter((t) => t.away > CONFIG.enemyAbilities.speed.pull);
+  // A stage with plain grass everywhere, so the length of a way is simply the hex distance
+  function flatStage() {
+    const state = stageWith('speed');
+    state.map = { ...state.map, tiles: state.map.tiles.map((row) => row.map(() => TILE.NORMAL)) };
+    refreshRoutes(state);
+    return state;
+  }
+
+  // Every tile of a flat map as the only speed tile, with how many extra steps the way over it
+  // takes, and how many steps are left from it to the castle
+  function tryEveryFlatTile() {
+    const plain = flatStage();
+    const spawn = plain.map.spawns[0];
+    const castle = plain.map.castle;
+    return offRoute(plain).map((tile) => {
+      const left = distance(tile.col, tile.row, castle.col, castle.row);
+      const extra = distance(spawn.col, spawn.row, tile.col, tile.row) + left - distance(spawn.col, spawn.row, castle.col, castle.row);
+      return { plain, tile, left, extra, state: withSpeedTile(tile, plain) };
+    });
+  }
+
+  // On grass the boost saves 2 steps' worth of time: enough to pay for 1 extra step, not for 2
+  it('are worth one extra step', () => {
+    const near = tryEveryFlatTile().filter((t) => t.extra <= 1 && t.left >= 3);
+    expect(near.some((t) => t.extra === 1)).toBe(true);
+    for (const { plain, tile, extra, state } of near) {
+      expect(onRoute(state.routes[0].route, tile)).toBe(true);
+      expect(state.routes[0].cost).toBe(plain.routes[0].cost + extra);
+    }
+  });
+
+  it('are not worth two extra steps or more', () => {
+    const far = tryEveryFlatTile().filter((t) => t.extra >= 2);
     expect(far.length).toBeGreaterThan(0);
-    const state = withSpeedTile(far[0]);
-    expect(state.routes[0].route).toEqual(plain.routes[0].route);
+    for (const { plain, state } of far) expect(state.routes[0].route).toEqual(plain.routes[0].route);
   });
 
-  it('the pull distance is set in the config', () => {
-    CONFIG.enemyAbilities.speed.pull = 0;
-    const plain = stageWith('speed');
-    const tile = offRoute(plain).find((t) => t.away === 1);
-    const state = withSpeedTile(tile);
-    expect(state.routes[0].route).toEqual(plain.routes[0].route);
+  it('are not worth an extra step right next to the castle, where little boost is left to use', () => {
+    const last = tryEveryFlatTile().filter((t) => t.extra === 1 && t.left === 1);
+    expect(last.length).toBeGreaterThan(0);
+    for (const { plain, state } of last) expect(state.routes[0].route).toEqual(plain.routes[0].route);
   });
 
-  it('still leave a route to the castle', () => {
+  it('a stronger boost is worth a longer detour', () => {
+    const count = () => tryEveryTile().filter(({ tile, state }) => onRoute(state.routes[0].route, tile)).length;
+    const normal = count();
+    CONFIG.enemyAbilities.speed.boost = 9;
+    CONFIG.enemyAbilities.speed.duration = 10;
+    expect(count()).toBeGreaterThan(normal);
+  });
+
+  it('are ignored when they give no boost', () => {
+    CONFIG.enemyAbilities.speed.boost = 0;
+    for (const { plain, state } of tryEveryTile()) expect(state.routes[0].route).toEqual(plain.routes[0].route);
+  });
+
+  it('that towers have walled off do not break the route', () => {
     const plain = stageWith('speed');
     const tile = offRoute(plain).find((t) => t.away === 2);
     const state = withSpeedTile(tile);
-    const route = state.routes[0].route;
-    expect(route[route.length - 1]).toEqual(state.map.castle);
+    const walls = new Map(neighbors(tile.col, tile.row).map((n) => [tileIndex(n.col, n.row), 'arrow']));
+    const found = findRoutes(state.map, walls);
+    if (found) expect(onRoute(found.routes[0].route, tile)).toBe(false);
   });
 
-  // Start the next wave and wait until the first Grunt has stepped onto a speed tile 4 tiles from the spawn point
+  // Start the next wave and wait until the first Grunt has stepped onto a speed tile 2 tiles from the spawn point
   function boostedGrunt() {
     const plain = stageWith('speed');
-    const state = withSpeedTile(plain.routes[0].route[4]);
+    const state = withSpeedTile(plain.routes[0].route[2]);
     startWave(state);
     step(state, CONFIG.tick); // the first Grunt appears
     const grunt = state.enemies[0];
@@ -226,12 +291,40 @@ describe('speed tiles', () => {
     expect(grunt.boostTime).toBeCloseTo(CONFIG.enemyAbilities.speed.duration, 1);
   });
 
-  it('the boost makes it walk 50% faster, and then it ends', () => {
+  it('the boost makes it walk twice as fast, and then it ends', () => {
     const { state, grunt } = boostedGrunt();
-    expect(walked(state, grunt, 0.5)).toBeCloseTo(0.5 * 1.5, 1); // fast
+    expect(walked(state, grunt, 0.5)).toBeCloseTo(0.5 * 2, 1); // fast
     walked(state, grunt, 1.6); // the rest of the 2 seconds
     expect(grunt.boostTime).toBe(0);
     expect(walked(state, grunt, 0.5)).toBeCloseTo(0.5, 1); // back to normal
+  });
+
+  // The same as boostedGrunt, but the enemy is the one of the bonus wave
+  function bonusEnemy() {
+    const plain = stageWith('speed');
+    const state = withSpeedTile(plain.routes[0].route[2]);
+    state.bonus = true;
+    startWave(state);
+    step(state, CONFIG.tick); // the bonus enemy appears
+    return { state, enemy: state.enemies[0] };
+  }
+
+  it('boost the bonus enemy too', () => {
+    const { state, enemy } = bonusEnemy();
+    let ticks = 0;
+    while (enemy.boostTime <= 0 && ticks++ < 60 * 30) step(state, CONFIG.tick);
+    // it walks at its own speed, twice as fast while boosted
+    expect(walked(state, enemy, 1)).toBeCloseTo(CONFIG.bonus.speed * (1 + CONFIG.enemyAbilities.speed.boost), 1);
+  });
+
+  it('a stun stops the bonus enemy and a water hit slows it, like any enemy', () => {
+    const { state, enemy } = bonusEnemy();
+    enemy.stun = 1;
+    expect(walked(state, enemy, 0.9)).toBe(0);
+    walked(state, enemy, 0.2); // the stun runs out
+    enemy.slow = 0.5;
+    enemy.slowTime = 1;
+    expect(walked(state, enemy, 0.8)).toBeCloseTo(0.8 * CONFIG.bonus.speed * 0.5, 1);
   });
 
   it('boosts once per tile: standing on it for longer does not give more', () => {
@@ -242,11 +335,24 @@ describe('speed tiles', () => {
   });
 
   it('the boost and its time are set in the config', () => {
-    CONFIG.enemyAbilities.speed.boost = 1;
+    CONFIG.enemyAbilities.speed.boost = 0.5;
     CONFIG.enemyAbilities.speed.duration = 1;
     const { state, grunt } = boostedGrunt();
     expect(grunt.boostTime).toBeCloseTo(1, 1);
-    expect(walked(state, grunt, 0.5)).toBeCloseTo(1, 1); // twice as fast
+    expect(walked(state, grunt, 0.5)).toBeCloseTo(0.75, 1); // half again as fast
+  });
+
+  it('the boost covers the same distance at every game speed', () => {
+    const positions = [1, 2, CONFIG.bonus.gameSpeed].map((gameSpeed) => {
+      const { state, grunt } = boostedGrunt();
+      state.speed = gameSpeed;
+      // the screen shows 60 pictures a second: after 4 seconds of game time the boost is over
+      for (let i = 0; i < (4 * 60) / gameSpeed; i++) advance(state, 1 / 60);
+      expect(grunt.boostTime).toBe(0);
+      return grunt.leg + grunt.progress;
+    });
+    expect(positions[1]).toBeCloseTo(positions[0], 1);
+    expect(positions[2]).toBeCloseTo(positions[0], 1);
   });
 });
 

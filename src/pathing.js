@@ -8,9 +8,11 @@
 //
 // LURE TOWERS: a Lure tower is a stop on the way. A route that comes within its pull zone must
 // first walk to a tile next to it, and only then go on to the castle (see routeVia below).
+//
+// SPEED TILES: Grunts take a detour to one only when that gets them there sooner (see quickestRoute).
 
 import { CONFIG } from './config.js';
-import { tileIndex, tileFromIndex } from './grid.js';
+import { tileIndex, tileFromIndex, walkSeconds } from './grid.js';
 import { neighbors, distance } from './hex.js';
 import { typeOf } from './towertypes.js';
 
@@ -133,34 +135,19 @@ function lureTowers(map, towers, levels) {
   return lures;
 }
 
-// The speed tiles of the map (an enemy ability, see abilities.js) work like Lure towers that a Grunt
-// walks ONTO: a route that comes within CONFIG.enemyAbilities.speed.pull tiles of one must first
-// walk to that tile, and then goes on to the castle. Returned in the same shape as lureTowers
-// (the one stop is the tile itself). A speed tile never has a tower on it, so it can always be reached.
-function speedPulls(map, towers) {
-  const pulls = [];
-  for (let row = 0; row < CONFIG.mapRows; row++) {
-    for (let col = 0; col < CONFIG.mapCols; col++) {
-      if (map.tiles[row][col] !== 'speed') continue;
-      const tile = { col, row };
-      pulls.push({ at: tile, radius: CONFIG.enemyAbilities.speed.pull, stops: [{ tile, field: computeFlowField(map.tiles, tile, towers) }] });
-    }
-  }
-  return pulls;
-}
-
-// The route from `spawn`, bent by the Lure towers. `field` = the flow field to the castle.
-// The Grunt follows its cheapest way to the castle. If that way comes within the pull zone of a
-// Lure tower, it first walks to a tile next to that tower (the stop that adds least to the whole
+// Goes on from the end of `walked` (a route so far) to the target of the flow field `field`, bent by
+// the Lure towers. The Grunt follows its cheapest way there. If that way comes within the pull zone of
+// a Lure tower, it first walks to a tile next to that tower (the stop that adds least to the whole
 // trip), and from there the cheapest way is worked out again, so it can be pulled by the next
 // Lure tower. A Lure tower the route passes right next to counts as visited. A Lure tower that
-// cannot be reached (walled in, or no way on to the castle from its stops) is ignored.
-function routeVia(map, field, spawn, lures) {
+// cannot be reached (walled in, or no way on to the target from its stops) is ignored.
+// Returns the whole route: `walked` with the new tiles added.
+function routeVia(map, field, walked, lures) {
   const same = (a, b) => a.col === b.col && a.row === b.row;
   const visited = (lure, route) => lure.stops.some((s) => route.some((t) => same(t, s.tile)));
 
-  let route = [{ col: spawn.col, row: spawn.row }];
-  let here = route[0];
+  let route = walked;
+  let here = route[route.length - 1];
   let todo = lures.filter((lure) => !visited(lure, route));
 
   while (todo.length > 0) {
@@ -189,21 +176,108 @@ function routeVia(map, field, spawn, lures) {
   return route.concat(traceRoute(map.tiles, field, here).slice(1));
 }
 
+// SPEED TILES (an enemy ability, see abilities.js): a Grunt that steps on one runs faster for a short
+// time. Grunts only leave their way for a speed tile when that gets them to the castle sooner.
+// So we compare: the normal route, against routes that first walk to one or more speed tiles.
+
+// What a route costs a Grunt, counting the speed boosts on it. Without speed tiles this is just the
+// sum of the tile costs. A step walked while boosted takes less time, so it counts that much less.
+// The boost works as in combat.js: it starts halfway onto the speed tile, lasts `duration` seconds,
+// and the same tile does not start it again.
+export function boostedCost(map, route) {
+  const { boost, duration } = CONFIG.enemyAbilities.speed;
+  let total = 0;
+  let boostLeft = 0; // seconds of boost left
+  let boostedOn = -1; // the speed tile that gave the last boost
+
+  for (let i = 1; i < route.length; i++) {
+    const to = route[i];
+    const toType = map.tiles[to.row][to.col];
+    let normal = 0; // seconds this step takes without a boost
+    let actual = 0; // seconds it really takes
+
+    // The first half of a step is walked on the tile left behind, the second half on the new one
+    for (const [half, tile] of [route[i - 1], to].entries()) {
+      const index = tileIndex(tile.col, tile.row);
+      if (half === 1 && toType === 'speed' && index !== boostedOn) {
+        boostLeft = duration;
+        boostedOn = index;
+      }
+      const seconds = walkSeconds(map, map.tiles[tile.row][tile.col]) / CONFIG.grunt.tilesPerSecond / 2;
+      const boosted = Math.min(boostLeft, seconds / (1 + boost)); // seconds spent running fast
+      boostLeft -= boosted;
+      normal += seconds;
+      actual += boosted + (seconds - boosted * (1 + boost));
+    }
+    total += costOf(toType) * (actual / normal);
+  }
+  return total;
+}
+
+// Every speed tile of the map, with the flow field that leads to it.
+function speedTiles(map, towers) {
+  const found = [];
+  for (let row = 0; row < CONFIG.mapRows; row++) {
+    for (let col = 0; col < CONFIG.mapCols; col++) {
+      if (map.tiles[row][col] !== 'speed') continue;
+      found.push({ field: computeFlowField(map.tiles, { col, row }, towers), at: tileIndex(col, row) });
+    }
+  }
+  return found;
+}
+
+// The quickest route from `spawn` to the castle. Start with the normal route. Then try to add each
+// speed tile as a stop on the way, keep the one that helps the most, and repeat until no other
+// speed tile makes the trip any quicker.
+function quickestRoute(map, field, spawn, speeds, lures) {
+  // The route that walks to each tile of `stops` in turn, and then to the castle
+  const routeThrough = (stops) => {
+    let route = [{ col: spawn.col, row: spawn.row }];
+    for (const stop of stops) route = routeVia(map, stop.field, route, lures);
+    return routeVia(map, field, route, lures);
+  };
+
+  // A speed tile walled off by towers cannot be a stop
+  const reachable = speeds.filter((s) => s.field[tileIndex(spawn.col, spawn.row)] !== Infinity);
+
+  let stops = [];
+  let route = routeThrough(stops);
+  let cost = boostedCost(map, route);
+  while (true) {
+    let better = null;
+    for (const speed of reachable) {
+      if (stops.includes(speed)) continue;
+      for (let i = 0; i <= stops.length; i++) {
+        const tryStops = [...stops.slice(0, i), speed, ...stops.slice(i)];
+        const tryRoute = routeThrough(tryStops);
+        const tryCost = boostedCost(map, tryRoute);
+        // Only a real saving counts (the small margin ignores rounding errors)
+        if (tryCost < cost - 0.000001) {
+          cost = tryCost;
+          better = { stops: tryStops, route: tryRoute };
+        }
+      }
+    }
+    if (better === null) return route;
+    ({ stops, route } = better);
+  }
+}
+
 // The route from every spawn point of `map` to the castle, with `blocked` tiles as walls.
 // Result: { field, routes } where routes is a list of { spawn, route, cost }.
 //   cost = the length of the route in time units (the number on the badge). It grows when a
-//          Lure tower makes the route longer.
+//          Lure tower makes the route longer. Speed boosts are not taken off it.
 // Result is null if ANY spawn point has no route: that is what the block rule checks.
 // (A Lure tower can never block anything: it only adds stops to routes that already exist.)
 // `levels` = (optional) Map of tile index -> level: a higher level Lure tower has a bigger pull zone.
 export function findRoutes(map, blocked, levels = null) {
   const field = computeFlowField(map.tiles, map.castle, blocked);
-  const lures = [...lureTowers(map, blocked, levels), ...speedPulls(map, blocked)];
+  const lures = lureTowers(map, blocked, levels);
+  const speeds = speedTiles(map, blocked);
   const routes = [];
   for (const spawn of map.spawns) {
-    let route = traceRoute(map.tiles, field, spawn);
-    if (route === null) return null;
-    if (lures.length > 0) route = routeVia(map, field, spawn, lures);
+    if (traceRoute(map.tiles, field, spawn) === null) return null;
+    const route = quickestRoute(map, field, spawn, speeds, lures);
     // Add up what the tiles of the route cost: every step pays the cost of the tile it enters
     let cost = 0;
     for (let i = 1; i < route.length; i++) cost += costOf(map.tiles[route[i].row][route[i].col]);
