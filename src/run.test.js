@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
 import { createGameState, placeTower } from './towers.js';
-import { MODE, createApp, spawnCountFor, showsSpawnsButton, startRun, beginRun, restartRun, leaveRun } from './run.js';
+import { MODE, createApp, spawnCountFor, showsSpawnsButton, startRun, beginRun, restartRun, leaveRun } from './placed-run.test-helper.js';
 
 describe('the app starts on the main menu', () => {
   it('shows the menu and has no run going', () => {

@@ -42,7 +42,7 @@ export function isBuildableTerrain(type) {
 export function tileKind(map, col, row) {
   const rowTiles = map.tiles[row];
   if (!rowTiles || rowTiles[col] === undefined) return null;
-  if (map.castle.col === col && map.castle.row === row) return 'castle';
+  if (map.castlePlaced !== false && map.castle.col === col && map.castle.row === row) return 'castle';
   if (map.spawns.some((s) => s.col === col && s.row === row)) return 'spawn';
   return rowTiles[col];
 }

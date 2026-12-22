@@ -8,7 +8,7 @@ import {
   allowedOptions, allowedStartTowerOptions, applyPick, applyStartTowerPick, applyTerrainPick,
   pickOffers, isOffered, picksFor, bonusProgress, isStartTowerOption,
 } from './picks.js';
-import { MODE, createApp, beginRun, choosePick, offersFor, restartRun } from './run.js';
+import { MODE, createApp, beginRun, choosePick, offersFor, restartRun } from './placed-run.test-helper.js';
 
 // A roguelike run that has just cleared its stage. `damage` = the damage the towers dealt to the bonus
 // enemy (set while the bonus wave runs, because every bonus wave starts counting from zero).

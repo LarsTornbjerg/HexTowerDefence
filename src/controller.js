@@ -5,6 +5,9 @@
 //   Tap a tower     on the map: shows its range. Tap an empty tile to hide it.
 //   Tap a tile      without a tower: says what that kind of tile does (grass, rock, water, lava ...).
 //
+// The castle (roguelike mode) is dragged the same way: from the tray the first time, and from tile
+// to tile after that. It is the drag type 'castle'.
+//
 // The dragged tower is drawn exactly under the finger / mouse pointer.
 // A press that moves less than CONFIG.dragThreshold pixels is a TAP, so a shaky
 // finger never moves a tower by accident.
@@ -27,12 +30,17 @@ import {
   towerTypeAt,
   levelAt,
   upgradedLevel,
+  awaitingCastle,
+  checkCastle,
+  previewCastle,
+  placeCastle,
 } from './towers.js';
 
 // The short message for a refused placement on `tile`, or null if there is nothing to say.
 // It says WHY, for example "Can't build on lava".
 function reasonText(reason, state, tile) {
   if (reason === 'blocked') return 'Path blocked';
+  if (reason === 'nocastle') return 'Place the castle first';
   if (reason === 'castle') return "Can't build on the castle";
   if (reason === 'spawn') return "Can't build on a spawn point";
   if (reason === 'occupied') return 'There is already a tower here';
@@ -84,6 +92,7 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
 
   // The finger moved (or lifted) during a drag: work out what is under the tower.
   function updateDrag(info, fromTile, type) {
+    if (type === 'castle') return updateCastleDrag(info, fromTile);
     const state = getState();
     const finger = toCanvas(info);
 
@@ -113,13 +122,37 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
     ui.refresh();
   }
 
+  // The same for the castle. It has no tray to go back to: letting go there leaves it where it was.
+  function updateCastleDrag(info, fromTile) {
+    const state = getState();
+    const finger = toCanvas(info);
+    const target = isOver(bottomBarEl, info) ? null : tileAtCanvas(finger.x, finger.y);
+    const check = target ? checkCastle(state, target) : null;
+    const preview = check && check.ok ? previewCastle(state, target) : null;
+
+    view.drag = { fromTile, type: 'castle', ghost: finger, target, check, overTray: false };
+    view.previewRoutes = preview ? preview.routes : null;
+
+    const reason = check && !check.ok ? check.reason : null;
+    let text = null;
+    if (reason === 'blocked') text = 'Path blocked';
+    else if (reason === 'spawn') text = "The castle can't stand on a spawn point";
+    else if (reason === 'occupied') text = 'There is a tower here';
+    else if (reason === 'terrain') text = 'The castle needs a grass tile';
+    if (text) ui.showMessage(text);
+    else ui.hideMessage();
+    ui.refresh();
+  }
+
   // The finger lifted after a drag: do what the last position says.
   function finishDrag() {
     const state = getState();
     const drag = view.drag;
     endDrag();
 
-    if (drag) {
+    if (drag && drag.type === 'castle') {
+      if (drag.check && drag.check.ok) placeCastle(state, drag.target);
+    } else if (drag) {
       if (drag.overTray) {
         // Back to the tray (nothing to do if it came from the tray)
         if (drag.fromTile) removeTower(state, drag.fromTile);
@@ -156,7 +189,8 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
 
   function onDown(source, info) {
     const state = getState();
-    if (source === 'tray' && (state.tray.length === 0 || state.phase !== 'build')) return; // nothing to drag
+    if (source === 'tray' && state.phase !== 'build') return;
+    if (source === 'tray' && state.tray.length === 0 && !awaitingCastle(state)) return; // nothing to drag
     // In the tray only a press ON a tower tile starts a drag, not the empty space between them.
     // The tile says which type of tower it is (data-type).
     const trayTile = source === 'tray' && info.target ? info.target.closest('.tray-tower') : null;
@@ -175,6 +209,12 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
     };
     // A map tower being picked up is of the type that stands there
     if (gesture.fromTile) gesture.type = towerTypeAt(state, gesture.fromTile);
+    // The castle can be picked up from the map in the build phase (roguelike mode)
+    const onCastle = tile && state.mode === 'roguelike' && tileKind(state.map, tile.col, tile.row) === 'castle';
+    if (onCastle && state.phase === 'build') {
+      gesture.fromTile = tile;
+      gesture.type = 'castle';
+    }
   }
 
   function onMove(info) {
@@ -211,7 +251,7 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
       // A tap on a tray tile only tells what that tower does: towers are placed by dragging.
       view.selectedTower = null;
       view.infoTile = null;
-      view.infoType = g.type;
+      view.infoType = g.type === 'castle' ? null : g.type; // the hint already explains the castle
       ui.refresh();
     }
   }

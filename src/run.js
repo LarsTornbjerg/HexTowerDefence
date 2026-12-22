@@ -70,7 +70,8 @@ function makeMap(seed, spawnCount, terrain = null) {
 // is stage 1, and the seed is the run seed.
 export function startRun(mode, seed, chosenSpawnCount) {
   const terrain = mode === MODE.ROGUELIKE ? startTerrain() : null; // 1 buff, 1 water and 1 lava tile
-  const map = makeMap(seed, spawnCountFor(mode, chosenSpawnCount, 1), terrain);
+  let map = makeMap(seed, spawnCountFor(mode, chosenSpawnCount, 1), terrain);
+  if (mode === MODE.ROGUELIKE) map = { ...map, castlePlaced: false }; // the player places it first
   return createGameState(map, mode, { runSeed: map.seed });
 }
 
@@ -121,7 +122,8 @@ export function nextStage(app, terrain = app.state && app.state.map.terrain) {
   if (!old || old.mode !== MODE.ROGUELIKE || old.phase !== 'stagecleared') return false;
   const stage = old.stage + 1;
   const map = makeMap(stageSeed(old.runSeed, stage), spawnsForStage(stage), terrain);
-  app.state = createGameState(map, old.mode, {
+  // A new map, so the player places the castle again
+  app.state = createGameState({ ...map, castlePlaced: false }, old.mode, {
     stage,
     runSeed: old.runSeed,
     wave: old.wave, // already counted up to the first wave of the new stage

@@ -285,7 +285,7 @@ export function draw(ctx, width, height, layout, state, view) {
   //    tile it stands on is one of these tiles. So the outline is drawn on tile edges.
   const rangeCenter = drag && drag.target ? drag.target : view.selectedTower;
   const rangeType = drag && drag.target ? drag.type : rangeCenter && towerTypeAt(state, rangeCenter);
-  if (rangeCenter && rangeType) {
+  if (rangeCenter && rangeType && rangeType !== 'castle') {
     // The level matters for the Lure tower only (a bigger radius). A tower dragged onto one of its
     // own type shows the radius it would have after the upgrade.
     let rangeLevel = rangeCenter ? levelAt(state, rangeCenter) : 1;
@@ -334,7 +334,9 @@ export function draw(ctx, width, height, layout, state, view) {
   // 4. The route from each spawn point to the castle, with its length badge.
   //    While dragging, this is the preview route for the tower's new place.
   //    During a wave the route fades (GDD: art) and the badges are left out.
-  const routes = view.previewRoutes || state.routes;
+  //    Until the castle is placed there is no route to show, only the preview while dragging it.
+  const placed = map.castlePlaced !== false;
+  const routes = view.previewRoutes || (placed ? state.routes : []);
   const building = state.phase === 'build';
   //    The spawn points that send Grunts this wave get the bright white route. The others get a
   //    thinner grey one, so the player can see where Grunts may come from in later waves.
@@ -387,7 +389,20 @@ export function draw(ctx, width, height, layout, state, view) {
     ctx.fillStyle = '#ffffff';
     ctx.fillText(letter, c.x, c.y + 1);
   }
-  drawMarker(map.castle, colors.castle, 'C');
+  // (while the castle is being dragged it follows the finger, and its old tile gets the same dashed
+  // circle as a lifted tower, so the player sees where it stands now)
+  const castleLifted = drag && drag.type === 'castle';
+  if (placed && !castleLifted) drawMarker(map.castle, colors.castle, 'C');
+  if (placed && castleLifted) {
+    const c = centerOf(map.castle.col, map.castle.row);
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, size * 0.55, 0, Math.PI * 2);
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = colors.tower;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   // A spawn point that sends Grunts this wave is bright red. The others are dim (GDD: every
   // spawn point is marked in advance).
   map.spawns.forEach((spawn, i) => {
@@ -554,6 +569,21 @@ export function draw(ctx, width, height, layout, state, view) {
       ctx.fill();
       ghostColor = drag.check.ok ? colors.ghostValid : colors.ghostInvalid;
     }
-    drawTowerShape(ctx, drag.ghost.x, drag.ghost.y, size, ghostColor, drag.type);
+    if (drag.type === 'castle') {
+      // The castle keeps its own look: the purple hexagon with a C, with a rim that says yes or no
+      hexPath(ctx, drag.ghost.x, drag.ghost.y, size * 0.7);
+      ctx.fillStyle = colors.castle;
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = ghostColor;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold ' + Math.round(size * 0.7) + 'px system-ui, sans-serif';
+      ctx.fillText('C', drag.ghost.x, drag.ghost.y + 1);
+    } else {
+      drawTowerShape(ctx, drag.ghost.x, drag.ghost.y, size, ghostColor, drag.type);
+    }
   }
 }

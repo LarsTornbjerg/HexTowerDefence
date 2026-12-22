@@ -6,7 +6,7 @@ import { createGameState } from './towers.js';
 import { startWave, step, stageEnded, waveInStage, waveSize, gruntHealth, bossHealth, bossNotice } from './combat.js';
 import { pickAllSpawns, pickSpawnsFor, isBossWave } from './spawns.js';
 import { drawTowerTypes } from './towertypes.js';
-import { MODE, createApp, startRun, beginRun, nextStage, restartRun, stageSeed, spawnsForStage, stagesCleared } from './run.js';
+import { MODE, createApp, startRun, beginRun, nextStage, restartRun, stageSeed, spawnsForStage, stagesCleared } from './placed-run.test-helper.js';
 
 // Play wave `state.wave` to its end with no towers, so every Grunt walks to the castle.
 // Returns when the phase is no longer 'enemy'.

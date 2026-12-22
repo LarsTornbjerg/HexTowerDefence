@@ -11,7 +11,7 @@ import {
   allowedOptions, allowedTerrainOptions, applyPick, applyTerrainPick, pickOffers, isOffered,
   isTerrainOption, describeTerrainOption,
 } from './picks.js';
-import { MODE, createApp, beginRun, choosePick, offersFor, restartRun } from './run.js';
+import { MODE, createApp, beginRun, choosePick, offersFor, restartRun } from './placed-run.test-helper.js';
 
 // How many tiles of one terrain a map has
 function count(map, type) {

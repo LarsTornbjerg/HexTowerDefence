@@ -2,7 +2,7 @@
 // point sends a boss with its share of the health, and every one sends a bonus enemy. Run them with:  npm test
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
-import { MODE, startRun } from './run.js';
+import { MODE, startRun } from './placed-run.test-helper.js';
 import { refreshRoutes, placeTower } from './towers.js';
 import { startWave, step, bossHealth, bossNotice } from './combat.js';
 import { pickAllSpawns, pickBonusSpawn } from './spawns.js';

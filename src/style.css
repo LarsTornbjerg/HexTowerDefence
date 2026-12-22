@@ -247,6 +247,11 @@ canvas {
   pointer-events: none; /* a press always lands on the tile, which knows its type */
 }
 
+/* The castle in the tray: white letter, as on the map */
+.tower-icon.castle-icon {
+  color: #ffffff;
+}
+
 .tower-icon.shape-circle {
   border-radius: 50%;
 }

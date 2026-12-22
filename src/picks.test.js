@@ -5,7 +5,7 @@ import { CONFIG } from './config.js';
 import { createGameState } from './towers.js';
 import { startWave, step } from './combat.js';
 import { allowedOptions, pickOffers, applyPick, isOffered } from './picks.js';
-import { MODE, createApp, beginRun, nextStage, choosePick, offersFor, restartRun } from './run.js';
+import { MODE, createApp, beginRun, nextStage, choosePick, offersFor, restartRun } from './placed-run.test-helper.js';
 
 const total = (pool) => Object.values(pool).reduce((sum, v) => sum + v, 0);
 

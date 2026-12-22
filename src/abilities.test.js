@@ -6,7 +6,7 @@ import { TILE, tileIndex, tileKind, tileDescription, isBuildableTerrain } from '
 import { distance, neighbors } from './hex.js';
 import { boostedCost, findRoutes } from './pathing.js';
 import { makeRng } from './rng.js';
-import { MODE, startRun } from './run.js';
+import { MODE, startRun } from './placed-run.test-helper.js';
 import { checkPlacement, placeTower, refreshRoutes } from './towers.js';
 import { startWave, step, advance } from './combat.js';
 import { useEnemyAbility, usableAbilities } from './abilities.js';

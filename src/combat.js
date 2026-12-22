@@ -124,6 +124,7 @@ export function towersPerWaveOf(state) {
 // The build phase ends and the wave begins. Returns false if a wave cannot start now.
 export function startWave(state) {
   if (state.phase !== 'build') return false;
+  if (state.map.castlePlaced === false) return false; // the castle must be placed first
 
   // Only the spawn points that are active in this wave send Grunts (see spawns.js), and the
   // Grunts of the wave are shared out evenly between them (GDD). The first ones get the

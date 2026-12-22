@@ -5,7 +5,8 @@
 //   has no route to the castle. So the maze can be long but is never closed.
 //
 // The game state is a plain object:
-//   map    = the map from generator.js
+//   map    = the map from generator.js. map.castlePlaced === false means the player has not put the
+//            castle down yet (roguelike mode, see placeCastle); map.castle is then only a stand-in
 //   mode   = 'endless' or 'roguelike' (the button pressed in the main menu)
 //   stage  = the stage number in roguelike mode (1, 2, 3 ...); always 1 in endless mode
 //   runSeed = the seed of the whole run; in roguelike mode every stage's map seed comes from it
@@ -199,6 +200,8 @@ export function checkPlacement(state, tile, fromTile, type) {
   // Towers can only be changed in the build phase (GDD: placement is locked during a wave)
   if (state.phase !== 'build') return { ok: false, reason: 'locked' };
   if (!tile) return { ok: false, reason: 'outside' };
+  // The castle comes first: no towers until it is on the map
+  if (awaitingCastle(state)) return { ok: false, reason: 'nocastle' };
 
   if (tile.col === map.castle.col && tile.row === map.castle.row) {
     return { ok: false, reason: 'castle' };
@@ -229,6 +232,45 @@ export function checkPlacement(state, tile, fromTile, type) {
     return { ok: false, reason: 'blocked' };
   }
   return { ok: true };
+}
+
+// --- The castle (roguelike mode) ------------------------------------------------
+// The player places the castle before anything else, and may move it in any later build phase.
+// It can stand on plain grass with no tower or spawn point on it, as long as every spawn point
+// still has a route to it.
+
+// Is the game waiting for the player to place the castle?
+export function awaitingCastle(state) {
+  return state.map.castlePlaced === false;
+}
+
+// The routes we WOULD get with the castle on `tile`: { field, routes }, or null if a spawn point
+// would have no route. The real state is not changed.
+export function previewCastle(state, tile) {
+  return findRoutes({ ...state.map, castle: { col: tile.col, row: tile.row } }, state.towers, state.levels);
+}
+
+// Can the castle go on `tile`? Returns { ok: true } or { ok: false, reason } where reason is
+// 'fixed' (endless mode), 'locked', 'outside', 'spawn', 'terrain', 'occupied' or 'blocked'.
+export function checkCastle(state, tile) {
+  const { map } = state;
+  if (state.mode !== 'roguelike') return { ok: false, reason: 'fixed' };
+  if (state.phase !== 'build') return { ok: false, reason: 'locked' };
+  if (!tile || map.tiles[tile.row]?.[tile.col] === undefined) return { ok: false, reason: 'outside' };
+  if (map.spawns.some((s) => s.col === tile.col && s.row === tile.row)) return { ok: false, reason: 'spawn' };
+  if (map.tiles[tile.row][tile.col] !== TILE.NORMAL) return { ok: false, reason: 'terrain' };
+  if (hasTower(state, tile)) return { ok: false, reason: 'occupied' };
+  if (previewCastle(state, tile) === null) return { ok: false, reason: 'blocked' };
+  return { ok: true };
+}
+
+// Put the castle on `tile` (the first time, or a move). Returns the check result.
+export function placeCastle(state, tile) {
+  const check = checkCastle(state, tile);
+  if (!check.ok) return check;
+  state.map = { ...state.map, castle: { col: tile.col, row: tile.row }, castlePlaced: true };
+  refreshRoutes(state);
+  return check;
 }
 
 // Put a tower into the tray (in its place in tray order).
