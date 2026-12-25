@@ -81,6 +81,7 @@ export function bossNotice(wave, mode = 'endless', spawns = 1) {
 // Roguelike mode (`mode` = 'roguelike'): both numbers come from the stage (CONFIG.roguelike):
 //   the starting health is 12 in stage 1 and 1 more for every later stage (12, 13, 14 ...), and
 //   the growth per step is 22% in stage 1 and 2 points more for every later stage (22%, 24%, 26% ...).
+//   All of it is multiplied by CONFIG.roguelike.healthMultiplier (the boss follows, see bossHealth).
 // Roguelike mode: a wave stands for several steps of the curve (CONFIG.roguelike.wavesMerged). Its
 // Grunts have the average health of those steps, weighted by how many Grunts each step has, so the
 // total health of the wave is the sum of the steps' total health.
@@ -102,7 +103,7 @@ function curveHealth(step, stage, mode) {
   let growth = CONFIG.grunt.hpGrowth;
   if (mode === 'roguelike') {
     const r = CONFIG.roguelike;
-    start = r.gruntStartHp + r.gruntStartHpPerStage * (stage - 1);
+    start = (r.gruntStartHp + r.gruntStartHpPerStage * (stage - 1)) * r.healthMultiplier;
     growth = r.gruntWaveGrowth + r.gruntWaveGrowthPerStage * (stage - 1);
   }
   return start * Math.pow(1 + growth, step - 1);

@@ -58,6 +58,10 @@ body {
   border-radius: 6px;
 }
 
+#toolbar button:disabled {
+  opacity: 0.45;
+}
+
 /* --- Main menu: covers the whole screen until a mode is picked --- */
 
 #menu {

@@ -50,6 +50,7 @@ function reasonText(reason, state, tile) {
     const type = state.map.tiles[tile.row][tile.col];
     if (type === 'burnt') return "Can't build on burnt ground";
     if (type === 'speed') return "Can't build on a speed tile";
+    if (type === 'checkpoint') return "Can't build on a checkpoint";
     return "Can't build on " + type;
   }
   return null;

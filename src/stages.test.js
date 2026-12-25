@@ -251,7 +251,7 @@ describe('difficulty per stage', () => {
     expect(r.gruntStartHp).toBe(12);
     expect(r.wavesMerged).toBe(2);
     // Every wave stands for 2 steps of the old curve: health(step) = start x (1 + growth) ^ (step - 1)
-    const health = (step, stage) => (12 + (stage - 1)) * Math.pow(1.22 + 0.02 * (stage - 1), step - 1);
+    const health = (step, stage) => CONFIG.roguelike.healthMultiplier * (12 + (stage - 1)) * Math.pow(1.22 + 0.02 * (stage - 1), step - 1);
     // Stage 1 wave 1 = old waves 1 and 2 (6 and 8 Grunts): the average health, weighted by Grunt count
     expect(gruntHealth(1, 1, 'roguelike')).toBeCloseTo((6 * health(1, 1) + 8 * health(2, 1)) / 14, 5);
     // Stage 3 wave 4 = old waves 7 and 8 (18 and 20 Grunts)
@@ -259,7 +259,7 @@ describe('difficulty per stage', () => {
   });
 
   it('the waves of a stage have the same Grunts and the same total health as the old pairs of waves', () => {
-    const health = (step, stage) => (12 + (stage - 1)) * Math.pow(1.22 + 0.02 * (stage - 1), step - 1);
+    const health = (step, stage) => CONFIG.roguelike.healthMultiplier * (12 + (stage - 1)) * Math.pow(1.22 + 0.02 * (stage - 1), step - 1);
     for (const stage of [1, 2, 5]) {
       for (let wave = 1; wave <= 4; wave++) {
         const a = 2 * wave - 1;
@@ -274,7 +274,22 @@ describe('difficulty per stage', () => {
   });
 
   it('the boss has exactly the health of the old wave 10 boss', () => {
-    expect(bossHealth(5, 1, 'roguelike')).toBeCloseTo(12 * Math.pow(1.22, 9) * 10, 5);
+    expect(bossHealth(5, 1, 'roguelike')).toBeCloseTo(CONFIG.roguelike.healthMultiplier * 12 * Math.pow(1.22, 9) * 10, 5);
+  });
+
+  it('the health multiplier (2) doubles Grunts and bosses, in roguelike mode only', () => {
+    const r = CONFIG.roguelike;
+    expect(r.healthMultiplier).toBe(2);
+    const all = () => [gruntHealth(1, 1, 'roguelike'), gruntHealth(4, 3, 'roguelike'), bossHealth(5, 1, 'roguelike')];
+    const endless = () => [gruntHealth(4), bossHealth(10)];
+    const strong = all();
+    const same = endless();
+    r.healthMultiplier = 1;
+    const normal = all();
+    const still = endless();
+    r.healthMultiplier = 2; // put it back
+    strong.forEach((hp, i) => expect(hp).toBeCloseTo(2 * normal[i], 5));
+    expect(still).toEqual(same);
   });
 
   it('endless mode keeps 30 health growing 14% per wave, whatever the stage number says', () => {
@@ -293,7 +308,7 @@ describe('difficulty per stage', () => {
 
   it('the boss follows: 10 x a Grunt of the same wave and stage', () => {
     // (a boss has the health of the LAST old wave of its stage, wave 10: 13 x 1.24^9 for stage 2)
-    expect(bossHealth(5, 2, 'roguelike')).toBeCloseTo(13 * Math.pow(1.24, 9) * CONFIG.boss.hpMultiplier, 5);
+    expect(bossHealth(5, 2, 'roguelike')).toBeCloseTo(CONFIG.roguelike.healthMultiplier * 13 * Math.pow(1.24, 9) * CONFIG.boss.hpMultiplier, 5);
     expect(bossHealth(5, 2, 'roguelike')).toBeGreaterThan(bossHealth(5, 1, 'roguelike'));
     // the boss of stage 2 (wave 10) is the 5th wave of its stage
     const state = startRun(MODE.ROGUELIKE, 'ST23');

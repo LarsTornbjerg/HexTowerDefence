@@ -26,6 +26,7 @@ export const CONFIG = {
     rock: Infinity,
     burnt: 1, // burnt grass (an enemy ability): walked like grass
     speed: 1, // speed tile (an enemy ability): walked like grass (Grunts detour to it when that pays off, see pathing.js)
+    checkpoint: 1, // checkpoint (an enemy ability): walked like grass, but every enemy MUST visit it
   },
 
   // --- Map generation (GDD: Hex grid, map and castle). All numbers are first guesses. ---
@@ -102,7 +103,7 @@ export const CONFIG = {
   // Difficulty in this mode: the wave number that sets a wave's size and a Grunt's health starts
   // again at 1 in every stage. A Grunt's health in wave w of stage s is
   //   (gruntStartHp + gruntStartHpPerStage x (s - 1)) x (1 + growth) ^ (w - 1)
-  // where growth = gruntWaveGrowth + gruntWaveGrowthPerStage x (s - 1).
+  // where growth = gruntWaveGrowth + gruntWaveGrowthPerStage x (s - 1), all times healthMultiplier.
   // So the start is 20, 21, 22 ... and the growth per wave is 14%, 16%, 18% ... The boss follows
   // (10 x a Grunt). Endless mode uses grunt.hp and grunt.hpGrowth below instead.
   roguelike: {
@@ -115,6 +116,9 @@ export const CONFIG = {
     // waves 1+2, 3+4, 5+6 and 7+8, and the boss (wave 5) has the health of the old wave 10.
     wavesMerged: 2,
     spawnStages: [1, 6, 11],
+    // All enemy health in this mode (Grunts and bosses) is multiplied by this. 2 = twice as strong,
+    // to make up for the longer routes that checkpoints give.
+    healthMultiplier: 2,
     gruntStartHp: 12,
     gruntStartHpPerStage: 1,
     gruntWaveGrowth: 0.22,
@@ -167,10 +171,19 @@ export const CONFIG = {
   //           either): an enemy that steps on one walks `boost` faster (1 = 100% faster, twice the
   //           speed) for `duration` game seconds (so the same distance at every game speed). Grunts
   //           take a detour to one only when that gets them to the castle sooner (see pathing.js)
+  //   checkpoint  a random grass tile with no tower on it, at least `minRouteDistance` tiles from every
+  //           enemy route at that moment (1 = not on a route, but right next to one is fine; 2 =
+  //           one tile in between), becomes a checkpoint (no towers there): every
+  //           enemy must walk over ALL checkpoints of the map before it goes to the castle. `order`:
+  //             'shortest'  each spawn point visits them in the order that gives the shortest trip
+  //             'fixed'     every enemy visits them in the order they appeared (1, 2, 3 ...)
+  //           The "Order" debug button in the top bar switches between the two.
   enemyAbilities: {
-    pool: ['burn', 'spawn', 'speed'],
+    // TESTING: only checkpoints for now. The full pool is ['burn', 'spawn', 'speed', 'checkpoint'].
+    pool: ['checkpoint'],
     burn: { tiles: 5 },
     speed: { tiles: 2, boost: 1, duration: 2 },
+    checkpoint: { order: 'shortest', minRouteDistance: 2 },
   },
 
   // --- Towers (GDD: Towers, Tower variants, Economy) ---
@@ -273,6 +286,7 @@ export const CONFIG = {
     rock: Infinity,
     burnt: 1,
     speed: 1,
+    checkpoint: 1,
   },
   wave: {
     baseCount: 4, // Grunts in a wave: baseCount + perWave * wave number
@@ -332,6 +346,8 @@ export const CONFIG = {
     burnt: '#1e3a1b', // burnt grass: a very dark green
     speed: '#d96a8c', // speed tile: pink (an enemy runs faster after stepping on it)
     speedMark: '#ffffff', // the bolt on a speed tile
+    checkpoint: '#f08a24', // checkpoint: orange (every enemy must walk over it)
+    checkpointMark: '#ffffff', // the flag or the number on a checkpoint
     boosted: '#ff9ad0', // the ring and the outline of an enemy that has a speed boost
     buffMark: '#7a5f0f', // the "+" on a buff tile
     castle: '#8a4fb3', // purple

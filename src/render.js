@@ -403,6 +403,24 @@ export function draw(ctx, width, height, layout, state, view) {
     ctx.stroke();
     ctx.setLineDash([]);
   }
+  // Checkpoints (an enemy ability): the number says when it is visited in the fixed order. In the
+  // shortest order the number would mean nothing, so there it is a flag.
+  (map.checkpoints || []).forEach((tile, i) => {
+    if (CONFIG.enemyAbilities.checkpoint.order === 'fixed') {
+      drawMarker(tile, colors.checkpoint, String(i + 1));
+      return;
+    }
+    drawMarker(tile, colors.checkpoint, '');
+    const c = centerOf(tile.col, tile.row);
+    ctx.fillStyle = colors.checkpointMark;
+    ctx.fillRect(c.x - size * 0.25, c.y - size * 0.4, size * 0.1, size * 0.8); // the pole
+    ctx.beginPath(); // the flag
+    ctx.moveTo(c.x - size * 0.15, c.y - size * 0.4);
+    ctx.lineTo(c.x + size * 0.35, c.y - size * 0.17);
+    ctx.lineTo(c.x - size * 0.15, c.y + size * 0.06);
+    ctx.closePath();
+    ctx.fill();
+  });
   // A spawn point that sends Grunts this wave is bright red. The others are dim (GDD: every
   // spawn point is marked in advance).
   map.spawns.forEach((spawn, i) => {

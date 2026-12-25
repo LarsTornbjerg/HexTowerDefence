@@ -10,6 +10,8 @@
 // first walk to a tile next to it, and only then go on to the castle (see routeVia below).
 //
 // SPEED TILES: Grunts take a detour to one only when that gets them there sooner (see quickestRoute).
+//
+// CHECKPOINTS: stops that every enemy MUST visit before it goes to the castle (see checkpointOrders).
 
 import { CONFIG } from './config.js';
 import { tileIndex, tileFromIndex, walkSeconds } from './grid.js';
@@ -111,7 +113,8 @@ export function routeLeft(tiles, route) {
 //   stops  = the tiles right next to it that a Grunt can walk on (not rock, not another tower),
 //            each with the flow field that leads to it. A bent route goes to one of these.
 // An empty list when there are no Lure towers (also for a plain Set of walls: map generation).
-function lureTowers(map, towers, levels) {
+// `walls` = the tiles that cannot be walked through on the way to a stop (the towers, see findRoutes).
+function lureTowers(map, towers, levels, walls) {
   if (!(towers instanceof Map)) return [];
   const lures = [];
   for (const [index, id] of [...towers].sort((a, b) => a[0] - b[0])) {
@@ -127,7 +130,7 @@ function lureTowers(map, towers, levels) {
         if (here === index || towers.has(here)) continue;
         if (costOf(map.tiles[row][col]) === Infinity) continue;
         if (distance(at.col, at.row, col, row) > 1) continue; // only the tiles next to the tower
-        stops.push({ tile: { col, row }, field: computeFlowField(map.tiles, { col, row }, towers) });
+        stops.push({ tile: { col, row }, field: computeFlowField(map.tiles, { col, row }, walls) });
       }
     }
     lures.push({ at, radius, stops });
@@ -214,22 +217,60 @@ export function boostedCost(map, route) {
   return total;
 }
 
-// Every speed tile of the map, with the flow field that leads to it.
-function speedTiles(map, towers) {
+// Every speed tile of the map, with the flow field that leads to it (around the `walls`).
+function speedTiles(map, walls) {
   const found = [];
   for (let row = 0; row < CONFIG.mapRows; row++) {
     for (let col = 0; col < CONFIG.mapCols; col++) {
       if (map.tiles[row][col] !== 'speed') continue;
-      found.push({ field: computeFlowField(map.tiles, { col, row }, towers), at: tileIndex(col, row) });
+      found.push({ field: computeFlowField(map.tiles, { col, row }, walls), at: tileIndex(col, row) });
     }
   }
   return found;
 }
 
-// The quickest route from `spawn` to the castle. Start with the normal route. Then try to add each
-// speed tile as a stop on the way, keep the one that helps the most, and repeat until no other
-// speed tile makes the trip any quicker.
-function quickestRoute(map, field, spawn, speeds, lures) {
+// CHECKPOINTS (an enemy ability, see abilities.js): every enemy must walk over all of them before it
+// goes to the castle.
+
+// The walls for the parts of a trip that come before the castle: the towers, and the castle itself
+// (an enemy cannot walk through the castle on its way to a checkpoint).
+function wallsWithCastle(map, blocked) {
+  const towers = blocked instanceof Map ? blocked.keys() : blocked;
+  return new Set([...towers, tileIndex(map.castle.col, map.castle.row)]);
+}
+
+// Every checkpoint of the map, in the order they appeared, with the flow field that leads to it.
+function checkpointStops(map, blocked) {
+  const list = map.checkpoints || [];
+  if (list.length === 0) return [];
+  const walls = wallsWithCastle(map, blocked);
+  return list.map((tile) => ({ field: computeFlowField(map.tiles, tile, walls) }));
+}
+
+// Can an enemy on `tile` walk to every checkpoint of the map? (`blocked` = the towers)
+export function reachesCheckpoints(map, blocked, tile) {
+  return checkpointStops(map, blocked).every((c) => c.field[tileIndex(tile.col, tile.row)] !== Infinity);
+}
+
+// The orders in which the checkpoints may be visited, as a list of lists.
+//   'fixed'     only the order they appeared in
+//   'shortest'  every possible order (a stage has at most 4 checkpoints, so at most 24 orders)
+function checkpointOrders(checkpoints) {
+  if (CONFIG.enemyAbilities.checkpoint.order === 'fixed') return [checkpoints];
+  if (checkpoints.length <= 1) return [checkpoints];
+  const orders = [];
+  for (const first of checkpoints) {
+    const others = checkpoints.filter((c) => c !== first);
+    for (const rest of checkpointOrders(others)) orders.push([first, ...rest]);
+  }
+  return orders;
+}
+
+// The quickest route from `spawn` to the castle, over every checkpoint. Start with the normal route
+// (with checkpoints: the best of the orders they may be visited in). Then try to add each speed
+// tile as a stop on the way, keep the one that helps the most, and repeat until no other speed
+// tile makes the trip any quicker.
+function quickestRoute(map, field, spawn, speeds, lures, checkpoints) {
   // The route that walks to each tile of `stops` in turn, and then to the castle
   const routeThrough = (stops) => {
     let route = [{ col: spawn.col, row: spawn.row }];
@@ -240,9 +281,19 @@ function quickestRoute(map, field, spawn, speeds, lures) {
   // A speed tile walled off by towers cannot be a stop
   const reachable = speeds.filter((s) => s.field[tileIndex(spawn.col, spawn.row)] !== Infinity);
 
-  let stops = [];
-  let route = routeThrough(stops);
-  let cost = boostedCost(map, route);
+  let stops = null;
+  let route = null;
+  let cost = Infinity;
+  for (const order of checkpointOrders(checkpoints)) {
+    const tryRoute = routeThrough(order);
+    const tryCost = boostedCost(map, tryRoute);
+    // (on a tie the first order wins, so the route never flickers)
+    if (tryCost < cost - 0.000001) {
+      stops = order;
+      route = tryRoute;
+      cost = tryCost;
+    }
+  }
   while (true) {
     let better = null;
     for (const speed of reachable) {
@@ -267,17 +318,22 @@ function quickestRoute(map, field, spawn, speeds, lures) {
 // Result: { field, routes } where routes is a list of { spawn, route, cost }.
 //   cost = the length of the route in time units (the number on the badge). It grows when a
 //          Lure tower makes the route longer. Speed boosts are not taken off it.
-// Result is null if ANY spawn point has no route: that is what the block rule checks.
+// Result is null if ANY spawn point has no route to the castle or to a checkpoint: that is what the
+// block rule checks.
 // (A Lure tower can never block anything: it only adds stops to routes that already exist.)
 // `levels` = (optional) Map of tile index -> level: a higher level Lure tower has a bigger pull zone.
 export function findRoutes(map, blocked, levels = null) {
   const field = computeFlowField(map.tiles, map.castle, blocked);
-  const lures = lureTowers(map, blocked, levels);
-  const speeds = speedTiles(map, blocked);
+  const checkpoints = checkpointStops(map, blocked);
+  // With checkpoints on the map, a stop on the way may not lead through the castle
+  const walls = checkpoints.length > 0 ? wallsWithCastle(map, blocked) : blocked;
+  const lures = lureTowers(map, blocked, levels, walls);
+  const speeds = speedTiles(map, walls);
   const routes = [];
   for (const spawn of map.spawns) {
     if (traceRoute(map.tiles, field, spawn) === null) return null;
-    const route = quickestRoute(map, field, spawn, speeds, lures);
+    if (checkpoints.some((c) => c.field[tileIndex(spawn.col, spawn.row)] === Infinity)) return null;
+    const route = quickestRoute(map, field, spawn, speeds, lures, checkpoints);
     // Add up what the tiles of the route cost: every step pays the cost of the tile it enters
     let cost = 0;
     for (let i = 1; i < route.length; i++) cost += costOf(map.tiles[route[i].row][route[i].col]);

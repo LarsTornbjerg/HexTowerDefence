@@ -2,11 +2,13 @@
 //
 // When a wave ends, the enemy uses ONE ability, picked at random from CONFIG.enemyAbilities.pool.
 // The pick is seeded from the map's seed and the wave number, so replaying a seed gives the same
-// abilities. Three abilities so far:
+// abilities. Four abilities so far:
 //   burn    some grass tiles become burnt: no tower can be built there any more
 //   spawn   a new spawn point appears (all Grunts of a wave are shared out evenly between them)
 //   speed   some grass tiles become speed tiles: an enemy that steps on one runs faster for a
 //           moment, and Grunts go out of their way to walk over them (see pathing.js)
+//   checkpoint  a free grass tile away from the enemy routes becomes a checkpoint: every enemy must walk over it (and over every
+//           other checkpoint) before it goes to the castle (see pathing.js)
 // The tiles change on the map of the stage, so they last until the stage ends (the next stage has a
 // new map). Nothing here draws anything.
 
@@ -14,6 +16,8 @@ import { CONFIG } from './config.js';
 import { TILE, tileIndex } from './grid.js';
 import { makeRng } from './rng.js';
 import { pickNewSpawn } from './generator.js';
+import { distance } from './hex.js';
+import { findRoutes } from './pathing.js';
 import { refreshRoutes } from './towers.js';
 
 // The tiles an ability may change: plain grass with no tower on it, that is not the castle or a
@@ -47,6 +51,47 @@ function changeGrass(state, rng, count, type) {
   return chosen;
 }
 
+// The map of `state` with one more checkpoint, on `tile`.
+function withCheckpoint(state, tile) {
+  const tiles = state.map.tiles.map((row) => [...row]);
+  tiles[tile.row][tile.col] = TILE.CHECKPOINT;
+  return { ...state.map, tiles, checkpoints: [...(state.map.checkpoints || []), tile] };
+}
+
+// The free grass tiles that can be a checkpoint: every spawn point must still have a route over it
+// (a tile walled in by towers or rocks is no good).
+function checkpointTiles(state) {
+  return freeGrass(state).filter((tile) => findRoutes(withCheckpoint(state, tile), state.towers, state.levels) !== null);
+}
+
+// How many tiles `tile` is away from the nearest tile of any enemy route (0 = on a route).
+function distanceToRoutes(state, tile) {
+  let nearest = Infinity;
+  for (const { route } of state.routes) {
+    for (const t of route) nearest = Math.min(nearest, distance(tile.col, tile.row, t.col, t.row));
+  }
+  return nearest;
+}
+
+// The tiles of `tiles` that are at least `minRouteDistance` tiles (config) away from every enemy route
+// as it is now. When there are none that far away, the farthest ones there are.
+// (Routes go over every older checkpoint, so this also keeps checkpoints apart from each other.)
+function awayFromRoutes(state, tiles) {
+  const far = tiles.map((tile) => distanceToRoutes(state, tile));
+  const wanted = Math.min(CONFIG.enemyAbilities.checkpoint.minRouteDistance, Math.max(...far));
+  return tiles.filter((_, i) => far[i] >= wanted);
+}
+
+// Debug button: switch the order in which checkpoints are visited ('shortest' <-> 'fixed') and work
+// out the routes again. Not during a wave, because routes are fixed then. Returns the order in use.
+export function toggleCheckpointOrder(state) {
+  const settings = CONFIG.enemyAbilities.checkpoint;
+  if (state.phase !== 'build') return settings.order;
+  settings.order = settings.order === 'fixed' ? 'shortest' : 'fixed';
+  refreshRoutes(state);
+  return settings.order;
+}
+
 // One entry per ability:
 //   canUse(state)      is there room for it right now?
 //   use(state, rng)    do it; returns { text, tiles } (text = what the player is told)
@@ -63,6 +108,15 @@ const ABILITIES = {
     use(state, rng) {
       const tiles = changeGrass(state, rng, CONFIG.enemyAbilities.speed.tiles, TILE.SPEED);
       return { text: 'The enemy made ' + tiles.length + (tiles.length === 1 ? ' speed tile!' : ' speed tiles!'), tiles };
+    },
+  },
+  checkpoint: {
+    canUse: (state) => checkpointTiles(state).length > 0,
+    use(state, rng) {
+      // Any tile that is not too close to the enemy routes, picked by the seed
+      const tile = rng.pick(awayFromRoutes(state, checkpointTiles(state)));
+      state.map = withCheckpoint(state, tile);
+      return { text: 'The enemy placed a checkpoint! Every enemy must walk over it.', tiles: [tile] };
     },
   },
   spawn: {

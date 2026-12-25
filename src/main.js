@@ -11,6 +11,7 @@ import { computeLayout, draw } from './render.js';
 import { createController } from './controller.js';
 import { startWave, toggleSpeed, advance, bossNotice, bossHealth } from './combat.js';
 import { spawnNotice } from './spawns.js';
+import { toggleCheckpointOrder } from './abilities.js';
 import { towerTypeAt, levelAt, awaitingCastle } from './towers.js';
 import { typeOf } from './towertypes.js';
 import { tileKind, tileDescription } from './grid.js';
@@ -26,6 +27,7 @@ const menuButton = document.getElementById('menu-button');
 const speedButton = document.getElementById('speed-button');
 const newMapButton = document.getElementById('new-map-button');
 const spawnsButton = document.getElementById('spawns-button');
+const orderButton = document.getElementById('order-button');
 const messageEl = document.getElementById('message');
 const bottomBar = document.getElementById('bottom-bar');
 const tray = document.getElementById('tray');
@@ -135,6 +137,10 @@ function updateUi() {
   // HUD (plain text)
   spawnsButton.hidden = !showsSpawnsButton(state.mode); // endless mode only (GDD)
   const roguelike = state.mode === MODE.ROGUELIKE;
+  // Debug: the order in which checkpoints are visited (it cannot change while enemies are out)
+  orderButton.hidden = !roguelike;
+  orderButton.disabled = !building;
+  orderButton.textContent = CONFIG.enemyAbilities.checkpoint.order === 'fixed' ? 'Order: 1-2-3' : 'Order: short';
   // A cleared stage already counts the wave after it, so show the wave that was last played
   const shownWave = state.phase === 'stagecleared' ? state.wavesSurvived : state.wave;
   // The bonus wave after a boss is not a numbered wave
@@ -510,6 +516,13 @@ restartButton.addEventListener('click', () => {
 speedButton.addEventListener('click', () => {
   if (!state) return;
   gameSpeed = toggleSpeed(state);
+  refresh();
+});
+
+// The Order button (debug): enemies visit checkpoints by the shortest trip, or in the order 1, 2, 3.
+orderButton.addEventListener('click', () => {
+  if (!state) return;
+  toggleCheckpointOrder(state);
   refresh();
 });
 

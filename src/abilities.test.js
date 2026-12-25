@@ -16,6 +16,7 @@ import { pickNewSpawn } from './generator.js';
 let saved;
 beforeEach(() => {
   saved = JSON.stringify(CONFIG.enemyAbilities);
+  CONFIG.enemyAbilities.pool = ['burn', 'spawn', 'speed']; // checkpoints: see checkpoint.test.js
 });
 afterEach(() => {
   CONFIG.enemyAbilities = JSON.parse(saved);

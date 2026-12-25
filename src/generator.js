@@ -8,7 +8,7 @@ import { CONFIG } from './config.js';
 import { TILE, tileIndex } from './grid.js';
 import { neighbors, distance } from './hex.js';
 import { makeRng } from './rng.js';
-import { computeFlowField, traceRoute } from './pathing.js';
+import { computeFlowField, traceRoute, reachesCheckpoints } from './pathing.js';
 
 // Every tile of the map, as a list of { col, row }.
 function allTiles() {
@@ -280,7 +280,8 @@ function pickSpawns(tiles, castle, firstSpawn, rng) {
 // A NEW spawn point for a map that is already being played (the enemy ability "spawn", see
 // abilities.js). It follows the same rules as the map's own spawn points (pickSpawns above): on the
 // map edge in the top half, on plain grass with no rock, water or lava next to it, far enough from
-// the castle and from every spawn point that is already there, and able to reach the castle. The
+// the castle and from every spawn point that is already there, and able to reach the castle (and
+// every checkpoint). The
 // towers count as walls for that last rule, and a tile with a tower on it is not allowed.
 // `towers` = a Map or Set of tile indexes (see towers.js). Returns { col, row }, or null if there is
 // no place left. `rng` picks among the places that are left.
@@ -297,7 +298,8 @@ export function pickNewSpawn(map, towers, rng) {
       field[index] !== Infinity &&
       !touchesHazard(map.tiles, t) &&
       distance(t.col, t.row, map.castle.col, map.castle.row) >= settings.minCastleDistance &&
-      map.spawns.every((s) => distance(t.col, t.row, s.col, s.row) >= settings.minDistance)
+      map.spawns.every((s) => distance(t.col, t.row, s.col, s.row) >= settings.minDistance) &&
+      reachesCheckpoints(map, towers, t)
     );
   });
   return options.length > 0 ? rng.pick(options) : null;

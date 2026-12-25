@@ -5,6 +5,7 @@
 //     tiles[row][col] = tile type (a string from TILE)
 //     castle = { col, row }
 //     spawns = list of { col, row }
+//     checkpoints = list of { col, row } in the order they appeared (only once an enemy ability made one)
 
 import { CONFIG } from './config.js';
 
@@ -15,10 +16,11 @@ export const TILE = {
   WATER: 'water',
   LAVA: 'lava',
   BUFF: 'buff',
-  // The two tiles an enemy ability makes out of grass (see abilities.js). Neither can be built on
+  // The tiles an enemy ability makes out of grass (see abilities.js). None of them can be built on
   // (isBuildableTerrain only allows normal and buff tiles).
   BURNT: 'burnt',
   SPEED: 'speed',
+  CHECKPOINT: 'checkpoint',
 };
 
 // Every tile gets one number: 0 is the top-left tile, then along the row, then the next row.
@@ -38,7 +40,7 @@ export function isBuildableTerrain(type) {
 }
 
 // What is on this tile: 'castle', 'spawn' or the terrain type ('normal', 'rock', 'water', 'lava',
-// 'buff', 'burnt', 'speed'). Returns null for a tile that is not on the map.
+// 'buff', 'burnt', 'speed', 'checkpoint'). Returns null for a tile that is not on the map.
 export function tileKind(map, col, row) {
   const rowTiles = map.tiles[row];
   if (!rowTiles || rowTiles[col] === undefined) return null;
@@ -111,6 +113,7 @@ export function tileDescription(kind, map = {}) {
     const { boost, duration } = CONFIG.enemyAbilities.speed;
     return 'Speed tile: an enemy that steps here runs ' + Math.round(boost * 100) + '% faster for ' + duration + ' seconds. Grunts take a detour to it when that gets them there sooner. No towers.';
   }
+  if (kind === TILE.CHECKPOINT) return 'Checkpoint: every enemy must walk over it before it goes to the castle. No towers.';
   if (kind === 'castle') return 'Castle: every Grunt that gets here costs it health.';
   if (kind === 'spawn') return 'Spawn point: the Grunts come out here. No towers.';
   return null;
