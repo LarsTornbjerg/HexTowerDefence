@@ -125,7 +125,7 @@ export const CONFIG = {
     spawnStages: [1, 6, 11],
     // All enemy health in this mode (Grunts and bosses) is multiplied by this: the difficulty
     // dial. 1 = the numbers below as they are, 2 = twice as strong.
-    healthMultiplier: 0.75,
+    healthMultiplier: 0.6,
     gruntStartHp: 12,
     gruntStartHpPerStage: 1,
     gruntWaveGrowth: 0.22,
