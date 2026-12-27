@@ -15,7 +15,7 @@ import { toggleCheckpointOrder } from './abilities.js';
 import { towerTypeAt, levelAt } from './towers.js';
 import { typeOf } from './towertypes.js';
 import { tileKind, tileDescription } from './grid.js';
-import { isTerrainOption, isStartTowerOption, describeTerrainOption, bonusProgress } from './picks.js';
+import { isTerrainOption, isExtraTowerOption, describeTerrainOption, bonusProgress } from './picks.js';
 
 const canvas = document.getElementById('game');
 const stage = document.getElementById('stage');
@@ -299,11 +299,11 @@ function showPick() {
     const text = document.createElement('span');
     text.className = 'pick-text';
     text.innerHTML = '<span class="pick-change"></span><span class="pick-kind"></span>';
-    if (isStartTowerOption(option)) {
-      // One more tower at the start of every stage
+    if (isExtraTowerOption(option)) {
+      // One more tower after every wave
       card.appendChild(makeIcon('arrow', '+'));
-      text.children[0].textContent = 'Start towers ' + option.from + ' \u2192 ' + option.to;
-      text.children[1].textContent = 'One more tower at the start of every stage';
+      text.children[0].textContent = 'Towers per wave ' + option.from + ' \u2192 ' + option.to;
+      text.children[1].textContent = 'One more tower after every wave';
     } else if (isTerrainOption(option)) {
       // Terrain: one more tile on the later maps, or a stronger tile
       const words = describeTerrainOption(option);
@@ -331,7 +331,7 @@ function showPick() {
     poolListEl.appendChild(entry);
   }
 
-  startTowersEl.textContent = 'Every stage starts with ' + (CONFIG.roguelike.startingTowers + state.extraTowers) + ' towers';
+  startTowersEl.textContent = 'Every wave gives ' + (CONFIG.roguelike.towersPerWave + state.extraTowers) + ' towers';
 
   // The terrain of the later maps: how many tiles of each, with a mark for every stronger pick
   terrainListEl.replaceChildren();

@@ -9,7 +9,7 @@
 //   mode   = 'endless' or 'roguelike' (the button pressed in the main menu)
 //   stage  = the stage number in roguelike mode (1, 2, 3 ...); always 1 in endless mode
 //   runSeed = the seed of the whole run; in roguelike mode every stage's map seed comes from it
-//   extraTowers = roguelike: how many towers more than CONFIG.roguelike.startingTowers every stage starts with
+//   extraTowers = roguelike: how many towers more than CONFIG.roguelike.towersPerWave every wave gives
 //            (the "start with more towers" pick), 0 in endless mode
 //   picksTotal, picksTaken = roguelike: how many picks the cleared stage gives (the bonus wave
 //            decides, see picks.js picksFor) and how many have been taken so far
@@ -57,7 +57,7 @@ export function createGameState(map, mode = 'endless', carry = {}) {
     bossHealth: 0, // the full health of the boss of the stage that was cleared (set when it is cleared)
     towers: new Map(),
     levels: new Map(),
-    tray: startingTray(map, pool, extraTowers),
+    tray: startingTray(map, pool),
     field: null,
     routes: [],
     // The fight
@@ -87,11 +87,10 @@ export function createGameState(map, mode = 'endless', carry = {}) {
 // The towers a game starts with (GDD: Economy). Endless mode starts with Arrow towers only. In
 // roguelike mode they are drawn from the run's draw pool (GDD: What carries over between stages),
 // using the map's seed, so the same stage always starts with the same towers. With the starting
-// pool (Arrow 100%) that is Arrow towers only too. `extra` = the towers more than the normal number
-// that the player has picked (roguelike): they are the later draws of the same seeded draw.
-function startingTray(map, pool, extra = 0) {
+// pool (Arrow 100%) that is Arrow towers only too.
+function startingTray(map, pool) {
   if (!pool) return new Array(CONFIG.startingTowers).fill('arrow');
-  return sortTray(drawTowerTypes(map.seed || '', 'start', CONFIG.roguelike.startingTowers + extra, pool));
+  return sortTray(drawTowerTypes(map.seed || '', 'start', CONFIG.roguelike.startingTowers, pool));
 }
 
 // Recalculate the flow field and the routes. Done after EVERY tower change (GDD), and when an enemy

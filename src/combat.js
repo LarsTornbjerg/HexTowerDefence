@@ -117,7 +117,8 @@ function stepSeconds(map, enemy, type) {
 
 // How many towers are drawn into the tray when a wave ends: roguelike mode has its own number.
 export function towersPerWaveOf(state) {
-  return state.mode === 'roguelike' ? CONFIG.roguelike.towersPerWave : CONFIG.towersPerWave;
+  if (state.mode !== 'roguelike') return CONFIG.towersPerWave;
+  return CONFIG.roguelike.towersPerWave + state.extraTowers; // plus the "more towers" picks
 }
 
 // --- Starting a wave -----------------------------------------------------------

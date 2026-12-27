@@ -159,8 +159,8 @@ export const CONFIG = {
     maxTiles: 8,
     maxBoost: 3,
     boostStep: { buff: 1, water: 1, lava: 10 },
-    // The "start with more towers" pick: every stage starts with CONFIG.roguelike.startingTowers towers plus
-    // one more for each time it was picked (drawn from the draw pool), up to `maxExtraTowers`.
+    // The "more towers" pick: every wave gives CONFIG.roguelike.towersPerWave towers plus one more
+    // for each time it was picked (drawn from the draw pool), up to `maxExtraTowers`.
     maxExtraTowers: 4,
     // The bonus wave decides how many picks a cleared stage gives (the player always gets 1).
     // The damage the towers deal to the bonus enemy is compared with the boss's full health in that

@@ -13,7 +13,7 @@ import { generateMap, withSpawnCount, withFarthestCastle } from './generator.js'
 import { randomSeed } from './rng.js';
 import { createGameState } from './towers.js';
 import { startTerrain } from './grid.js';
-import { pickOffers, isOffered, applyPick, applyTerrainPick, applyStartTowerPick } from './picks.js';
+import { pickOffers, isOffered, applyPick, applyTerrainPick, applyExtraTowerPick } from './picks.js';
 
 export const MODE = { ROGUELIKE: 'roguelike', ENDLESS: 'endless' };
 
@@ -109,7 +109,7 @@ export function choosePick(app, option) {
   if (!isOffered(old.runSeed, old.stage, old.pool, option, old.map.terrain, runOf(old))) return false;
   old.pool = applyPick(old.pool, option);
   old.map = { ...old.map, terrain: applyTerrainPick(old.map.terrain, option) };
-  old.extraTowers = applyStartTowerPick(old.extraTowers, option);
+  old.extraTowers = applyExtraTowerPick(old.extraTowers, option);
   old.picksTaken += 1;
   if (old.picksTaken < old.picksTotal) return true; // more picks to come
   return nextStage(app);

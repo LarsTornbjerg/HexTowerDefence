@@ -1,12 +1,12 @@
-// Tests for the "start with one more tower" pick and for the extra picks the bonus wave can earn
+// Tests for the "one more tower per wave" pick and for the extra picks the bonus wave can earn
 // (roguelike mode). Run them with:  npm test
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
 import { startTerrain } from './grid.js';
-import { startWave, step, bossHealth } from './combat.js';
+import { startWave, step, bossHealth, towersPerWaveOf } from './combat.js';
 import {
-  allowedOptions, allowedStartTowerOptions, applyPick, applyStartTowerPick, applyTerrainPick,
-  pickOffers, isOffered, picksFor, bonusProgress, isStartTowerOption,
+  allowedOptions, allowedExtraTowerOptions, applyPick, applyExtraTowerPick, applyTerrainPick,
+  pickOffers, isOffered, picksFor, bonusProgress, isExtraTowerOption,
 } from './picks.js';
 import { MODE, createApp, beginRun, choosePick, offersFor, restartRun } from './run.js';
 
@@ -37,10 +37,10 @@ function clearedStage(seed, damage = 0) {
 const BOSS = bossHealth(CONFIG.roguelike.stageWaves, 1, 'roguelike');
 
 // A cleared stage (with this bonus damage) whose first offers include a "start tower" card, with that card
-function clearedWithStartTower(prefix, damage = 0) {
+function clearedWithExtraTower(prefix, damage = 0) {
   for (let i = 0; i < 80; i++) {
     const app = clearedStage(prefix + i, damage);
-    const card = offersFor(app.state).find(isStartTowerOption);
+    const card = offersFor(app.state).find(isExtraTowerOption);
     if (card) return { app, card };
   }
   throw new Error('no run offered a start tower card');
@@ -164,31 +164,31 @@ describe('taking several picks in a row', () => {
   });
 });
 
-describe('the "start with one more tower" pick', () => {
-  it('is offered with 2 starting towers and made into 3, and stops after the most allowed', () => {
-    expect(CONFIG.roguelike.startingTowers).toBe(2);
-    expect(allowedStartTowerOptions(0)).toEqual([{ kind: 'towers', from: 2, to: 3 }]);
-    expect(allowedStartTowerOptions(1)).toEqual([{ kind: 'towers', from: 3, to: 4 }]);
-    expect(allowedStartTowerOptions(CONFIG.roguelike.maxExtraTowers - 1)[0].to).toBe(2 + CONFIG.roguelike.maxExtraTowers);
-    expect(allowedStartTowerOptions(CONFIG.roguelike.maxExtraTowers)).toEqual([]);
+describe('the "one more tower per wave" pick', () => {
+  it('is offered with 2 towers per wave and made into 3, and stops after the most allowed', () => {
+    expect(CONFIG.roguelike.towersPerWave).toBe(2);
+    expect(allowedExtraTowerOptions(0)).toEqual([{ kind: 'towers', from: 2, to: 3 }]);
+    expect(allowedExtraTowerOptions(1)).toEqual([{ kind: 'towers', from: 3, to: 4 }]);
+    expect(allowedExtraTowerOptions(CONFIG.roguelike.maxExtraTowers - 1)[0].to).toBe(2 + CONFIG.roguelike.maxExtraTowers);
+    expect(allowedExtraTowerOptions(CONFIG.roguelike.maxExtraTowers)).toEqual([]);
   });
 
   it('adds one, and changes neither the pool nor the terrain', () => {
     const option = { kind: 'towers', from: 2, to: 3 };
-    expect(applyStartTowerPick(0, option)).toBe(1);
-    expect(applyStartTowerPick(2, option)).toBe(3);
-    expect(applyStartTowerPick(2, { kind: 'new', type: 'mortar', from: 0, to: 10 })).toBe(2);
+    expect(applyExtraTowerPick(0, option)).toBe(1);
+    expect(applyExtraTowerPick(2, option)).toBe(3);
+    expect(applyExtraTowerPick(2, { kind: 'new', type: 'mortar', from: 0, to: 10 })).toBe(2);
     expect(applyPick({ arrow: 90, mortar: 10 }, option)).toEqual({ arrow: 90, mortar: 10 });
     expect(applyTerrainPick(startTerrain(), option)).toEqual(startTerrain());
   });
 
   it('is mixed into the offers only when the run is given, and shows up now and then', () => {
-    for (const o of pickOffers('SX', 1, { arrow: 100 }, startTerrain())) expect(isStartTowerOption(o)).toBe(false);
+    for (const o of pickOffers('SX', 1, { arrow: 100 }, startTerrain())) expect(isExtraTowerOption(o)).toBe(false);
     let seen = 0;
     for (let i = 0; i < 80; i++) {
       const offers = pickOffers('SX' + i, 1, { arrow: 100 }, startTerrain(), { extraTowers: 0, pick: 0 });
       expect(offers).toHaveLength(3);
-      if (offers.some(isStartTowerOption)) seen++;
+      if (offers.some(isExtraTowerOption)) seen++;
     }
     expect(seen).toBeGreaterThan(5);
   });
@@ -196,38 +196,30 @@ describe('the "start with one more tower" pick', () => {
   it('is not offered any more at the most extra towers', () => {
     for (let i = 0; i < 30; i++) {
       const offers = pickOffers('MAXT' + i, 1, { arrow: 100 }, startTerrain(), { extraTowers: CONFIG.roguelike.maxExtraTowers, pick: 0 });
-      expect(offers.some(isStartTowerOption)).toBe(false);
+      expect(offers.some(isExtraTowerOption)).toBe(false);
     }
   });
 
-  it('the next stage starts with one more tower in the tray, and every later stage too', () => {
-    const { app, card } = clearedWithStartTower('ST1');
+  it('every wave then gives one more tower, in every later stage too', () => {
+    const { app, card } = clearedWithExtraTower('ST1');
     expect(choosePick(app, card)).toBe(true);
     expect(app.state.extraTowers).toBe(1);
-    expect(app.state.tray).toHaveLength(CONFIG.roguelike.startingTowers + 1);
-    // Another stage on: the extra tower is still there (taken from the pick screen of stage 2)
-    const state = app.state;
-    state.phase = 'stagecleared';
-    state.wavesSurvived = state.wave - 1;
-    choosePick(app, offersFor(app.state)[0]);
-    expect(app.state.extraTowers).toBeGreaterThanOrEqual(1);
-    expect(app.state.tray).toHaveLength(CONFIG.roguelike.startingTowers + app.state.extraTowers);
+    // The stage still starts with the normal number
+    expect(app.state.tray).toHaveLength(CONFIG.roguelike.startingTowers);
+    expect(towersPerWaveOf(app.state)).toBe(CONFIG.roguelike.towersPerWave + 1);
   });
 
-  it('the extra towers come from the draw pool, like the first four', () => {
-    // A pick that leaves the pool alone (terrain or start tower), so the pool stays Mortar only
-    let app = null;
-    let card = null;
-    for (let i = 0; i < 60 && !card; i++) {
-      app = clearedStage('ST2-' + i);
-      app.state.pool = { mortar: 100 };
-      app.state.extraTowers = 2;
-      card = offersFor(app.state).find((o) => o.kind === 'tiles' || o.kind === 'boost' || isStartTowerOption(o));
-    }
-    expect(card).toBeTruthy();
-    choosePick(app, card);
-    expect(app.state.tray).toHaveLength(CONFIG.roguelike.startingTowers + app.state.extraTowers);
-    expect(app.state.tray.every((id) => id === 'mortar')).toBe(true);
+  it('the towers after a wave come from the draw pool, the extra ones too', () => {
+    const app = createApp();
+    beginRun(app, MODE.ROGUELIKE, 'ST2');
+    const state = app.state;
+    state.pool = { mortar: 100 };
+    state.extraTowers = 2;
+    state.tray = [];
+    startWave(state);
+    for (let i = 0; i < 20000 && state.phase === 'enemy'; i++) step(state, 0.05);
+    expect(state.phase).toBe('build');
+    expect(state.tray).toEqual(new Array(CONFIG.roguelike.towersPerWave + 2).fill('mortar'));
   });
 
   it('twice picked gives 2 extra, and a run starts with none (endless mode too)', () => {
@@ -242,11 +234,11 @@ describe('the "start with one more tower" pick', () => {
 
   it('with 3 picks in a row the same card can be taken more than once', () => {
     // Find a run where the first pick offers the start tower card; take it, then look at the second pick
-    const { app, card } = clearedWithStartTower('ST4', BOSS * 6);
+    const { app, card } = clearedWithExtraTower('ST4', BOSS * 6);
     expect(choosePick(app, card)).toBe(true);
     expect(app.state.extraTowers).toBe(1);
     const second = offersFor(app.state);
-    // (the start tower card now says 3 -> 4, if it is offered at all)
-    for (const o of second.filter(isStartTowerOption)) expect(o).toEqual({ kind: 'towers', from: 3, to: 4 });
+    // (the card now says 3 -> 4, if it is offered at all)
+    for (const o of second.filter(isExtraTowerOption)) expect(o).toEqual({ kind: 'towers', from: 3, to: 4 });
   });
 });

@@ -16,8 +16,8 @@
 //   { kind: 'rocks', terrain: 'rock', from: 0, to: 3 }  3 more rock tiles on every later map
 // (`from` and `to` are the number of tiles, or the strength level, before and after. For rocks
 // they count the extra rock tiles.)
-//   { kind: 'towers', from: 2, to: 3 }                   every stage starts with one more tower
-//                                                         (`from` and `to` = how many starting towers)
+//   { kind: 'towers', from: 2, to: 3 }                   every wave gives one more tower
+//                                                         (`from` and `to` = towers per wave)
 // The terrain of a run is { counts: { buff, water, lava }, boost: { buff, water, lava }, rocks }
 // (grid.js).
 
@@ -59,14 +59,14 @@ export function isTerrainOption(option) {
 }
 
 // Is this the "start with one more tower" option? (It changes neither the pool nor the terrain.)
-export function isStartTowerOption(option) {
+export function isExtraTowerOption(option) {
   return option.kind === 'towers';
 }
 
 // The pool after taking `option`. The pool you give is not changed. A terrain option leaves the
 // pool as it is.
 export function applyPick(pool, option) {
-  if (isTerrainOption(option) || isStartTowerOption(option)) return { ...pool };
+  if (isTerrainOption(option) || isExtraTowerOption(option)) return { ...pool };
   return poolWith(pool, option.type, option.to);
 }
 
@@ -100,15 +100,15 @@ export function allowedTerrainOptions(terrain) {
 }
 
 // The start-tower option, if another one is allowed: `extra` = the towers picked so far.
-export function allowedStartTowerOptions(extra) {
+export function allowedExtraTowerOptions(extra) {
   if (extra >= CONFIG.roguelike.maxExtraTowers) return [];
-  const from = CONFIG.roguelike.startingTowers + extra;
+  const from = CONFIG.roguelike.towersPerWave + extra;
   return [{ kind: 'towers', from, to: from + 1 }];
 }
 
 // The number of extra starting towers after taking `option` (unchanged for any other option).
-export function applyStartTowerPick(extra, option) {
-  return isStartTowerOption(option) ? extra + 1 : extra;
+export function applyExtraTowerPick(extra, option) {
+  return isExtraTowerOption(option) ? extra + 1 : extra;
 }
 
 // How many picks a cleared stage gives (always at least 1): the damage dealt to the bonus enemy
@@ -186,12 +186,12 @@ export function allowedOptions(pool) {
 // different options drawn at random from the allowed ones. The same run, stage, pool and terrain
 // always give the same options (so Restart replays them), and there is no skip or reroll.
 // Without `terrain` only tower options are offered; with it, terrain options are mixed in.
-// `run` (optional) = { extraTowers, pick }: with it the "one more starting tower" option is mixed
+// `run` (optional) = { extraTowers, pick }: with it the "one more tower per wave" option is mixed
 // in too, and `pick` (0 = the first pick of the stage, 1 = the second ...) gives each pick of a
 // stage its own offers.
 export function pickOffers(runSeed, stage, pool, terrain = null, run = null) {
   let options = terrain ? [...allowedOptions(pool), ...allowedTerrainOptions(terrain)] : allowedOptions(pool);
-  if (run) options = [...options, ...allowedStartTowerOptions(run.extraTowers)];
+  if (run) options = [...options, ...allowedExtraTowerOptions(run.extraTowers)];
   const rng = makeRng(runSeed + '#picks#' + stage + (run && run.pick > 0 ? '#' + run.pick : ''));
   // Shuffle (Fisher-Yates), then take the first few
   for (let i = options.length - 1; i > 0; i--) {
