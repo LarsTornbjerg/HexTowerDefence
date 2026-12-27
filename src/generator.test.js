@@ -42,34 +42,38 @@ describe('generateMap', () => {
     }
   });
 
-  it('puts the first spawn point on the top edge, on normal ground', () => {
+  it('puts the first spawn point in the top rows, on normal ground', () => {
     for (const map of MAPS) {
-      expect(map.spawns[0].row).toBe(0);
-      expect(map.tiles[0][map.spawns[0].col]).toBe(TILE.NORMAL);
+      expect(map.spawns[0].row).toBeLessThan(CONFIG.generator.spread.startRows);
+      expect(map.tiles[map.spawns[0].row][map.spawns[0].col]).toBe(TILE.NORMAL);
     }
   });
 
-  it('has 3 spawn points on the map edge, on normal ground, no two on the same tile (M3)', () => {
+  it('has 3 spawn points, on normal ground, no two on the same tile (M3)', () => {
     for (const map of MAPS) {
       expect(map.spawns).toHaveLength(CONFIG.generator.spread.count);
       const keys = new Set(map.spawns.map((s) => s.col + ',' + s.row));
       expect(keys.size).toBe(3);
       for (const s of map.spawns) {
-        const onEdge = s.col === 0 || s.row === 0 || s.col === CONFIG.mapCols - 1 || s.row === CONFIG.mapRows - 1;
-        expect(onEdge).toBe(true);
         expect(map.tiles[s.row][s.col]).toBe(TILE.NORMAL);
       }
     }
   });
 
-  it('only puts spawn points in the top half of the map (balance pass)', () => {
+  it('only puts spawn points in the top 3 rows', () => {
+    expect(CONFIG.generator.spread.startRows).toBe(3);
     for (const map of MAPS) {
-      for (const s of map.spawns) expect(s.row).toBeLessThanOrEqual(CONFIG.generator.spread.lastRow);
-      expect(CONFIG.generator.spread.lastRow).toBe(CONFIG.mapRows / 2 - 1);
+      for (const s of map.spawns) expect(s.row).toBeLessThan(3);
     }
   });
 
-  it('keeps every spawn point at least 4 tiles from the others and 7 from the castle', () => {
+  it('spreads the first spawn point over every column and every top row', () => {
+    const maps = Array.from({ length: 100 }, (_, i) => generateMap('SPREAD' + i));
+    expect(new Set(maps.map((m) => m.spawns[0].col)).size).toBe(CONFIG.mapCols);
+    expect(new Set(maps.map((m) => m.spawns[0].row)).size).toBe(3);
+  });
+
+  it('keeps every spawn point at least 3 tiles from the others and 7 from the castle', () => {
     for (const map of MAPS) {
       for (let i = 0; i < map.spawns.length; i++) {
         const a = map.spawns[i];
@@ -78,7 +82,7 @@ describe('generateMap', () => {
         );
         for (let j = i + 1; j < map.spawns.length; j++) {
           const b = map.spawns[j];
-          expect(distance(a.col, a.row, b.col, b.row)).toBeGreaterThanOrEqual(CONFIG.generator.spread.minDistance);
+          expect(distance(a.col, a.row, b.col, b.row)).toBeGreaterThanOrEqual(CONFIG.generator.spread.startDistance);
         }
       }
     }
@@ -185,8 +189,9 @@ describe('validateMap', () => {
   }
 
   it('rejects a route that is too short (not enough to extend)', () => {
-    const problems = validateMap(openMap());
-    expect(problems.some((p) => p.includes('starting route'))).toBe(true);
+    const map = openMap();
+    map.spawns = [{ col: 3, row: 3 }]; // 8 steps from the castle
+    expect(validateMap(map).some((p) => p.includes('starting route'))).toBe(true);
   });
 
   it('rejects a map with fewer spawn points than the schedule needs', () => {
@@ -200,10 +205,10 @@ describe('validateMap', () => {
     expect(validateMap(map).some((p) => p.includes('too close'))).toBe(true);
   });
 
-  it('rejects a spawn point in the bottom half of the map', () => {
+  it('rejects a spawn point below the top rows', () => {
     const map = openMap();
     map.spawns = [{ col: 3, row: 0 }, { col: 0, row: 8 }, { col: 6, row: 3 }];
-    expect(validateMap(map).some((p) => p.includes('not in the top half'))).toBe(true);
+    expect(validateMap(map).some((p) => p.includes('not in the top rows'))).toBe(true);
   });
 
   it('rejects a map where the spawn cannot reach the castle', () => {

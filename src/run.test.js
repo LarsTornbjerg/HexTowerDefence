@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
 import { createGameState, placeTower } from './towers.js';
 import { MODE, createApp, spawnCountFor, showsSpawnsButton, startRun, beginRun, restartRun, leaveRun } from './run.js';
+import { withFarthestCastle } from './generator.js';
 
 describe('the app starts on the main menu', () => {
   it('shows the menu and has no run going', () => {
@@ -36,7 +37,7 @@ describe('the mode setting', () => {
   it('roguelike mode starts on stage 1: its own map (1 buff, 1 water, 1 lava) with 1 spawn point', () => {
     const roguelike = startRun(MODE.ROGUELIKE, 'MENU2', 3);
     expect(roguelike.map.seed).toBe('MENU2');
-    expect(roguelike.map.castle).toEqual({ col: 3, row: 11 });
+    expect(roguelike.map.castle).toEqual(withFarthestCastle(roguelike.map).castle);
     expect(roguelike.map.spawns).toHaveLength(1);
     expect(roguelike.stage).toBe(1);
     // (the terrain counts are tested in terrain-picks.test.js)

@@ -53,7 +53,7 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 
 ## The castle
 
-- Every map starts with the castle already on it, **as far from the spawn points as possible**: the tile where the nearest spawn point has the longest way to it. It needs grass, with no rock, water or lava next to it.
+- Every map starts with the castle already on it, **as far from the spawn points as possible**: the tile where the nearest spawn point has the longest way to it. It needs grass, with no water or lava next to it (rock is fine).
 - The castle never moves. A spawn point added during a stage does not move it either.
 - The rule is `withFarthestCastle` in `src/generator.js`; tests are in `src/castle.test.js`.
 
@@ -75,7 +75,7 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 
 ## Spawn points (M3, rebalanced)
 
-- The map has 3 spawn points, all in the top half of the map and all marked from the start. In each wave only some of them send Grunts, and which ones changes from wave to wave.
+- The map has 3 spawn points, all in the top 3 rows of the map and all marked from the start. In each wave only some of them send Grunts, and which ones changes from wave to wave.
 - Wave 1 always uses the first spawn point. After that the choice is random but comes from the map's seed, and it is never the same as the wave before. **Restart** replays the same order.
 - Waves 1-5: 1 spawn point attacks. Waves 6-11: 2 at once. Wave 12 and later: all 3 (`spawnSchedule` in `src/config.js`).
 - The spawn points that attack this wave show a bright red **S** and a bright white route with a length badge. The idle ones are dim, with a thinner grey route that is always drawn underneath the white one. The build phase shows who attacks next, so you can shape the maze for it. The line under the tray warns when more spawn points will attack at once.
@@ -114,7 +114,7 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 ## Number of spawn points
 
 - The **Spawns** button in the top bar steps through 1, 2 and 3 spawn points. It keeps the map (same seed, same terrain, same first spawn points) and restarts from wave 1, so you can compare. **New map** keeps the chosen number. The number is in the address too (`?seed=ABC123&spawns=2`).
-- A map is always made with 3 spawn points; fewer just uses the first ones (`spread.count` in `src/config.js` is the most there can be: 4 works on about 87% of seeds but is slow, 5 never fits with the current distances). The schedule (1 attacking at once, 2 from wave 6, 3 from wave 12) is capped at the number of spawn points, and the "more spawn points attack" warning only shows when there really are more.
+- A map is always made with 3 spawn points; fewer just uses the first ones (`spread.count` in `src/config.js` is the most there can be: the most the settings are tested with). The schedule (1 attacking at once, 2 from wave 6, 3 from wave 12) is capped at the number of spawn points, and the "more spawn points attack" warning only shows when there really are more.
 
 ## Balance (after the first playtest)
 
@@ -153,6 +153,7 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 ## Map generation (terrain)
 
 - Each map is built from its seed in attempts (`seed#1`, `seed#2` ...); a candidate that breaks a rule is thrown away. Rock, water and lava start near the straight line from spawn to castle (to bend the route), then buff tiles are placed near the real route, and finally the other spawn points. Shares and sizes are in `generator` in `src/config.js`.
+- A starting spawn point can be **anywhere in the top 3 rows** (`spread.startRows`), not only on the edge. Starting spawn points are at least 3 tiles apart (`startDistance`). The route the map is checked with must be at least 10 steps (`pathSteps`), from every starting spawn point.
 - Rock comes in singles and pairs. Water, lava and buff are single tiles: each has only a 3% chance (`pairChance`) of being a touching pair, which happens on about 1 map in 4. Two tiles of the same terrain never touch otherwise, and a group of more than 2 is rejected.
 - Buff tiles are rare: 4 or 5 per map (4-6% of the tiles), and at least 3 of them lie within 3 tiles of the starting route.
 - The tiles next to the castle and next to every spawn point are plain ground or buff only: no rock, water or lava, so they can't be walled in or slowed down, and towers can be built there.

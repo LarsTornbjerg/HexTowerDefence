@@ -118,9 +118,9 @@ function buildCandidate(seed, attempt, counts = null) {
 
   // The map is built as if the castle were the middle tile of the bottom row. In a game the castle
   // is then moved as far from the spawn points as it can be (withFarthestCastle below).
-  // The first spawn point is a random tile on the top edge.
+  // The first spawn point is a random tile in the top `startRows` rows.
   const castle = { col: Math.floor(cols / 2), row: rows - 1 };
-  const spawn = { col: rng.int(0, cols - 1), row: 0 };
+  const spawn = { col: rng.int(0, cols - 1), row: rng.int(0, settings.spread.startRows - 1) };
   const keepClear = new Set([
     tileIndex(castle.col, castle.row),
     tileIndex(spawn.col, spawn.row),
@@ -245,7 +245,7 @@ function buildCandidate(seed, attempt, counts = null) {
 
 // Pick the other spawn points (the first one is already chosen). Returns the whole list of
 // spawn points in the order they open, or null if no good places were found.
-// A spawn point must be: on the map edge, in the top half of the map, on normal ground with no
+// A starting spawn point must be: anywhere in the top `startRows` rows, on normal ground with no
 // rock, water or lava next to it, able to reach the castle, far enough from the castle, and far enough from
 // every other spawn point (4 tiles, see config.js).
 function pickSpawns(tiles, castle, firstSpawn, rng) {
@@ -254,10 +254,10 @@ function pickSpawns(tiles, castle, firstSpawn, rng) {
 
   const candidates = allTiles().filter(
     (t) =>
-      isEdge(t) &&
-      t.row <= settings.lastRow &&
+      t.row < settings.startRows &&
       tiles[t.row][t.col] === TILE.NORMAL &&
       field[tileIndex(t.col, t.row)] !== Infinity &&
+      field[tileIndex(t.col, t.row)] >= CONFIG.generator.pathSteps[0] &&
       !touchesHazard(tiles, t) &&
       distance(t.col, t.row, castle.col, castle.row) >= settings.minCastleDistance &&
       !(t.col === firstSpawn.col && t.row === firstSpawn.row)
@@ -268,7 +268,7 @@ function pickSpawns(tiles, castle, firstSpawn, rng) {
     const spawns = [firstSpawn];
     while (spawns.length < settings.count) {
       const options = candidates.filter((t) =>
-        spawns.every((s) => distance(t.col, t.row, s.col, s.row) >= settings.minDistance)
+        spawns.every((s) => distance(t.col, t.row, s.col, s.row) >= settings.startDistance)
       );
       if (options.length === 0) break;
       spawns.push(rng.pick(options));
@@ -279,7 +279,7 @@ function pickSpawns(tiles, castle, firstSpawn, rng) {
 }
 
 // A NEW spawn point for a map that is already being played (the enemy ability "spawn", see
-// abilities.js). It follows the same rules as the map's own spawn points (pickSpawns above): on the
+// abilities.js). It goes on the
 // map edge in the top half, on plain grass with no rock, water or lava next to it, far enough from
 // the castle and from every spawn point that is already there, and able to reach the castle (and
 // every checkpoint). The
@@ -388,15 +388,14 @@ export function validateMap(map, counts = null) {
   }
   map.spawns.forEach((s, i) => {
     if (i > 0 && field[tileIndex(s.col, s.row)] === Infinity) problems.push('no route from spawn point ' + (i + 1));
-    if (i > 0 && !isEdge(s)) problems.push('spawn point ' + (i + 1) + ' is not on the edge');
-    if (s.row > spread.lastRow) problems.push('spawn point ' + (i + 1) + ' is not in the top half');
+    if (s.row >= spread.startRows) problems.push('spawn point ' + (i + 1) + ' is not in the top rows');
     if (map.tiles[s.row][s.col] !== TILE.NORMAL) problems.push('spawn point ' + (i + 1) + ' is not on normal ground');
     if (distance(s.col, s.row, map.castle.col, map.castle.row) < spread.minCastleDistance && map.spawns.length > 1) {
       problems.push('spawn point ' + (i + 1) + ' is too close to the castle');
     }
     for (let j = i + 1; j < map.spawns.length; j++) {
       const other = map.spawns[j];
-      if (distance(s.col, s.row, other.col, other.row) < spread.minDistance) {
+      if (distance(s.col, s.row, other.col, other.row) < spread.startDistance) {
         problems.push('spawn points ' + (i + 1) + ' and ' + (j + 1) + ' are too close');
       }
     }
@@ -413,15 +412,23 @@ export function withSpawnCount(map, count) {
   return { ...map, spawns: map.spawns.slice(0, keep) };
 }
 
+// Does any tile next to `tile` hold water or lava? (Rock is allowed next to the castle.)
+function touchesWaterOrLava(tiles, tile) {
+  return neighbors(tile.col, tile.row).some((n) => {
+    const type = tiles[n.row][n.col];
+    return type === TILE.WATER || type === TILE.LAVA;
+  });
+}
+
 // The same map with the castle as far from the spawn points as it can be: the tile where the
 // NEAREST spawn point has the longest way to it (on the map without towers), and of those the one
 // that is farthest from all of them together. The castle needs plain grass with no spawn point on
-// it and no rock, water or lava next to it. Call it after withSpawnCount, so that only the spawn
+// it and no water or lava next to it (rock is fine). Call it after withSpawnCount, so that only the spawn
 // points in use count.
 export function withFarthestCastle(map) {
   let best = null;
   for (const tile of allTiles()) {
-    if (map.tiles[tile.row][tile.col] !== TILE.NORMAL || touchesHazard(map.tiles, tile)) continue;
+    if (map.tiles[tile.row][tile.col] !== TILE.NORMAL || touchesWaterOrLava(map.tiles, tile)) continue;
     if (map.spawns.some((s) => s.col === tile.col && s.row === tile.row)) continue;
     const field = computeFlowField(map.tiles, tile, new Set());
     const ways = map.spawns.map((s) => field[tileIndex(s.col, s.row)]);

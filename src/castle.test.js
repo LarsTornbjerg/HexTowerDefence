@@ -16,7 +16,7 @@ const nearestWay = (map, tile) => {
 const allowed = (map, tile) =>
   map.tiles[tile.row][tile.col] === TILE.NORMAL &&
   !map.spawns.some((s) => s.col === tile.col && s.row === tile.row) &&
-  neighbors(tile.col, tile.row).every((n) => ![TILE.ROCK, TILE.WATER, TILE.LAVA].includes(map.tiles[n.row][n.col]));
+  neighbors(tile.col, tile.row).every((n) => ![TILE.WATER, TILE.LAVA].includes(map.tiles[n.row][n.col]));
 
 describe('the castle is as far from the spawn points as possible', () => {
   for (const spawnCount of [1, 2, 3]) {
@@ -31,6 +31,13 @@ describe('the castle is as far from the spawn points as possible', () => {
       }
     });
   }
+
+  it('is at least 10 steps from every starting spawn point', () => {
+    for (let i = 0; i < 50; i++) {
+      const map = withFarthestCastle(generateMap('MIN' + i));
+      expect(nearestWay(map, map.castle)).toBeGreaterThanOrEqual(10);
+    }
+  });
 
   it('in both modes, with the routes leading to it', () => {
     for (const mode of [MODE.ROGUELIKE, MODE.ENDLESS]) {

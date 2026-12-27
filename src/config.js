@@ -58,26 +58,26 @@ export const CONFIG = {
     // and "near" means within `lineWidth` tiles of that line.
     lineBias: 0.9,
     lineWidth: 1,
-    // The cheapest route from the first spawn must take this many steps: [fewest, most]
-    pathSteps: [14, 20],
+    // The cheapest route from the first spawn must take this many steps: [fewest, most].
+    // The other starting spawn points need at least the fewest too.
+    pathSteps: [10, 20],
     // At least this many tiles must be buildable (normal or buff, not castle or spawn)
     minBuildable: 40,
     // At least `count` buff tiles must lie within `distance` tiles of the starting route
     buffNearPath: { count: 3, distance: 3 },
     // (Rock, water and lava are never placed on a tile that touches the castle or a spawn point: see generator.js)
-    // The map has `count` spawn points in total (the first one included), all on the map edge and
-    // all in the top half of the map: only rows 0 to `lastRow` (rows 0 to 5 of 12).
-    // They are at least `minDistance` tiles from each other and at least `minCastleDistance`
-    // tiles from the castle, so no route is trivially short. (The GDD said 5 tiles apart, but
-    // in the top half of a 7-wide map only 2 layouts fit that AND stay 7 from the castle, so it
-    // is 4 now.)
+    // The map has `count` spawn points in total (the first one included). Those the map starts
+    // with may be anywhere in the top `startRows` rows, at least `startDistance` tiles from each
+    // other. (With 4 tiles apart, three of them hardly fit in 3 rows and always took the same
+    // columns.) A spawn point added later (the enemy ability) goes on the map edge in rows 0 to
+    // `lastRow`, at least `minDistance` tiles from the others. All of them are at least
+    // `minCastleDistance` tiles from the castle the map is built around.
     // `tries` = how many times we pick new places before we give the terrain up.
     // `spawnSchedule` (below) says how many of them send Grunts in each wave.
     // `count` is also the MOST spawn points the player can choose with the "Spawns" button: a map
     // is always made with `count` of them, and a smaller choice just uses the first ones (so the
-    // terrain stays the same). More than 3 hardly fits (4 works on ~87% of seeds but is slow, 5
-    // never fits with these distances).
-    spread: { count: 3, lastRow: 5, minDistance: 4, minCastleDistance: 7, tries: 40 },
+    // terrain stays the same).
+    spread: { count: 3, startRows: 3, startDistance: 3, lastRow: 5, minDistance: 4, minCastleDistance: 7, tries: 40 },
   },
 
   // --- Which spawn points send Grunts (M3, balance pass) ---
