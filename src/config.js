@@ -143,10 +143,11 @@ export const CONFIG = {
     // The pick after each stage (M7, GDD: Tower draw upgrades): `offers` different options are
     // shown and the player takes one. A new tower joins the pool with `pickStep` per cent, and a
     // tower already in the pool gains `pickStep` percentage points. Only the types in
-    // `pickTypes` can be offered (Frost stays out, like in the normal draw).
+    // `pickTypes` can be offered. Only Arrow for now: the variants (Mortar, Buffing, Stun, Lure,
+    // Water) are never offered, so they are never drawn in this mode. Add their ids to bring them back.
     offers: 3,
     pickStep: 10,
-    pickTypes: ['arrow', 'mortar', 'buffing', 'stun', 'lure', 'water'],
+    pickTypes: ['arrow'],
     // Terrain picks (the pick screen also offers these, mixed in with the towers above).
     // `startTiles` = how many buff, water and lava tiles every map of a run has to begin with
     // (rock has its own share, rockShare). A "more tiles" pick adds `tileStep`
@@ -168,6 +169,13 @@ export const CONFIG = {
     // The "more towers" pick: every wave gives CONFIG.roguelike.towersPerWave towers plus one more
     // for each time it was picked (drawn from the draw pool), up to `maxExtraTowers`.
     maxExtraTowers: 4,
+    // The "tower damage" pick: every tower does `damageStep` per cent more damage for the rest of
+    // the run. The picks add up (10%, 20%, 30% ...), with no limit.
+    damageStep: 10,
+    // The "checkpoint" pick: every later map starts with one more checkpoint (on top of
+    // enemyAbilities.checkpoint.atStart), up to `maxExtraCheckpoints` more. Every order of the
+    // checkpoints is tried to find the route, so keep the total small.
+    maxExtraCheckpoints: 3,
     // The bonus wave decides how many picks a cleared stage gives (the player always gets 1).
     // The damage the towers deal to the bonus enemy is compared with the boss's full health in that
     // stage: at least `times` x that gives `picks` picks. The highest tier reached counts.

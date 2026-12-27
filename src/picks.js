@@ -18,6 +18,11 @@
 // they count the extra rock tiles.)
 //   { kind: 'towers', from: 2, to: 3 }                   every wave gives one more tower
 //                                                         (`from` and `to` = towers per wave)
+// And two more upgrades for the rest of the run:
+//   { kind: 'damage', from: 0, to: 10 }                   all towers do 10% more damage
+//                                                         (`from` and `to` = the bonus in %)
+//   { kind: 'checkpoint', from: 1, to: 2 }                one more checkpoint on every later map
+//                                                         (`from` and `to` = checkpoints per map)
 // The terrain of a run is { counts: { buff, water, lava }, boost: { buff, water, lava }, rocks }
 // (grid.js).
 
@@ -63,10 +68,15 @@ export function isExtraTowerOption(option) {
   return option.kind === 'towers';
 }
 
-// The pool after taking `option`. The pool you give is not changed. A terrain option leaves the
-// pool as it is.
+// Is this option about a tower type ('new' or 'more'), so that it changes the pool?
+export function isPoolOption(option) {
+  return option.kind === 'new' || option.kind === 'more';
+}
+
+// The pool after taking `option`. The pool you give is not changed. Any option that is not about a
+// tower type leaves the pool as it is.
 export function applyPick(pool, option) {
-  if (isTerrainOption(option) || isExtraTowerOption(option)) return { ...pool };
+  if (!isPoolOption(option)) return { ...pool };
   return poolWith(pool, option.type, option.to);
 }
 
@@ -109,6 +119,33 @@ export function allowedExtraTowerOptions(extra) {
 // The number of extra starting towers after taking `option` (unchanged for any other option).
 export function applyExtraTowerPick(extra, option) {
   return isExtraTowerOption(option) ? extra + 1 : extra;
+}
+
+// The tower damage option: `picks` = how many times it was taken so far. Always allowed.
+export function allowedDamageOptions(picks) {
+  const step = CONFIG.roguelike.damageStep;
+  return [{ kind: 'damage', from: picks * step, to: (picks + 1) * step }];
+}
+
+// What every tower's damage is multiplied by after `picks` damage picks (2 picks = 1.2).
+export function damageBonusFactor(picks) {
+  return 1 + (picks * CONFIG.roguelike.damageStep) / 100;
+}
+
+// The checkpoint option, if another one is allowed: `extra` = the checkpoints picked so far.
+export function allowedCheckpointOptions(extra) {
+  if (extra >= CONFIG.roguelike.maxExtraCheckpoints) return [];
+  const from = CONFIG.enemyAbilities.checkpoint.atStart + extra;
+  return [{ kind: 'checkpoint', from, to: from + 1 }];
+}
+
+// The numbers of damage picks and extra checkpoints after taking `option`.
+export function applyDamagePick(picks, option) {
+  return option.kind === 'damage' ? picks + 1 : picks;
+}
+
+export function applyCheckpointPick(extra, option) {
+  return option.kind === 'checkpoint' ? extra + 1 : extra;
 }
 
 // How many picks a cleared stage gives (always at least 1): the damage dealt to the bonus enemy
@@ -186,12 +223,19 @@ export function allowedOptions(pool) {
 // different options drawn at random from the allowed ones. The same run, stage, pool and terrain
 // always give the same options (so Restart replays them), and there is no skip or reroll.
 // Without `terrain` only tower options are offered; with it, terrain options are mixed in.
-// `run` (optional) = { extraTowers, pick }: with it the "one more tower per wave" option is mixed
-// in too, and `pick` (0 = the first pick of the stage, 1 = the second ...) gives each pick of a
+// `run` (optional) = { extraTowers, damagePicks, extraCheckpoints, pick }: with it the "one more
+// tower per wave", "tower damage" and "checkpoint" options are mixed in too, and `pick` (0 = the first pick of the stage, 1 = the second ...) gives each pick of a
 // stage its own offers.
 export function pickOffers(runSeed, stage, pool, terrain = null, run = null) {
   let options = terrain ? [...allowedOptions(pool), ...allowedTerrainOptions(terrain)] : allowedOptions(pool);
-  if (run) options = [...options, ...allowedExtraTowerOptions(run.extraTowers)];
+  if (run) {
+    options = [
+      ...options,
+      ...allowedExtraTowerOptions(run.extraTowers),
+      ...allowedDamageOptions(run.damagePicks || 0),
+      ...allowedCheckpointOptions(run.extraCheckpoints || 0),
+    ];
+  }
   const rng = makeRng(runSeed + '#picks#' + stage + (run && run.pick > 0 ? '#' + run.pick : ''));
   // Shuffle (Fisher-Yates), then take the first few
   for (let i = options.length - 1; i > 0; i--) {

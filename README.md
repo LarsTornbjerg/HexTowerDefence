@@ -47,7 +47,9 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 
 - After every cleared stage the **pick screen** shows **3 different options** and the player taps one; there is no skip and no reroll. The next stage starts at once.
 - Two kinds of option: **a new tower** joins the draw pool at 10%, or **a tower already in the pool** gains 10 percentage points (never above 100%). The other types share what is left in proportion, so the pool always adds up to exactly 100 (whole per cents, rounded with the largest remainder; a type that would round to 0% leaves the pool). Example: Mortar, then Stun, then Mortar again gives Arrow 72%, Mortar 19%, Stun 9%.
-- Arrow, Mortar, Buffing, Stun, Lure and Water can be offered; Frost stays out (`CONFIG.roguelike.pickTypes`, `pickStep` and `offers`).
+- **Tower variants are off:** only Arrow is in `CONFIG.roguelike.pickTypes`, so Mortar, Buffing, Stun, Lure and Water are never offered and never drawn in Play mode (add their ids to bring them back). Endless mode keeps its fixed mix.
+- **Tower damage** card: all towers do 10% more damage for the rest of the run (`damageStep`). The picks add up (Arrow 10, 11, 12 ...), with no limit.
+- **Checkpoint** card: every later map starts with one more checkpoint, up to 3 extra, so at most 4 (`maxExtraCheckpoints`). If the enemy's checkpoint ability is switched on again, check the speed of the route search: it tries every order of the checkpoints.
 - The options are drawn from the run seed and the stage number, so the same run with the same picks always gets the same offers (Restart replays them). The starting towers of a new stage and the towers after each wave are drawn from the pool.
 - Each option shows the tower, the change in its chance (for example Mortar 0% -> 10%) and the current pool under the options. The logic is in `src/picks.js` (pool, offers) and `choosePick` in `src/run.js`; tests are in `src/picks.test.js`.
 

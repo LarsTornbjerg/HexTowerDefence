@@ -14,7 +14,9 @@ import { randomSeed } from './rng.js';
 import { createGameState } from './towers.js';
 import { startTerrain } from './grid.js';
 import { placeStartCheckpoints } from './abilities.js';
-import { pickOffers, isOffered, applyPick, applyTerrainPick, applyExtraTowerPick } from './picks.js';
+import {
+  pickOffers, isOffered, applyPick, applyTerrainPick, applyExtraTowerPick, applyDamagePick, applyCheckpointPick,
+} from './picks.js';
 
 export const MODE = { ROGUELIKE: 'roguelike', ENDLESS: 'endless' };
 
@@ -92,8 +94,8 @@ export function beginRun(app, mode, seed, chosenSpawnCount) {
 }
 
 // The options of the pick screen after the stage that was just cleared (GDD: Tower draw upgrades).
-// Empty unless a roguelike stage is cleared. Tower options, terrain options and the "one more
-// starting tower" option are mixed. A stage can give several picks (the bonus wave decides, see
+// Empty unless a roguelike stage is cleared. Tower options, terrain options and the upgrades (one
+// more tower per wave, tower damage, one more checkpoint) are mixed. A stage can give several picks (the bonus wave decides, see
 // picksFor in picks.js): each one has its own offers, based on what was taken before it.
 export function offersFor(state) {
   if (!state || state.mode !== MODE.ROGUELIKE || state.phase !== 'stagecleared') return [];
@@ -102,11 +104,12 @@ export function offersFor(state) {
 
 // What the pick offers need to know about the run besides the pool and the terrain.
 function runOf(state) {
-  return { extraTowers: state.extraTowers, pick: state.picksTaken };
+  const { extraTowers, damagePicks, extraCheckpoints, picksTaken: pick } = state;
+  return { extraTowers, damagePicks, extraCheckpoints, pick };
 }
 
-// The player takes `option` on the pick screen: it changes the draw pool, the terrain of the later
-// maps or the number of starting towers. When that was the last pick of the stage (the stage gave
+// The player takes `option` on the pick screen: it changes the draw pool, the terrain or the
+// checkpoints of the later maps, the towers per wave or the tower damage. When that was the last pick of the stage (the stage gave
 // `picksTotal`), the next stage starts; otherwise the pick screen stays with the next set of offers.
 // Refused (returns false) if the stage is not cleared or the option was not offered.
 export function choosePick(app, option) {
@@ -116,6 +119,8 @@ export function choosePick(app, option) {
   old.pool = applyPick(old.pool, option);
   old.map = { ...old.map, terrain: applyTerrainPick(old.map.terrain, option) };
   old.extraTowers = applyExtraTowerPick(old.extraTowers, option);
+  old.damagePicks = applyDamagePick(old.damagePicks, option);
+  old.extraCheckpoints = applyCheckpointPick(old.extraCheckpoints, option);
   old.picksTaken += 1;
   if (old.picksTaken < old.picksTotal) return true; // more picks to come
   return nextStage(app);
@@ -140,6 +145,8 @@ export function nextStage(app, terrain = app.state && app.state.map.terrain) {
     castleHp: old.castleHp,
     pool: old.pool, // the draw pool is carried over, with the picks already added
     extraTowers: old.extraTowers, // so is the number of extra towers per wave
+    damagePicks: old.damagePicks, // ... the tower damage picks
+    extraCheckpoints: old.extraCheckpoints, // ... and the extra checkpoints
   });
   placeStartCheckpoints(app.state);
   return true;

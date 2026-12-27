@@ -12,6 +12,9 @@ import { MODE, createApp, beginRun, choosePick, offersFor, restartRun } from './
 
 // A roguelike run that has just cleared its stage. `damage` = the damage the towers dealt to the bonus
 // enemy (set while the bonus wave runs, because every bonus wave starts counting from zero).
+// The game only offers Arrow now; these tests still cover the picks of every tower type
+CONFIG.roguelike.pickTypes = ['arrow', 'mortar', 'buffing', 'stun', 'lure', 'water'];
+
 function clearedStage(seed, damage = 0) {
   const app = createApp();
   beginRun(app, MODE.ROGUELIKE, seed, 3);

@@ -11,6 +11,8 @@
 //   runSeed = the seed of the whole run; in roguelike mode every stage's map seed comes from it
 //   extraTowers = roguelike: how many towers more than CONFIG.roguelike.towersPerWave every wave gives
 //            (the "start with more towers" pick), 0 in endless mode
+//   damagePicks, extraCheckpoints = roguelike: how often the "tower damage" and "checkpoint" picks
+//            were taken in this run, 0 in endless mode
 //   picksTotal, picksTaken = roguelike: how many picks the cleared stage gives (the bonus wave
 //            decides, see picks.js picksFor) and how many have been taken so far
 //   pool   = the draw pool (type id -> chance in %) the towers after each wave are drawn from in
@@ -40,7 +42,7 @@ import { typeOf, attacks, needsWater, sortTray, drawTowerTypes } from './towerty
 // `mode` is 'endless' (one map, endless waves) or 'roguelike' (see run.js). In roguelike mode
 // every spawn point attacks in every wave (see spawns.js) and a stage ends after 10 waves.
 // `carry` = what a new stage takes over from the one before (run.js): { stage, wave,
-// wavesSurvived, castleHp, runSeed, pool, extraTowers }. A new run takes nothing over.
+// wavesSurvived, castleHp, runSeed, pool, extraTowers, damagePicks, extraCheckpoints }. A new run takes nothing over.
 export function createGameState(map, mode = 'endless', carry = {}) {
   setMapRows(map.tiles.length);
   const wave = carry.wave ?? 1;
@@ -53,6 +55,8 @@ export function createGameState(map, mode = 'endless', carry = {}) {
     runSeed: carry.runSeed ?? map.seed,
     pool,
     extraTowers,
+    damagePicks: mode === 'roguelike' ? (carry.damagePicks ?? 0) : 0,
+    extraCheckpoints: mode === 'roguelike' ? (carry.extraCheckpoints ?? 0) : 0,
     picksTotal: 1,
     picksTaken: 0,
     bossHealth: 0, // the full health of the boss of the stage that was cleared (set when it is cleared)

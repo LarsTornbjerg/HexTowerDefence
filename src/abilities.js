@@ -82,11 +82,13 @@ function awayFromRoutes(state, tiles) {
   return tiles.filter((_, i) => far[i] >= wanted);
 }
 
-// The checkpoints a new stage map starts with (roguelike mode): `checkpoint.atStart` of them, placed
+// The checkpoints a new stage map starts with (roguelike mode): `checkpoint.atStart` of them plus
+// one for every "checkpoint" pick of the run, placed
 // like the ability places them, away from the enemy routes. The same map seed gives the same tiles.
 export function placeStartCheckpoints(state) {
   const rng = makeRng((state.map.seed || '') + '#startcheckpoint');
-  for (let i = 0; i < CONFIG.enemyAbilities.checkpoint.atStart; i++) {
+  const count = CONFIG.enemyAbilities.checkpoint.atStart + (state.extraCheckpoints || 0);
+  for (let i = 0; i < count; i++) {
     const options = checkpointTiles(state);
     if (options.length === 0) return; // no room
     state.map = withCheckpoint(state, rng.pick(awayFromRoutes(state, options)));

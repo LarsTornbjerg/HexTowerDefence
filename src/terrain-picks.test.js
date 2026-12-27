@@ -14,6 +14,9 @@ import {
 import { MODE, createApp, beginRun, choosePick, offersFor, restartRun, nextStage } from './run.js';
 
 // How many tiles of one terrain a map has
+// The game only offers Arrow now; these tests still cover the picks of every tower type
+CONFIG.roguelike.pickTypes = ['arrow', 'mortar', 'buffing', 'stun', 'lure', 'water'];
+
 function count(map, type) {
   return map.tiles.flat().filter((t) => t === type).length;
 }

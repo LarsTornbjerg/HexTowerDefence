@@ -20,6 +20,7 @@ import { pickSpawnsFor, pickBonusSpawn, isBossWave } from './spawns.js';
 import { useEnemyAbility } from './abilities.js';
 import { typeOf, attacks, drawTowerTypes, levelFactor } from './towertypes.js';
 import { damageMultiplier, slowAt } from './effects.js';
+import { damageBonusFactor } from './picks.js';
 
 // --- Numbers that depend on the wave -------------------------------------------
 
@@ -407,7 +408,8 @@ function fireTowers(state, dt) {
     // Shoot: the hit lands at once, and a short line is drawn for a moment.
     // A Buffing tower next to this one makes the shot stronger, and so does a higher level
     // (level 2 = x1.5, level 3 = x2). The two multiply.
-    const damage = type.damage * damageMultiplier(state, tile) * levelFactor(levelOfIndex(state, index));
+    const damage = type.damage * damageMultiplier(state, tile) * levelFactor(levelOfIndex(state, index)) *
+      damageBonusFactor(state.damagePicks); // the "tower damage" picks of the run
     state.shots.push({ from: tile, at: enemyPosition(target), age: 0, type: id });
 
     // A single target, or (Mortar) the target and every Grunt within `splash` tiles of it

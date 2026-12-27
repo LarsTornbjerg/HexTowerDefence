@@ -7,6 +7,9 @@ import { startWave, step } from './combat.js';
 import { allowedOptions, pickOffers, applyPick, isOffered } from './picks.js';
 import { MODE, createApp, beginRun, nextStage, choosePick, offersFor, restartRun } from './run.js';
 
+// The game only offers Arrow now; these tests still cover the picks of every tower type
+CONFIG.roguelike.pickTypes = ['arrow', 'mortar', 'buffing', 'stun', 'lure', 'water'];
+
 const total = (pool) => Object.values(pool).reduce((sum, v) => sum + v, 0);
 
 // Take the option for `type` from the options that are allowed with this pool

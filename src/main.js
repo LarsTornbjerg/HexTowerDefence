@@ -16,7 +16,7 @@ import { startWave, toggleSpeed, advance, bossNotice, bossHealth } from './comba
 import { spawnNotice } from './spawns.js';
 import { toggleCheckpointOrder } from './abilities.js';
 import { towerTypeAt, levelAt } from './towers.js';
-import { typeOf } from './towertypes.js';
+import { typeOf, attacks } from './towertypes.js';
 import { tileKind, tileDescription } from './grid.js';
 import { isTerrainOption, isExtraTowerOption, describeTerrainOption, bonusProgress } from './picks.js';
 
@@ -229,7 +229,8 @@ function updateUi() {
   if (shownType) {
     // A tower on the map (selected, or picked up) also says which level it is
     const levelTile = view.drag ? view.drag.fromTile : view.selectedTower;
-    trayHint.textContent = typeOf(shownType).description + (levelTile ? ' ' + levelText(levelAt(state, levelTile), shownType) : '');
+    trayHint.textContent = typeOf(shownType).description + (levelTile ? ' ' + levelText(levelAt(state, levelTile), shownType) : '') +
+      (state.damagePicks > 0 && attacks(shownType) ? ' Damage +' + state.damagePicks * CONFIG.roguelike.damageStep + '% from picks.' : '');
   } else if (view.infoTile) {
     // A tapped tile without a tower: what that kind of tile does (any phase)
     const kind = tileKind(state.map, view.infoTile.col, view.infoTile.row);
@@ -319,13 +320,13 @@ function makeTileIcon(terrain) {
   const icon = document.createElement('span');
   icon.className = 'tower-icon shape-hexagon tile-icon';
   icon.style.background = CONFIG.colors[terrain];
-  icon.textContent = { buff: '+', water: '~', lava: '^', rock: '' }[terrain];
+  icon.textContent = { buff: '+', water: '~', lava: '^', rock: '', checkpoint: '\u2691' }[terrain];
   return icon;
 }
 
 // A small tower icon, the same look as in the tray: the type's picture (Arrow) or its shape,
 // colour and letter
-// (`letter` replaces the type's own letter, for the "more starting towers" card)
+// (`letter` replaces the type's own letter, for the "more towers" and "tower damage" cards)
 function makeIcon(id, letter = null) {
   const type = typeOf(id);
   const icon = document.createElement('span');
@@ -343,7 +344,7 @@ function makeIcon(id, letter = null) {
 // for example "Mortar 0% -> 10%") and the current draw pool under them. Only rebuilt when the
 // stage or the pool changes, so a tap is never lost to a rebuild.
 function showPick() {
-  const key = state.runSeed + ':' + state.stage + ':' + state.picksTaken + ':' + state.extraTowers + JSON.stringify(state.pool) + JSON.stringify(state.map.terrain);
+  const key = state.runSeed + ':' + state.stage + ':' + state.picksTaken + ':' + state.extraTowers + ':' + state.damagePicks + ':' + state.extraCheckpoints + JSON.stringify(state.pool) + JSON.stringify(state.map.terrain);
   if (pickOptionsEl.dataset.key === key) return;
   pickOptionsEl.dataset.key = key;
 
@@ -360,6 +361,14 @@ function showPick() {
       card.appendChild(makeIcon('arrow', '+'));
       text.children[0].textContent = 'Towers per wave ' + option.from + ' \u2192 ' + option.to;
       text.children[1].textContent = 'One more tower after every wave';
+    } else if (option.kind === 'damage') {
+      card.appendChild(makeIcon('arrow', '%'));
+      text.children[0].textContent = 'Damage +' + option.from + '% \u2192 +' + option.to + '%';
+      text.children[1].textContent = 'All towers, for the rest of the run';
+    } else if (option.kind === 'checkpoint') {
+      card.appendChild(makeTileIcon('checkpoint'));
+      text.children[0].textContent = 'Checkpoints ' + option.from + ' \u2192 ' + option.to;
+      text.children[1].textContent = 'One more on every new map';
     } else if (isTerrainOption(option)) {
       // Terrain: one more tile on the later maps, or a stronger tile
       const words = describeTerrainOption(option);
@@ -387,7 +396,8 @@ function showPick() {
     poolListEl.appendChild(entry);
   }
 
-  startTowersEl.textContent = 'Every wave gives ' + (CONFIG.roguelike.towersPerWave + state.extraTowers) + ' towers';
+  startTowersEl.textContent = 'Every wave gives ' + (CONFIG.roguelike.towersPerWave + state.extraTowers) + ' towers' +
+    (state.damagePicks > 0 ? ', tower damage +' + state.damagePicks * CONFIG.roguelike.damageStep + '%' : '');
 
   // The terrain of the later maps: how many tiles of each, with a mark for every stronger pick
   terrainListEl.replaceChildren();
