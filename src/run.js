@@ -13,6 +13,7 @@ import { generateMap, withSpawnCount, withFarthestCastle } from './generator.js'
 import { randomSeed } from './rng.js';
 import { createGameState } from './towers.js';
 import { startTerrain } from './grid.js';
+import { placeStartCheckpoints } from './abilities.js';
 import { pickOffers, isOffered, applyPick, applyTerrainPick, applyExtraTowerPick } from './picks.js';
 
 export const MODE = { ROGUELIKE: 'roguelike', ENDLESS: 'endless' };
@@ -76,7 +77,9 @@ function makeMap(seed, spawnCount, terrain = null) {
 export function startRun(mode, seed, chosenSpawnCount) {
   const terrain = mode === MODE.ROGUELIKE ? startTerrain() : null; // 1 buff, 1 water and 1 lava tile
   const map = makeMap(seed, spawnCountFor(mode, chosenSpawnCount, 1), terrain);
-  return createGameState(map, mode, { runSeed: map.seed });
+  const state = createGameState(map, mode, { runSeed: map.seed });
+  if (mode === MODE.ROGUELIKE) placeStartCheckpoints(state);
+  return state;
 }
 
 // Leave the main menu and start a run. Any run that was going is dropped.
@@ -133,8 +136,9 @@ export function nextStage(app, terrain = app.state && app.state.map.terrain) {
     wavesSurvived: old.wavesSurvived,
     castleHp: old.castleHp,
     pool: old.pool, // the draw pool is carried over, with the picks already added
-    extraTowers: old.extraTowers, // so is the number of extra starting towers
+    extraTowers: old.extraTowers, // so is the number of extra towers per wave
   });
+  placeStartCheckpoints(app.state);
   return true;
 }
 

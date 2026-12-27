@@ -82,6 +82,18 @@ function awayFromRoutes(state, tiles) {
   return tiles.filter((_, i) => far[i] >= wanted);
 }
 
+// The checkpoints a new stage map starts with (roguelike mode): `checkpoint.atStart` of them, placed
+// like the ability places them, away from the enemy routes. The same map seed gives the same tiles.
+export function placeStartCheckpoints(state) {
+  const rng = makeRng((state.map.seed || '') + '#startcheckpoint');
+  for (let i = 0; i < CONFIG.enemyAbilities.checkpoint.atStart; i++) {
+    const options = checkpointTiles(state);
+    if (options.length === 0) return; // no room
+    state.map = withCheckpoint(state, rng.pick(awayFromRoutes(state, options)));
+    refreshRoutes(state);
+  }
+}
+
 // Debug button: switch the order in which checkpoints are visited ('shortest' <-> 'fixed') and work
 // out the routes again. Not during a wave, because routes are fixed then. Returns the order in use.
 export function toggleCheckpointOrder(state) {

@@ -194,7 +194,8 @@ export const CONFIG = {
     pool: ['checkpoint'],
     burn: { tiles: 5 },
     speed: { tiles: 2, boost: 1, duration: 2 },
-    checkpoint: { order: 'shortest', minRouteDistance: 2 },
+    // `atStart` = how many checkpoints every new roguelike map already has (the ability adds more).
+    checkpoint: { order: 'shortest', minRouteDistance: 2, atStart: 1 },
   },
 
   // --- Towers (GDD: Towers, Tower variants, Economy) ---

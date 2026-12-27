@@ -12,6 +12,9 @@ import { startWave, step, advance } from './combat.js';
 import { useEnemyAbility, usableAbilities } from './abilities.js';
 import { pickNewSpawn } from './generator.js';
 
+// These tests start from a map without checkpoints
+CONFIG.enemyAbilities.checkpoint.atStart = 0;
+
 // The numbers in the config are changed by some tests: put them back afterwards.
 let saved;
 beforeEach(() => {

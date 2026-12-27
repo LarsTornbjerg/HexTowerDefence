@@ -5,12 +5,15 @@ import { CONFIG } from './config.js';
 import { TILE, tileIndex, tileKind, tileDescription } from './grid.js';
 import { distance, neighbors } from './hex.js';
 import { findRoutes } from './pathing.js';
-import { MODE, startRun } from './run.js';
+import { MODE, startRun, createApp, beginRun, restartRun, nextStage } from './run.js';
 import { checkPlacement, refreshRoutes } from './towers.js';
 import { startWave, step } from './combat.js';
 import { useEnemyAbility, usableAbilities, toggleCheckpointOrder } from './abilities.js';
 import { pickNewSpawn } from './generator.js';
 import { makeRng } from './rng.js';
+
+// These tests start from a map without checkpoints
+CONFIG.enemyAbilities.checkpoint.atStart = 0;
 
 // The numbers in the config are changed by some tests: put them back afterwards.
 let saved;
@@ -270,5 +273,26 @@ describe('building around a checkpoint', () => {
   it('has a colour and a description', () => {
     expect(CONFIG.colors.checkpoint).toBeDefined();
     expect(tileDescription('checkpoint')).toContain('Checkpoint');
+  });
+});
+
+describe('the checkpoint a map starts with', () => {
+  const count = (state) => (state.map.checkpoints || []).length;
+
+  it('every roguelike stage has one, the same one for the same seed', () => {
+    CONFIG.enemyAbilities.checkpoint.atStart = 1;
+    const app = createApp();
+    beginRun(app, MODE.ROGUELIKE, 'CPSTART');
+    expect(count(app.state)).toBe(1);
+    const first = app.state.map.checkpoints[0];
+    for (const { route } of app.state.routes) expect(route).toContainEqual(first);
+    restartRun(app);
+    expect(app.state.map.checkpoints).toEqual([first]);
+    app.state.phase = 'stagecleared';
+    nextStage(app);
+    expect(count(app.state)).toBe(1);
+    beginRun(app, MODE.ENDLESS, 'CPSTART', 3);
+    expect(count(app.state)).toBe(0);
+    CONFIG.enemyAbilities.checkpoint.atStart = 0;
   });
 });
