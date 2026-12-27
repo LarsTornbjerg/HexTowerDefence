@@ -504,9 +504,10 @@ describe('speed and real time', () => {
     expect(fast.spawners[0].remaining).toBe(3);
   });
 
-  it('toggles 1x -> 2x -> 1x', () => {
+  it('toggles 1x -> 2x -> 4x -> 1x', () => {
     const state = makeState();
     expect(toggleSpeed(state)).toBe(2);
+    expect(toggleSpeed(state)).toBe(4);
     expect(toggleSpeed(state)).toBe(1);
   });
 

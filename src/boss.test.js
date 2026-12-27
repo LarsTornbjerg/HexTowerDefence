@@ -1,4 +1,4 @@
-// Tests for the boss: every 10th wave is one big boss. Run them with:  npm test
+// Tests for the boss: every 10th wave is the boss, split into 4. Run them with:  npm test
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
 import { TILE } from './grid.js';
@@ -37,8 +37,8 @@ describe('which waves have a boss', () => {
   });
 
   it('a boss wave is a single enemy, other waves keep 4 + 2 x wave number Grunts', () => {
-    expect(waveSize(10)).toBe(1);
-    expect(waveSize(20)).toBe(1);
+    expect(waveSize(10)).toBe(4);
+    expect(waveSize(20)).toBe(4);
     expect(waveSize(9)).toBe(22);
     expect(waveSize(11)).toBe(26);
   });
@@ -57,23 +57,24 @@ describe('the boss itself', () => {
     expect(bossHealth(20)).toBeGreaterThan(bossHealth(10)); // it grows with the waves, like a Grunt
   });
 
-  it('is the only enemy of its wave, and it is marked as a boss', () => {
+  it('comes as 4 bosses with a quarter of the health each, and nothing else', () => {
     const state = stateAtWave(10);
     startWave(state);
     expect(state.spawners).toHaveLength(1);
-    expect(state.spawners[0].remaining).toBe(1);
+    expect(state.spawners[0].remaining).toBe(4);
     run(state, 0.1);
-    expect(state.enemies).toHaveLength(1);
+    expect(state.enemies).toHaveLength(1); // one after another
     const boss = state.enemies[0];
     expect(boss.boss).toBe(true);
-    expect(boss.hp).toBeCloseTo(bossHealth(10), 5);
-    expect(boss.maxHp).toBeCloseTo(bossHealth(10), 5);
-    // And no more come, however long we wait
+    expect(boss.hp).toBeCloseTo(bossHealth(10) / 4, 5);
+    expect(boss.maxHp).toBeCloseTo(bossHealth(10) / 4, 5);
+    // And no more than 4 come, however long we wait
     run(state, 5);
-    expect(state.enemies.length + state.spawners[0].remaining).toBe(1);
+    expect(state.enemies).toHaveLength(4);
+    expect(state.spawners[0].remaining).toBe(0);
   });
 
-  it('only one spawn point sends it, even when the schedule has 3 active', () => {
+  it('only one spawn point sends them, even when the schedule has 3 active', () => {
     const state = stateAtWave(30);
     state.map.spawns = [{ col: 3, row: 0 }, { col: 1, row: 0 }, { col: 5, row: 0 }];
     state.routes = state.map.spawns.map((spawn) => ({
@@ -81,9 +82,9 @@ describe('the boss itself', () => {
       route: Array.from({ length: 12 }, (_, row) => ({ col: spawn.col, row })),
       cost: 11,
     }));
-    state.activeSpawns = [0, 1, 2]; // even if all three were active, only one boss exists
+    state.activeSpawns = [0, 1, 2]; // even if all three were active, there are 4 bosses in all
     startWave(state);
-    expect(state.spawners.map((s) => s.remaining)).toEqual([1, 0, 0]);
+    expect(state.spawners.map((s) => s.remaining)).toEqual([2, 1, 1]);
   });
 
   it('takes the same lava damage per second as a Grunt', () => {
@@ -123,7 +124,7 @@ describe('the boss itself', () => {
     startWave(state);
     run(state, 200); // no towers: it walks all the way
     expect(state.enemies).toHaveLength(0);
-    expect(state.castleHp).toBe(CONFIG.castleHp - CONFIG.boss.castleDamage);
+    expect(state.castleHp).toBe(CONFIG.castleHp - 4 * 3); // 3 for each of the 4
     expect(state.wavesSurvived).toBe(10);
     expect(state.wave).toBe(11);
   });

@@ -1,5 +1,5 @@
 // Tests for the boss wave and the bonus wave with several spawn points (roguelike mode): every spawn
-// point sends a boss with its share of the health, and every one sends a bonus enemy. Run them with:  npm test
+// points share the 4 bosses (a quarter of the health each), and every one sends a bonus enemy. Run them with:  npm test
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
 import { MODE, startRun } from './run.js';
@@ -30,41 +30,31 @@ function run(state, stopWhen = () => false) {
 }
 
 describe('boss wave with several spawn points (roguelike)', () => {
-  it('every spawn point sends a boss', () => {
+  it('the 4 bosses are shared between the spawn points', () => {
     const state = atBossWave(3);
     startWave(state);
-    expect(state.spawners.map((s) => s.remaining)).toEqual([1, 1, 1]);
-    step(state, CONFIG.tick);
-    expect(state.enemies).toHaveLength(3);
+    expect(state.spawners.map((s) => s.remaining)).toEqual([2, 1, 1]);
+    run(state, () => state.enemies.length === 4);
     expect(state.enemies.every((e) => e.boss)).toBe(true);
   });
 
-  it('each boss has its share of the boss health, so the total is the same as one boss', () => {
+  it('each boss has a quarter of the health, however many spawn points there are', () => {
     for (const count of [1, 2, 3]) {
       const state = atBossWave(count);
       startWave(state);
-      step(state, CONFIG.tick);
+      run(state, () => state.enemies.length === 4);
       const full = bossHealth(CONFIG.roguelike.stageWaves, state.stage, state.mode);
-      expect(state.enemies).toHaveLength(count);
       for (const boss of state.enemies) {
-        expect(boss.maxHp).toBeCloseTo(full / count, 5);
-        expect(boss.hp).toBeCloseTo(full / count, 5);
+        expect(boss.maxHp).toBeCloseTo(full / 4, 5);
+        expect(boss.hp).toBeCloseTo(full / 4, 5);
       }
       expect(state.enemies.reduce((sum, e) => sum + e.maxHp, 0)).toBeCloseTo(full, 5);
     }
   });
 
-  it('with one spawn point it is the whole boss, as before', () => {
-    const state = atBossWave(1);
-    startWave(state);
-    step(state, CONFIG.tick);
-    expect(state.enemies).toHaveLength(1);
-    expect(state.enemies[0].maxHp).toBeCloseTo(bossHealth(CONFIG.roguelike.stageWaves, 1, 'roguelike'), 5);
-  });
-
   it('the warning in the build phase says it', () => {
-    expect(bossNotice(5, 'roguelike', 3)).toContain('each of the 3 spawn points');
-    expect(bossNotice(5, 'roguelike', 1)).toMatch(/One big boss/);
+    expect(bossNotice(5, 'roguelike', 3)).toContain('shared between the 3 spawn points');
+    expect(bossNotice(5, 'roguelike', 1)).toContain('4 bosses');
     expect(bossNotice(4, 'roguelike', 3)).toBe('Next wave: a boss!');
   });
 });

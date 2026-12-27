@@ -327,15 +327,17 @@ export const CONFIG = {
   lava: {
     damagePerSecond: 10,
   },
-  // The boss (Endless mode; a roguelike stage ends with its boss, see roguelike.stageWaves): every `everyWaves`th wave (10, 20, 30 ...) is ONE boss and nothing else, and
-  // only one spawn point sends it (in roguelike mode every spawn point sends one, each with the full
-  // boss health divided by the number of spawn points). It takes the same route as a Grunt would, and towers, stuns,
+  // The boss (Endless mode; a roguelike stage ends with its boss, see roguelike.stageWaves): every `everyWaves`th wave (10, 20, 30 ...) is the boss and nothing else. The boss is split
+  // into `parts` smaller bosses, each with the full boss health divided by `parts`. In endless mode
+  // one spawn point sends them all; in roguelike mode they are shared between the spawn points.
+  // Each one takes the same route as a Grunt would, and towers, stuns,
   // slows and lava work on it as on a Grunt.
   boss: {
     everyWaves: 10,
     hpMultiplier: 10, // its health = this many Grunts' health at that wave
     speed: 1, // its walking speed as a share of a Grunt's (1 = as fast, 0.5 = half as fast)
-    castleDamage: 10, // castle HP lost if it arrives (a Grunt costs 1)
+    parts: 4, // how many bosses a boss wave has
+    castleDamage: 3, // castle HP lost for each of them that arrives (a Grunt costs 1)
   },
   // The bonus wave: right after every boss wave (and before the stage is cleared, in roguelike
   // mode) ONE extra enemy comes that cannot be killed and never hurts the castle. It starts by
@@ -347,7 +349,7 @@ export const CONFIG = {
     gameSpeed: 16, // the game runs at this speed during the bonus wave, whatever the speed button says (the button does not show it)
     barFullTime: 0.5, // real seconds the progress bar stays full when a new pick is earned (roguelike mode)
   },
-  speedOptions: [1, 2], // the speeds the speed button switches between
+  speedOptions: [1, 2, 4], // the speeds the speed button switches between
   defaultSpeed: 2, // the speed when the page opens (the player's choice is then kept for the whole visit)
 
   // --- Scrolling and the reveal of a tall map ---

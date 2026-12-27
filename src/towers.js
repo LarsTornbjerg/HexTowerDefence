@@ -28,7 +28,7 @@
 //   phase  = 'build' (towers can be moved), 'enemy' (a wave is running), 'stagecleared' (roguelike:
 //            the last wave of a stage is over, the next stage waits) or 'gameover'
 //   wave   = the wave number: the one being fought, or the next one to start
-//   wavesSurvived, castleHp, speed (1 or 2), enemies, spawners, shots, cooldowns, castleFlash
+//   wavesSurvived, castleHp, speed (1, 2 or 4), enemies, spawners, shots, cooldowns, castleFlash
 //   bonus  = true while the bonus wave after a boss is running, bonusDamage = the damage it has taken
 //   activeSpawns = the indexes (into map.spawns) of the spawn points that send Grunts this wave
 

@@ -225,7 +225,7 @@ describe('the bonus enemy', () => {
   it('cannot kill the castle even when it has 1 HP left', () => {
     const state = makeState();
     state.wave = 10;
-    state.castleHp = 11; // the boss takes 10 and leaves 1
+    state.castleHp = CONFIG.boss.parts * CONFIG.boss.castleDamage + 1; // the bosses leave 1
     playWave(state, true);
     expect(state.castleHp).toBe(1);
     finish(state);

@@ -142,8 +142,8 @@ describe('the end of a stage', () => {
     const app = clearedStage('ST9');
     expect(app.state.phase).toBe('stagecleared');
     expect(app.state.wavesSurvived).toBe(5);
-    // no towers: the boss walked to the castle and hurt it (10), yet the stage is cleared
-    expect(app.state.castleHp).toBe(15 - CONFIG.boss.castleDamage);
+    // no towers: all 4 bosses walked to the castle and hurt it, yet the stage is cleared
+    expect(app.state.castleHp).toBe(15 - CONFIG.boss.parts * CONFIG.boss.castleDamage);
     expect(stagesCleared(app.state)).toBe(1);
   });
 
@@ -318,14 +318,14 @@ describe('difficulty per stage', () => {
     startWave(state);
     step(state, CONFIG.tick);
     expect(state.enemies[0].boss).toBe(true);
-    expect(state.enemies[0].maxHp).toBeCloseTo(bossHealth(5, 2, 'roguelike'), 5);
+    expect(state.enemies[0].maxHp).toBeCloseTo(bossHealth(5, 2, 'roguelike') / CONFIG.boss.parts, 5);
   });
 
-  it('a boss wave is wave 5, 10, 15 ... of the whole run, one boss each', () => {
+  it('a boss wave is wave 5, 10, 15 ... of the whole run, with the split boss', () => {
     const state = startRun(MODE.ROGUELIKE, 'ST24');
     for (const wave of [5, 10, 20]) {
       state.wave = wave;
-      expect(waveSize(waveInStage(state), 'roguelike')).toBe(1);
+      expect(waveSize(waveInStage(state), 'roguelike')).toBe(CONFIG.boss.parts);
     }
     state.wave = 4;
     expect(waveSize(waveInStage(state), 'roguelike')).toBeGreaterThan(1);

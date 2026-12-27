@@ -52,7 +52,7 @@ function stepSize(step) {
 // the merged steps of the curve), or just the one boss in a boss wave (every 10th wave in Endless
 // mode, the last wave of a stage in roguelike mode). `wave` = the number from waveInStage.
 export function waveSize(wave, mode = 'endless') {
-  if (isBossWave(wave, mode)) return 1;
+  if (isBossWave(wave, mode)) return CONFIG.boss.parts;
   return curveSteps(wave, mode).reduce((sum, step) => sum + stepSize(step), 0);
 }
 
@@ -69,9 +69,9 @@ export function bossHealth(wave, stage = 1, mode = 'endless') {
 export function bossNotice(wave, mode = 'endless', spawns = 1) {
   if (isBossWave(wave, mode)) {
     if (mode === 'roguelike' && spawns > 1) {
-      return 'Boss wave! A boss comes from each of the ' + spawns + ' spawn points, each with 1/' + spawns + ' of the health.';
+      return 'Boss wave! ' + CONFIG.boss.parts + ' bosses come, shared between the ' + spawns + ' spawn points.';
     }
-    return 'Boss wave! One big boss comes, and it is tough.';
+    return 'Boss wave! ' + CONFIG.boss.parts + ' bosses come, one after another.';
   }
   if (isBossWave(wave + 1, mode)) return 'Next wave: a boss!';
   return null;
@@ -131,12 +131,12 @@ export function startWave(state) {
   // Only the spawn points that are active in this wave send Grunts (see spawns.js), and the
   // Grunts of the wave are shared out evenly between them (GDD). The first ones get the
   // extra Grunt when the count does not divide evenly. All active spawn points send at once.
-  // (A boss wave and the bonus wave are ONE enemy in endless mode, and one from EACH spawn point in
-  // roguelike mode, where every spawn point is active in those waves.)
+  // (A boss wave is CONFIG.boss.parts bosses in all, shared out the same way. The bonus wave is ONE
+  // enemy in endless mode, and one from EACH spawn point in roguelike mode.)
   const active = state.activeSpawns.filter((index) => index < state.map.spawns.length);
   const count = active.length;
-  const oneEach = state.mode === 'roguelike' && (state.bonus || isBossWave(state.wave, state.mode));
-  const total = oneEach ? count : state.bonus ? 1 : waveSize(waveInStage(state), state.mode);
+  const bonusCount = state.mode === 'roguelike' ? count : 1;
+  const total = state.bonus ? bonusCount : waveSize(waveInStage(state), state.mode);
   state.spawners = [];
   for (let i = 0; i < count; i++) {
     state.spawners.push({
@@ -164,7 +164,7 @@ export function startWave(state) {
 
 // --- The speed toggle ----------------------------------------------------------
 
-// Switch to the next speed (1x -> 2x -> 1x). Returns the new speed.
+// Switch to the next speed (1x -> 2x -> 4x -> 1x). Returns the new speed.
 export function toggleSpeed(state) {
   const options = CONFIG.speedOptions;
   const next = (options.indexOf(state.speed) + 1) % options.length;
@@ -239,9 +239,9 @@ export function step(state, dt) {
 function spawnGrunts(state, dt) {
   const bonus = state.bonus; // the bonus wave after a boss: one enemy that cannot die
   const boss = !bonus && isBossWave(state.wave, state.mode);
-  // Every spawn point that sends a boss sends one with its share of the full health
+  // Each of the bosses has its share of the full health
   const health = bonus ? 1 : boss
-    ? bossHealth(waveInStage(state), state.stage, state.mode) / Math.max(1, state.spawners.length)
+    ? bossHealth(waveInStage(state), state.stage, state.mode) / CONFIG.boss.parts
     : gruntHealth(waveInStage(state), state.stage, state.mode);
   for (const spawner of state.spawners) {
     if (spawner.remaining <= 0) continue;
@@ -529,7 +529,7 @@ export function gameSpeedOf(state) {
 }
 
 // Called every screen frame with the real seconds since the last frame. It turns them into
-// game steps of CONFIG.tick seconds, as many as the speed (1x or 2x) asks for.
+// game steps of CONFIG.tick seconds, as many as the speed (1x, 2x or 4x) asks for.
 export function advance(state, realSeconds) {
   if (state.phase !== 'enemy') return;
   // After a phone sleeps or a tab is hidden the gap can be huge: never catch up with all of it
