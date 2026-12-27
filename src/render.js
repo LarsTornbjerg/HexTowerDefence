@@ -9,6 +9,7 @@ import { enemyPosition } from './combat.js';
 import { attacks } from './towertypes.js';
 import { tilesAround, damageMultiplier } from './effects.js';
 import { drawTile } from './terrain.js';
+import { hasArt, aimTurrets, drawTurretTower } from './towerart.js';
 import { drawCastle, drawPortal, drawCheckpoint } from './markers.js';
 
 // Work out how big to draw the map so it fits the space we have.
@@ -401,6 +402,7 @@ export function draw(ctx, width, height, layout, state, view) {
   }
 
   // 5. The towers. A tower being dragged from the map leaves a dashed circle behind.
+  aimTurrets(state, centerOf, pointOnRoute);
   for (const [index, typeId] of state.towers) {
     const tile = tileFromIndex(index);
     const c = centerOf(tile.col, tile.row);
@@ -414,10 +416,12 @@ export function draw(ctx, width, height, layout, state, view) {
       ctx.stroke();
       ctx.setLineDash([]);
     } else {
-      drawTowerShape(ctx, c.x, c.y, size, colors.towerTypes[typeId], typeId);
-      // An upgraded tower has one white dot per level along its bottom (level 2 = 2, level 3 = 3)
+      if (hasArt(typeId)) drawTurretTower(ctx, c.x, c.y, size, tile, levelOfIndex(state, index));
+      else drawTowerShape(ctx, c.x, c.y, size, colors.towerTypes[typeId], typeId);
+      // An upgraded tower has one white dot per level along its bottom (level 2 = 2, level 3 = 3).
+      // A tower with pictures shows its level in the picture instead.
       const level = levelOfIndex(state, index);
-      for (let i = 0; i < level && level > 1; i++) {
+      for (let i = 0; i < level && level > 1 && !hasArt(typeId); i++) {
         const dx = (i - (level - 1) / 2) * size * 0.3;
         ctx.beginPath();
         ctx.arc(c.x + dx, c.y + size * 0.55, size * 0.11, 0, Math.PI * 2);
@@ -532,6 +536,15 @@ export function draw(ctx, width, height, layout, state, view) {
       ctx.fill();
       ghostColor = drag.check.ok ? colors.ghostValid : colors.ghostInvalid;
     }
-    drawTowerShape(ctx, drag.ghost.x, drag.ghost.y, size, ghostColor, drag.type);
+    if (hasArt(drag.type)) {
+      // A disc in the ghost colour under the turret says whether it may be dropped here
+      ctx.beginPath();
+      ctx.arc(drag.ghost.x, drag.ghost.y, size * 0.75, 0, Math.PI * 2);
+      ctx.fillStyle = ghostColor;
+      ctx.fill();
+      drawTurretTower(ctx, drag.ghost.x, drag.ghost.y, size, null, drag.fromTile ? levelAt(state, drag.fromTile) : 1);
+    } else {
+      drawTowerShape(ctx, drag.ghost.x, drag.ghost.y, size, ghostColor, drag.type);
+    }
   }
 }

@@ -251,6 +251,12 @@ canvas {
   pointer-events: none; /* a press always lands on the tile, which knows its type */
 }
 
+/* The Arrow tower: its turret on its stone plate (see towerart.js) */
+.tower-icon.art-arrow {
+  background: url('./assets/arrow-turret.png') center / 125% no-repeat,
+    url('./assets/tower-base.png') center / 125% no-repeat;
+}
+
 .tower-icon.shape-circle {
   border-radius: 50%;
 }

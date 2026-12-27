@@ -5,8 +5,11 @@ import grassUrl from './assets/grass.png';
 import rockUrl from './assets/rock.png';
 import waveUrl from './assets/wave-water.png';
 import castleUrl from './assets/castle.png';
+import plateUrl from './assets/tower-base.png';
+import turretUrl from './assets/arrow-turret.png';
+import turret2Url from './assets/arrow-turret-2.png';
 
-const urls = { grass: grassUrl, rock: rockUrl, wave: waveUrl, castle: castleUrl };
+const urls = { grass: grassUrl, rock: rockUrl, wave: waveUrl, castle: castleUrl, plate: plateUrl, turret: turretUrl, turret2: turret2Url };
 const images = {};
 
 // Start loading the pictures. They arrive a little later, so `onLoad` is called for each one

@@ -164,11 +164,7 @@ function updateUi() {
       tile.className = 'tray-tower';
       tile.dataset.type = id; // the controller reads this to know which tower is dragged
       tile.setAttribute('aria-label', type.name + ' tower');
-      const icon = document.createElement('span');
-      icon.className = 'tower-icon shape-' + type.shape;
-      icon.style.background = CONFIG.colors.towerTypes[id];
-      icon.textContent = type.letter;
-      tile.appendChild(icon);
+      tile.appendChild(makeIcon(id));
       tray.appendChild(tile);
     }
   }
@@ -275,11 +271,16 @@ function makeTileIcon(terrain) {
   return icon;
 }
 
-// A small tower icon: the type's shape, colour and letter (the same look as in the tray)
+// A small tower icon, the same look as in the tray: the type's picture (Arrow) or its shape,
+// colour and letter
 // (`letter` replaces the type's own letter, for the "more starting towers" card)
 function makeIcon(id, letter = null) {
   const type = typeOf(id);
   const icon = document.createElement('span');
+  if (id === 'arrow' && !letter) {
+    icon.className = 'tower-icon art-arrow'; // the picture is set in style.css
+    return icon;
+  }
   icon.className = 'tower-icon shape-' + type.shape;
   icon.style.background = CONFIG.colors.towerTypes[id];
   icon.textContent = letter || type.letter;
