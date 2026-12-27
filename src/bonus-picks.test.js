@@ -165,11 +165,11 @@ describe('taking several picks in a row', () => {
 });
 
 describe('the "start with one more tower" pick', () => {
-  it('is offered with 4 starting towers and made into 5, and stops after the most allowed', () => {
-    expect(CONFIG.roguelike.startingTowers).toBe(4);
-    expect(allowedStartTowerOptions(0)).toEqual([{ kind: 'towers', from: 4, to: 5 }]);
-    expect(allowedStartTowerOptions(1)).toEqual([{ kind: 'towers', from: 5, to: 6 }]);
-    expect(allowedStartTowerOptions(CONFIG.roguelike.maxExtraTowers - 1)[0].to).toBe(4 + CONFIG.roguelike.maxExtraTowers);
+  it('is offered with 2 starting towers and made into 3, and stops after the most allowed', () => {
+    expect(CONFIG.roguelike.startingTowers).toBe(2);
+    expect(allowedStartTowerOptions(0)).toEqual([{ kind: 'towers', from: 2, to: 3 }]);
+    expect(allowedStartTowerOptions(1)).toEqual([{ kind: 'towers', from: 3, to: 4 }]);
+    expect(allowedStartTowerOptions(CONFIG.roguelike.maxExtraTowers - 1)[0].to).toBe(2 + CONFIG.roguelike.maxExtraTowers);
     expect(allowedStartTowerOptions(CONFIG.roguelike.maxExtraTowers)).toEqual([]);
   });
 

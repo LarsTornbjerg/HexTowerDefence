@@ -331,10 +331,10 @@ describe('difficulty per stage', () => {
   });
 });
 
-describe('a stage is 5 waves, and a wave gives 4 towers', () => {
+describe('a stage is 5 waves, and a wave gives 2 towers', () => {
   it('the numbers in the config', () => {
     expect(CONFIG.roguelike.stageWaves).toBe(5);
-    expect(CONFIG.roguelike.towersPerWave).toBe(4);
+    expect(CONFIG.roguelike.towersPerWave).toBe(2);
   });
 
   it('roguelike mode has a boss every 5th wave, endless mode still every 10th', () => {
@@ -355,13 +355,13 @@ describe('a stage is 5 waves, and a wave gives 4 towers', () => {
     expect(bossNotice(4)).toBe(null); // endless mode
   });
 
-  it('a wave that is over puts 4 towers in the tray in roguelike mode, 2 in endless mode', () => {
+  it('a wave that is over puts 2 towers in the tray in both modes', () => {
     const app = createApp();
     beginRun(app, MODE.ROGUELIKE, 'ST40');
     app.state.castleHp = 9999;
     const before = app.state.tray.length;
     playWave(app.state);
-    expect(app.state.tray.length - before).toBe(4);
+    expect(app.state.tray.length - before).toBe(CONFIG.roguelike.towersPerWave);
     const endless = createApp();
     beginRun(endless, MODE.ENDLESS, 'ST40', 3);
     endless.state.castleHp = 9999;

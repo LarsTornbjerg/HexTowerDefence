@@ -99,7 +99,7 @@ export const CONFIG = {
   // `stageWaves`th wave (boss.everyWaves below is for Endless mode only).
   // `towersPerWave` and `startingTowers` = how many towers are drawn into the tray when a wave
   // ends and when a stage starts in this mode (Endless mode uses CONFIG.towersPerWave and
-  // CONFIG.startingTowers). 4 + 4 per wave = 20 towers before the boss, as with 10 waves of 2.
+  // CONFIG.startingTowers). 2 + 2 per wave = 10 towers before the boss.
   // `spawnStages` = the first stage that uses 1, 2 and 3 spawn points: [1, 6, 11] means 1 spawn
   // point in stages 1 to 5, 2 in stages 6 to 10 and 3 from stage 11 (a new one appears after stage
   // 5 and after stage 10). All of them attack in every wave.
@@ -115,8 +115,8 @@ export const CONFIG = {
     rockShare: [0.07, 0.09],
 
     stageWaves: 5,
-    towersPerWave: 4,
-    startingTowers: 4, // towers in the tray when a stage starts (Endless mode: CONFIG.startingTowers)
+    towersPerWave: 2,
+    startingTowers: 2, // towers in the tray when a stage starts (Endless mode: CONFIG.startingTowers)
     // One wave of a stage stands for this many steps of the old difficulty curve (the one with
     // 10 waves per stage): its Grunt count is the sum of those waves' counts, and its Grunt health
     // is their average, so the total health is the same as before. With 2, waves 1 to 4 are the old

@@ -193,10 +193,10 @@ describe('the towers drawn from the pool', () => {
     expect(trays.size).toBeGreaterThan(1);
   });
 
-  it('a new state with the starting pool starts with 4 Arrow towers, and endless mode is unchanged (2)', () => {
+  it('a new state with the starting pool starts with 2 Arrow towers, like endless mode', () => {
     const app = createApp();
     beginRun(app, MODE.ROGUELIKE, 'PK13');
-    expect(app.state.tray).toEqual(['arrow', 'arrow', 'arrow', 'arrow']);
+    expect(app.state.tray).toEqual(['arrow', 'arrow']);
     beginRun(app, MODE.ENDLESS, 'PK13', 3);
     expect(app.state.tray).toEqual(['arrow', 'arrow']);
   });
