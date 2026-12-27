@@ -65,6 +65,9 @@ export const CONFIG = {
     minBuildable: 40,
     // At least `count` buff tiles must lie within `distance` tiles of the starting route
     buffNearPath: { count: 3, distance: 3 },
+    // A Buffing tile on the edge of the map reaches fewer tiles, so a buff tile is normally placed
+    // away from the edge. With this chance (0 to 1) it may go anywhere, the edge included.
+    buffEdgeChance: 0.2,
     // (Rock, water and lava are never placed on a tile that touches the castle or a spawn point: see generator.js)
     // The map has `count` spawn points in total (the first one included). Those the map starts
     // with may be anywhere in the top `startRows` rows, at least `startDistance` tiles from each

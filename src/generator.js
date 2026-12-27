@@ -202,7 +202,13 @@ function buildCandidate(seed, attempt, counts = null) {
       : planClusterSizes(total, ...settings.clusterSize[type], rng);
     for (const size of sizes) {
       const onTheLine = lineTiles && rng.next() < settings.lineBias;
-      let placed = placeCluster(type, size, onTheLine ? lineTiles : startOptions);
+      // Buff tiles mostly keep off the edge of the map
+      const inner = type === TILE.BUFF && rng.next() >= settings.buffEdgeChance
+        ? (startOptions || everyTile).filter((t) => !isEdge(t))
+        : null;
+      let placed = placeCluster(type, size, inner || (onTheLine ? lineTiles : startOptions));
+      // No room away from the edge: anywhere it is allowed
+      if (!placed && inner) placed = placeCluster(type, size, startOptions);
       // If the line was too crowded, try again anywhere
       if (!placed && onTheLine) placed = placeCluster(type, size, startOptions);
       if (!placed) return false;
