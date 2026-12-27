@@ -152,6 +152,10 @@ export const CONFIG = {
     //   lava  = extra damage per second on a lava tile (on top of lava.damagePerSecond)
     startTiles: { buff: 1, water: 1, lava: 1 },
     tileStep: 1,
+    // The "more rocks" pick: every later map gets `rockStep` more rock tiles (on top of rockShare),
+    // up to `maxExtraRocks` in all.
+    rockStep: 3,
+    maxExtraRocks: 9,
     maxTiles: 8,
     maxBoost: 3,
     boostStep: { buff: 1, water: 1, lava: 10 },

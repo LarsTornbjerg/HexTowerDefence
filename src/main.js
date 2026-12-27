@@ -268,7 +268,7 @@ function makeTileIcon(terrain) {
   const icon = document.createElement('span');
   icon.className = 'tower-icon shape-hexagon tile-icon';
   icon.style.background = CONFIG.colors[terrain];
-  icon.textContent = { buff: '+', water: '~', lava: '^' }[terrain];
+  icon.textContent = { buff: '+', water: '~', lava: '^', rock: '' }[terrain];
   return icon;
 }
 
@@ -341,6 +341,14 @@ function showPick() {
     entry.appendChild(makeTileIcon(id));
     const boost = state.map.terrain.boost[id];
     entry.append(state.map.terrain.counts[id] + (boost > 0 ? ' (+' + boost + ')' : ''));
+    terrainListEl.appendChild(entry);
+  }
+  // Rock is not a fixed count, so only the extra tiles from the picks are shown
+  if (state.map.terrain.rocks > 0) {
+    const entry = document.createElement('span');
+    entry.className = 'pool-entry';
+    entry.appendChild(makeTileIcon('rock'));
+    entry.append('+' + state.map.terrain.rocks);
     terrainListEl.appendChild(entry);
   }
 }

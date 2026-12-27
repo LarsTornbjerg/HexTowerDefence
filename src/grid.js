@@ -54,13 +54,15 @@ export function tileKind(map, col, row) {
 export const PICK_TERRAINS = ['buff', 'water', 'lava'];
 
 // A map made in roguelike mode carries `map.terrain = { counts, boost }`: how many buff, water and
-// lava tiles the run asks for, and how many "stronger" picks each has had (0 = none). Endless mode
+// lava tiles the run asks for, and how many "stronger" picks each has had (0 = none). `rocks` is
+// the number of extra rock tiles from the "more rocks" picks. Endless mode
 // has no `terrain`, so everything below gives the plain config numbers there.
 // The terrain of a run before any pick.
 export function startTerrain() {
   return {
     counts: { ...CONFIG.roguelike.startTiles },
     boost: { buff: 0, water: 0, lava: 0 },
+    rocks: 0,
   };
 }
 

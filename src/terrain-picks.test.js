@@ -11,7 +11,7 @@ import {
   allowedOptions, allowedTerrainOptions, applyPick, applyTerrainPick, pickOffers, isOffered,
   isTerrainOption, describeTerrainOption,
 } from './picks.js';
-import { MODE, createApp, beginRun, choosePick, offersFor, restartRun } from './run.js';
+import { MODE, createApp, beginRun, choosePick, offersFor, restartRun, nextStage } from './run.js';
 
 // How many tiles of one terrain a map has
 function count(map, type) {
@@ -104,7 +104,7 @@ describe('maps with an exact number of tiles', () => {
 describe('the terrain options', () => {
   it('at the start there is "one more tile" and "stronger" for each of buff, water and lava', () => {
     const options = allowedTerrainOptions(startTerrain());
-    expect(options).toHaveLength(6);
+    expect(options).toHaveLength(7); // the six below, and more rocks;
     expect(options).toContainEqual({ kind: 'tiles', terrain: 'water', from: 1, to: 2 });
     expect(options).toContainEqual({ kind: 'boost', terrain: 'lava', from: 0, to: 1 });
     expect(options.every(isTerrainOption)).toBe(true);
@@ -117,7 +117,7 @@ describe('the terrain options', () => {
     const options = allowedTerrainOptions(terrain);
     expect(options.find((o) => o.kind === 'tiles' && o.terrain === 'buff')).toBeUndefined();
     expect(options.find((o) => o.kind === 'boost' && o.terrain === 'lava')).toBeUndefined();
-    expect(options).toHaveLength(4);
+    expect(options).toHaveLength(5);
   });
 
   it('taking one changes only that count or level, and never the terrain you gave', () => {
@@ -323,5 +323,32 @@ describe('what the strength levels do', () => {
     // with no map the plain numbers
     expect(tileDescription(TILE.LAVA)).toContain('10 damage');
     expect(tileDescription(TILE.BUFF)).toContain('1 tile ');
+  });
+});
+
+describe('the "more rocks" pick', () => {
+  const rocksOption = (terrain) => allowedTerrainOptions(terrain).find((o) => o.kind === 'rocks');
+
+  it('adds 3 rocks each time, up to 9 extra', () => {
+    let terrain = startTerrain();
+    for (const extra of [3, 6, 9]) {
+      terrain = applyTerrainPick(terrain, rocksOption(terrain));
+      expect(terrain.rocks).toBe(extra);
+    }
+    expect(rocksOption(terrain)).toBeUndefined();
+  });
+
+  it('puts the extra rocks on every later map', () => {
+    for (const extra of [3, 6, 9]) {
+      for (let i = 0; i < 10; i++) {
+        const app = createApp();
+        beginRun(app, MODE.ROGUELIKE, 'ROCKS' + i);
+        app.state.phase = 'stagecleared';
+        nextStage(app, { ...startTerrain(), rocks: extra });
+        const count = app.state.map.tiles.flat().filter((t) => t === 'rock').length;
+        expect(count).toBeGreaterThanOrEqual(6 + extra);
+        expect(count).toBeLessThanOrEqual(7 + extra);
+      }
+    }
   });
 });

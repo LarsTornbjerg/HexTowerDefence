@@ -13,10 +13,13 @@
 // There are also terrain options (they change the maps of the later stages, not the pool):
 //   { kind: 'tiles', terrain: 'water', from: 1, to: 2 }   one more water tile on every later map
 //   { kind: 'boost', terrain: 'lava',  from: 0, to: 1 }   lava one level stronger (see grid.js)
-// (`from` and `to` are the number of tiles, or the strength level, before and after.)
+//   { kind: 'rocks', terrain: 'rock', from: 0, to: 3 }  3 more rock tiles on every later map
+// (`from` and `to` are the number of tiles, or the strength level, before and after. For rocks
+// they count the extra rock tiles.)
 //   { kind: 'towers', from: 2, to: 3 }                   every stage starts with one more tower
 //                                                         (`from` and `to` = how many starting towers)
-// The terrain of a run is { counts: { buff, water, lava }, boost: { buff, water, lava } } (grid.js).
+// The terrain of a run is { counts: { buff, water, lava }, boost: { buff, water, lava }, rocks }
+// (grid.js).
 
 import { CONFIG } from './config.js';
 import { makeRng } from './rng.js';
@@ -50,9 +53,9 @@ function poolWith(pool, type, to) {
   return result;
 }
 
-// Is this option about the terrain ('tiles' or 'boost') and not about the towers?
+// Is this option about the terrain ('tiles', 'boost' or 'rocks') and not about the towers?
 export function isTerrainOption(option) {
-  return option.kind === 'tiles' || option.kind === 'boost';
+  return option.kind === 'tiles' || option.kind === 'boost' || option.kind === 'rocks';
 }
 
 // Is this the "start with one more tower" option? (It changes neither the pool nor the terrain.)
@@ -70,14 +73,16 @@ export function applyPick(pool, option) {
 // The terrain after taking `option`: one more tile of a terrain, or one level stronger. A tower
 // option leaves it as it is. The terrain you give is not changed.
 export function applyTerrainPick(terrain, option) {
-  const result = { counts: { ...terrain.counts }, boost: { ...terrain.boost } };
+  const result = { counts: { ...terrain.counts }, boost: { ...terrain.boost }, rocks: terrain.rocks || 0 };
+  if (option.kind === 'rocks') result.rocks = option.to;
   if (option.kind === 'tiles') result.counts[option.terrain] = option.to;
   if (option.kind === 'boost') result.boost[option.terrain] = option.to;
   return result;
 }
 
 // The terrain options that are allowed with this terrain: one more tile of each terrain that is
-// below the most tiles allowed, and one level stronger for each terrain below the highest level.
+// below the most tiles allowed, one level stronger for each terrain below the highest level, and
+// more rocks while that is allowed.
 export function allowedTerrainOptions(terrain) {
   const r = CONFIG.roguelike;
   const options = [];
@@ -89,6 +94,8 @@ export function allowedTerrainOptions(terrain) {
     const level = terrain.boost[id];
     if (level < r.maxBoost) options.push({ kind: 'boost', terrain: id, from: level, to: level + 1 });
   }
+  const rocks = terrain.rocks || 0;
+  if (rocks < r.maxExtraRocks) options.push({ kind: 'rocks', terrain: 'rock', from: rocks, to: rocks + r.rockStep });
   return options;
 }
 
@@ -136,6 +143,9 @@ const TERRAIN_NAMES = { buff: 'Buff', water: 'Water', lava: 'Lava' };
 //   tiles: "Water tiles 1 -> 2" / "One more on every new map"
 //   boost: the new number, for example "Lava 10 -> 20 damage/s"
 export function describeTerrainOption(option) {
+  if (option.kind === 'rocks') {
+    return { title: 'Rock tiles +' + (option.to - option.from), subtitle: 'More on every new map' };
+  }
   const name = TERRAIN_NAMES[option.terrain];
   if (option.kind === 'tiles') {
     return { title: name + ' tiles ' + option.from + ' \u2192 ' + option.to, subtitle: 'More on every new map' };

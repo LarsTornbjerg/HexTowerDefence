@@ -54,7 +54,11 @@ export function showsSpawnsButton(mode) {
 // has, and is kept on the map as map.terrain (its "stronger" levels are read from there).
 function makeMap(seed, spawnCount, terrain = null) {
   // Roguelike maps also have their own share of rock (half as much as endless maps)
-  const counts = terrain ? { ...terrain.counts, rockShare: CONFIG.roguelike.rockShare } : null;
+  // The "more rocks" picks move that share up by the extra number of tiles.
+  const extraRocks = terrain ? (terrain.rocks || 0) / (CONFIG.mapCols * CONFIG.mapRows) : 0;
+  const counts = terrain
+    ? { ...terrain.counts, rockShare: CONFIG.roguelike.rockShare.map((share) => share + extraRocks) }
+    : null;
   const finish = (map) => withFarthestCastle(withSpawnCount(terrain ? { ...map, terrain } : map, spawnCount));
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
