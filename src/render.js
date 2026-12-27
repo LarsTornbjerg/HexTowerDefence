@@ -1,5 +1,5 @@
 // render.js - everything that is DRAWN on the canvas.
-// Flat debug art only: coloured hexagons, circles and text, no sprites.
+// The ground is drawn by terrain.js; everything on top of it is shapes and text drawn in code.
 
 import { CONFIG } from './config.js';
 import { hexToPixel, hexCorners, hexWidth, mapPixelSize, rangeRadius } from './hex.js';
@@ -8,6 +8,8 @@ import { towerRange, towerTypeAt, levelAt, levelOfIndex, upgradedLevel } from '.
 import { enemyPosition } from './combat.js';
 import { attacks } from './towertypes.js';
 import { tilesAround, damageMultiplier } from './effects.js';
+import { drawTile } from './terrain.js';
+import { drawCastle, drawPortal, drawCheckpoint } from './markers.js';
 
 // Work out how big to draw the map so it fits the space we have.
 // `width` and `height` are the canvas size in CSS pixels.
@@ -232,34 +234,11 @@ export function draw(ctx, width, height, layout, state, view) {
     return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
   }
 
-  // 1. Every tile: a coloured hexagon
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = colors.tileOutline;
+  // 1. Every tile: its ground (see terrain.js)
   for (let row = 0; row < CONFIG.mapRows; row++) {
     for (let col = 0; col < CONFIG.mapCols; col++) {
       const c = centerOf(col, row);
-      hexPath(ctx, c.x, c.y, size);
-      ctx.fillStyle = colors[map.tiles[row][col]];
-      ctx.fill();
-      ctx.stroke();
-    }
-  }
-
-  // 1b. Buff tiles get a "+" so they are told apart by shape as well as by colour
-  ctx.lineCap = 'round';
-  ctx.lineWidth = Math.max(3, size * 0.16);
-  ctx.strokeStyle = colors.buffMark;
-  const arm = size * 0.3; // half the length of each stroke of the plus
-  for (let row = 0; row < CONFIG.mapRows; row++) {
-    for (let col = 0; col < CONFIG.mapCols; col++) {
-      if (map.tiles[row][col] !== 'buff') continue;
-      const c = centerOf(col, row);
-      ctx.beginPath();
-      ctx.moveTo(c.x - arm, c.y);
-      ctx.lineTo(c.x + arm, c.y);
-      ctx.moveTo(c.x, c.y - arm);
-      ctx.lineTo(c.x, c.y + arm);
-      ctx.stroke();
+      drawTile(ctx, c.x, c.y, size, map.tiles[row][col]);
     }
   }
 
@@ -372,46 +351,27 @@ export function draw(ctx, width, height, layout, state, view) {
   const isActive = (_, index) => state.activeSpawns.includes(index);
   drawRoutes(routes.filter((r, i) => !isActive(r, i)), Math.max(4, size * 0.2), Math.max(2.5, size * 0.09), colors.routeIdle);
   drawRoutes(routes.filter(isActive), Math.max(5, size * 0.28), Math.max(3, size * 0.14), colors.route);
-  // 4a. Castle and spawn points: a smaller coloured hexagon with a letter. They are drawn on top
-  //     of the route lines, so the letters stay readable (the length badges go on top of them).
+  // 4a. Castle, checkpoints and spawn portals (see markers.js). They are drawn on top of the
+  //     route lines, so they stay easy to see (the length badges go on top of them).
   ctx.globalAlpha = 1; // only the route lines fade during a wave
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = 'bold ' + Math.round(size * 0.7) + 'px system-ui, sans-serif';
-
-  function drawMarker(tile, fillColor, letter) {
-    const c = centerOf(tile.col, tile.row);
-    hexPath(ctx, c.x, c.y, size * 0.7);
-    ctx.fillStyle = fillColor;
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(letter, c.x, c.y + 1);
-  }
-  drawMarker(map.castle, colors.castle, 'C');
+  const castleAt = centerOf(map.castle.col, map.castle.row);
+  drawCastle(ctx, castleAt.x, castleAt.y, size);
   // Checkpoints (an enemy ability): the number says when it is visited in the fixed order. In the
   // shortest order the number would mean nothing, so there it is a flag.
   (map.checkpoints || []).forEach((tile, i) => {
-    if (CONFIG.enemyAbilities.checkpoint.order === 'fixed') {
-      drawMarker(tile, colors.checkpoint, String(i + 1));
-      return;
-    }
-    drawMarker(tile, colors.checkpoint, '');
     const c = centerOf(tile.col, tile.row);
-    ctx.fillStyle = colors.checkpointMark;
-    ctx.fillRect(c.x - size * 0.25, c.y - size * 0.4, size * 0.1, size * 0.8); // the pole
-    ctx.beginPath(); // the flag
-    ctx.moveTo(c.x - size * 0.15, c.y - size * 0.4);
-    ctx.lineTo(c.x + size * 0.35, c.y - size * 0.17);
-    ctx.lineTo(c.x - size * 0.15, c.y + size * 0.06);
-    ctx.closePath();
-    ctx.fill();
+    drawCheckpoint(ctx, c.x, c.y, size, CONFIG.enemyAbilities.checkpoint.order === 'fixed' ? i + 1 : null);
   });
-  // A spawn point that sends Grunts this wave is bright red. The others are dim (GDD: every
+  // A spawn portal that sends Grunts this wave is bright red. The others are dim (GDD: every
   // spawn point is marked in advance).
   map.spawns.forEach((spawn, i) => {
-    drawMarker(spawn, state.activeSpawns.includes(i) ? colors.spawn : colors.spawnIdle, 'S');
+    const c = centerOf(spawn.col, spawn.row);
+    drawPortal(ctx, c.x, c.y, size, state.activeSpawns.includes(i));
   });
 
+  // The badge sits on the middle tile of the route and shows its length in time units.
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
   // The badge sits on the middle tile of the route and shows its length in time units.
   ctx.font = 'bold ' + Math.round(size * 0.55) + 'px system-ui, sans-serif';
   for (const [index, { route, cost }] of (building ? routes : []).entries()) {

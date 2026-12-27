@@ -346,25 +346,30 @@ export const CONFIG = {
   // A press that moves less than this many pixels counts as a tap, not a drag
   dragThreshold: 8,
 
-  // --- Debug art: one flat colour per tile type (no sprites in the first playable) ---
+  // --- Colours. A tile's colour is its ground; terrain.js adds the picture or shape on top ---
   colors: {
     background: '#14181f',
-    tileOutline: '#0b0e13',
-    normal: '#6b8f5a', // grass green
+    tileOutline: 'rgba(11, 14, 19, 0.35)',
+    normal: '#27ae60', // grass green (the same as the grass picture)
     rock: '#6d6d72', // grey
-    water: '#3d7fc4', // blue
-    lava: '#d4552c', // orange-red
+    water: '#2f86cc', // blue
+    lava: '#b93a1c', // dark red
     buff: '#d1b84a', // gold
     burnt: '#1e3a1b', // burnt grass: a very dark green
     speed: '#d96a8c', // speed tile: pink (an enemy runs faster after stepping on it)
     speedMark: '#ffffff', // the bolt on a speed tile
-    checkpoint: '#f08a24', // checkpoint: orange (every enemy must walk over it)
-    checkpointMark: '#ffffff', // the flag or the number on a checkpoint
+    checkpoint: '#f08a24', // checkpoint: an orange flag (every enemy must walk over it)
+    checkpointEdge: '#5a2f08', // the dark edge around the flag
+    checkpointMark: '#ffffff', // the pole of the flag, or the number on a checkpoint
     boosted: '#ff9ad0', // the ring and the outline of an enemy that has a speed boost
-    buffMark: '#7a5f0f', // the "+" on a buff tile
-    castle: '#8a4fb3', // purple
-    spawn: '#b8323c', // red: a spawn point that sends Grunts this wave
-    spawnIdle: '#5b3a40', // a spawn point that is not sending Grunts this wave (dim)
+    buffMark: '#5c4708', // the "+1" and its ring on a buff tile
+    lavaCrack: '#ffc23d', // the glowing cracks on lava
+    castle: '#e8dfc8', // the pale stone floor the castle stands on
+    castleEdge: '#6b5a3a',
+    spawn: '#ff4655', // red: the portal of a spawn point that sends Grunts this wave
+    spawnGlow: 'rgba(255, 70, 85, 0.35)', // the glow around such a portal
+    spawnInside: '#2a0d18', // the dark inside of a portal
+    spawnIdle: '#8a6a72', // a portal that is not sending Grunts this wave (dim)
     routeIdle: '#a9b0bb', // the thin grey route from a spawn point that is idle this wave
     selected: '#ffffff', // outline of the selected tower
     tower: '#e9e2cf', // tower body (Arrow)

@@ -8,6 +8,7 @@ import { CONFIG } from './config.js';
 import { randomSeed } from './rng.js';
 import { createApp, beginRun, restartRun, leaveRun, choosePick, offersFor, stagesCleared, showsSpawnsButton, MODE } from './run.js';
 import { computeLayout, draw } from './render.js';
+import { loadSprites } from './sprites.js';
 import { createController } from './controller.js';
 import { startWave, toggleSpeed, advance, bossNotice, bossHealth } from './combat.js';
 import { spawnNotice } from './spawns.js';
@@ -106,6 +107,8 @@ function redraw() {
   if (!state || !layout) return;
   draw(ctx, width, height, layout, state, view);
 }
+
+loadSprites(redraw); // the map is drawn again as the pictures arrive
 
 // --- Screen updates ------------------------------------------------------------
 
