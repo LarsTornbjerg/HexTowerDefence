@@ -346,8 +346,8 @@ describe('the "more rocks" pick', () => {
         app.state.phase = 'stagecleared';
         nextStage(app, { ...startTerrain(), rocks: extra });
         const count = app.state.map.tiles.flat().filter((t) => t === 'rock').length;
-        expect(count).toBeGreaterThanOrEqual(6 + extra);
-        expect(count).toBeLessThanOrEqual(7 + extra);
+        expect(count).toBeGreaterThanOrEqual(12 + extra);
+        expect(count).toBeLessThanOrEqual(14 + extra);
       }
     }
   });

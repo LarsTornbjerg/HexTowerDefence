@@ -16,7 +16,7 @@ import { CONFIG } from './config.js';
 import { TILE, tileIndex } from './grid.js';
 import { makeRng } from './rng.js';
 import { pickNewSpawn } from './generator.js';
-import { distance } from './hex.js';
+import { distance, mapRows } from './hex.js';
 import { findRoutes } from './pathing.js';
 import { refreshRoutes } from './towers.js';
 
@@ -25,7 +25,7 @@ import { refreshRoutes } from './towers.js';
 function freeGrass(state) {
   const { map } = state;
   const list = [];
-  for (let row = 0; row < CONFIG.mapRows; row++) {
+  for (let row = 0; row < mapRows(); row++) {
     for (let col = 0; col < CONFIG.mapCols; col++) {
       if (map.tiles[row][col] !== TILE.NORMAL) continue;
       if (state.towers.has(tileIndex(col, row))) continue;

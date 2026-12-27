@@ -32,7 +32,7 @@
 
 import { CONFIG } from './config.js';
 import { TILE, tileIndex, isBuildableTerrain, buffRangeBonus } from './grid.js';
-import { distance } from './hex.js';
+import { distance, mapRows, setMapRows } from './hex.js';
 import { findRoutes } from './pathing.js';
 import { pickSpawnsFor } from './spawns.js';
 import { typeOf, attacks, needsWater, sortTray, drawTowerTypes } from './towertypes.js';
@@ -42,6 +42,7 @@ import { typeOf, attacks, needsWater, sortTray, drawTowerTypes } from './towerty
 // `carry` = what a new stage takes over from the one before (run.js): { stage, wave,
 // wavesSurvived, castleHp, runSeed, pool, extraTowers }. A new run takes nothing over.
 export function createGameState(map, mode = 'endless', carry = {}) {
+  setMapRows(map.tiles.length);
   const wave = carry.wave ?? 1;
   const pool = mode === 'roguelike' ? { ...(carry.pool ?? CONFIG.roguelike.startPool) } : null;
   const extraTowers = mode === 'roguelike' ? (carry.extraTowers ?? 0) : 0;
@@ -146,7 +147,7 @@ export function towerRange(map, col, row, type = 'arrow', level = 1) {
 export function tilesInRange(map, col, row, type = 'arrow') {
   const range = towerRange(map, col, row, type);
   const result = [];
-  for (let r = 0; r < CONFIG.mapRows; r++) {
+  for (let r = 0; r < mapRows(); r++) {
     for (let c = 0; c < CONFIG.mapCols; c++) {
       if (distance(col, row, c, r) <= range) result.push({ col: c, row: r });
     }

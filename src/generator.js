@@ -6,14 +6,14 @@
 
 import { CONFIG } from './config.js';
 import { TILE, tileIndex } from './grid.js';
-import { neighbors, distance } from './hex.js';
+import { neighbors, distance, mapRows, setMapRows } from './hex.js';
 import { makeRng } from './rng.js';
 import { computeFlowField, traceRoute, reachesCheckpoints } from './pathing.js';
 
 // Every tile of the map, as a list of { col, row }.
 function allTiles() {
   const list = [];
-  for (let row = 0; row < CONFIG.mapRows; row++) {
+  for (let row = 0; row < mapRows(); row++) {
     for (let col = 0; col < CONFIG.mapCols; col++) {
       list.push({ col, row });
     }
@@ -27,7 +27,7 @@ function isEdge(tile) {
     tile.col === 0 ||
     tile.row === 0 ||
     tile.col === CONFIG.mapCols - 1 ||
-    tile.row === CONFIG.mapRows - 1
+    tile.row === mapRows() - 1
   );
 }
 
@@ -107,15 +107,23 @@ function planClusterSizes(total, minSize, maxSize, rng) {
   return sizes;
 }
 
+// How long the starting route must be: [fewest, most] steps.
+function pathStepsOf(counts) {
+  return (counts && counts.pathSteps) || CONFIG.generator.pathSteps;
+}
+
 // Build one candidate map. Returns null if the terrain could not be placed.
 // `counts` (optional) = an exact number of tiles for some terrains, e.g. { buff: 1, water: 1, lava: 1 }
 // (roguelike mode). A terrain that is not in `counts` gets a random number inside its share.
 // `counts.rockShare` (optional) = another share for rock than the one in the config.
+// `counts.rows` and `counts.pathSteps` (optional) = a taller map and the route length it needs.
 function buildCandidate(seed, attempt, counts = null) {
   const rng = makeRng(seed + '#' + attempt);
   const cols = CONFIG.mapCols;
-  const rows = CONFIG.mapRows;
+  const rows = (counts && counts.rows) || CONFIG.mapRows;
+  setMapRows(rows);
   const settings = CONFIG.generator;
+  const pathSteps = pathStepsOf(counts);
 
   // Start with all normal ground.
   const tiles = [];
@@ -243,14 +251,14 @@ function buildCandidate(seed, attempt, counts = null) {
   // instead of placing buff tiles and spawn points that will be thrown away. (Buff tiles cost the
   // same as normal ground, so they cannot change the route, and a map that passes is the same.)
   const steps = route.length - 1;
-  if (steps < settings.pathSteps[0] || steps > settings.pathSteps[1]) return null;
+  if (steps < pathSteps[0] || steps > pathSteps[1]) return null;
   const nearRoute = everyTile.filter((t) =>
     route.some((r) => distance(t.col, t.row, r.col, r.row) <= settings.buffNearPath.distance)
   );
   if (!placeTerrain(TILE.BUFF, nearRoute)) return null;
 
   // The other spawn points go on the map edge, now that the terrain is final.
-  const spawns = pickSpawns(tiles, castle, spawn, rng);
+  const spawns = pickSpawns(tiles, castle, spawn, rng, pathSteps[0]);
   if (spawns === null) return null;
 
   return { tiles, castle, spawns };
@@ -261,7 +269,7 @@ function buildCandidate(seed, attempt, counts = null) {
 // A starting spawn point must be: anywhere in the top `startRows` rows, on normal ground with no
 // rock, water or lava next to it, able to reach the castle, far enough from the castle, and far enough from
 // every other spawn point (4 tiles, see config.js).
-function pickSpawns(tiles, castle, firstSpawn, rng) {
+function pickSpawns(tiles, castle, firstSpawn, rng, fewestSteps) {
   const settings = CONFIG.generator.spread;
   const field = computeFlowField(tiles, castle, new Set());
 
@@ -270,7 +278,7 @@ function pickSpawns(tiles, castle, firstSpawn, rng) {
       t.row < settings.startRows &&
       tiles[t.row][t.col] === TILE.NORMAL &&
       field[tileIndex(t.col, t.row)] !== Infinity &&
-      field[tileIndex(t.col, t.row)] >= CONFIG.generator.pathSteps[0] &&
+      field[tileIndex(t.col, t.row)] >= fewestSteps &&
       !touchesHazard(tiles, t) &&
       distance(t.col, t.row, castle.col, castle.row) >= settings.minCastleDistance &&
       !(t.col === firstSpawn.col && t.row === firstSpawn.row)
@@ -323,7 +331,9 @@ export function pickNewSpawn(map, towers, rng) {
 // `counts` (optional) = the exact tile counts the map was asked for (see buildCandidate): those
 // terrains must have exactly that many tiles instead of a share of the map.
 export function validateMap(map, counts = null) {
+  setMapRows(map.tiles.length);
   const settings = CONFIG.generator;
+  const pathSteps = pathStepsOf(counts);
   const problems = [];
   const spawn = map.spawns[0];
 
@@ -336,7 +346,7 @@ export function validateMap(map, counts = null) {
     problems.push('no route from the first spawn point');
   } else {
     const steps = route.length - 1;
-    if (steps < settings.pathSteps[0] || steps > settings.pathSteps[1]) {
+    if (steps < pathSteps[0] || steps > pathSteps[1]) {
       problems.push('starting route is ' + steps + ' steps');
     }
   }

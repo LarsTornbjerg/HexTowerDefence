@@ -34,7 +34,7 @@ function stageWith(ability, seed = 'AB1') {
 // Every tile of one terrain type, as "col,row" strings
 function tilesOf(state, type) {
   const list = [];
-  for (let row = 0; row < CONFIG.mapRows; row++) {
+  for (let row = 0; row < state.map.tiles.length; row++) {
     for (let col = 0; col < CONFIG.mapCols; col++) {
       if (state.map.tiles[row][col] === type) list.push(col + ',' + row);
     }
@@ -107,7 +107,7 @@ describe('burn', () => {
     const before = state.map.tiles.map((row) => [...row]);
     CONFIG.enemyAbilities.burn.tiles = 1000; // burn everything that can burn
     useEnemyAbility(state);
-    for (let row = 0; row < CONFIG.mapRows; row++) {
+    for (let row = 0; row < state.map.tiles.length; row++) {
       for (let col = 0; col < CONFIG.mapCols; col++) {
         if (before[row][col] !== TILE.NORMAL) expect(state.map.tiles[row][col]).toBe(before[row][col]);
       }
@@ -163,7 +163,7 @@ describe('speed tiles', () => {
   function offRoute(state) {
     const route = state.routes[0].route;
     const list = [];
-    for (let row = 0; row < CONFIG.mapRows; row++) {
+    for (let row = 0; row < state.map.tiles.length; row++) {
       for (let col = 0; col < CONFIG.mapCols; col++) {
         if (state.map.tiles[row][col] !== TILE.NORMAL) continue;
         if (state.map.castle.col === col && state.map.castle.row === row) continue;
@@ -373,7 +373,7 @@ describe('spawn', () => {
       expect(state.map.spawns).toHaveLength(spawnsBefore + 1);
       const spawn = state.map.spawns[spawnsBefore];
       const settings = CONFIG.generator.spread;
-      expect(spawn.col === 0 || spawn.row === 0 || spawn.col === CONFIG.mapCols - 1 || spawn.row === CONFIG.mapRows - 1).toBe(true);
+      expect(spawn.col === 0 || spawn.row === 0 || spawn.col === CONFIG.mapCols - 1 || spawn.row === state.map.tiles.length - 1).toBe(true);
       expect(spawn.row).toBeLessThanOrEqual(settings.lastRow);
       expect(state.map.tiles[spawn.row][spawn.col]).toBe(TILE.NORMAL);
       expect(distance(spawn.col, spawn.row, state.map.castle.col, state.map.castle.row)).toBeGreaterThanOrEqual(settings.minCastleDistance);

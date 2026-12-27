@@ -2,7 +2,7 @@
 // The ground is drawn by terrain.js; everything on top of it is shapes and text drawn in code.
 
 import { CONFIG } from './config.js';
-import { hexToPixel, hexCorners, hexWidth, mapPixelSize, rangeRadius } from './hex.js';
+import { hexToPixel, hexCorners, hexWidth, mapPixelSize, rangeRadius, mapRows } from './hex.js';
 import { tileFromIndex } from './grid.js';
 import { towerRange, towerTypeAt, levelAt, levelOfIndex, upgradedLevel } from './towers.js';
 import { enemyPosition } from './combat.js';
@@ -12,24 +12,29 @@ import { drawTile } from './terrain.js';
 import { twoWaySteps, linePoints, drawDashedRoutes } from './route.js';
 import { hasArt, aimTurrets, drawTurretTower } from './towerart.js';
 import { drawCastle, drawPortal, drawCheckpointNumber } from './markers.js';
+import { tileProgress } from './reveal.js';
 
 // Work out how big to draw the map so it fits the space we have.
 // `width` and `height` are the canvas size in CSS pixels.
-// Returns { size, offsetX, offsetY }:
+// The screen shows CONFIG.mapRows rows. A taller map scrolls up and down inside that window.
+// Returns { size, offsetX, offsetY, viewTop, viewHeight, maxScroll, scrollY }:
 //   size    = hex corner distance in pixels (see hex.js)
-//   offsetX = where the map starts from the left, offsetY = from the top
+//   offsetX = where the map starts from the left, offsetY = from the top (it moves when scrolling)
+//   viewTop, viewHeight = the window the map is seen through
+//   scrollY = how far down the map has been scrolled, 0 to maxScroll pixels
 export function computeLayout(width, height) {
+  const rows = Math.min(mapRows(), CONFIG.mapRows); // the rows on screen
   const margin = CONFIG.mapMargin;
   const availableW = width - 2 * margin;
   const availableH = height - 2 * margin;
 
   // Pick the biggest hex size that fits BOTH the width and the height.
   // (mapPixelSize is proportional to size, so we measure it for size 1 and scale.)
-  const unit = mapPixelSize(1);
+  const unit = mapPixelSize(1, rows);
   const size = Math.min(availableW / unit.width, availableH / unit.height);
 
   // Centre the map in the free space.
-  const used = mapPixelSize(size);
+  const used = mapPixelSize(size, rows);
   const offsetX = (width - used.width) / 2;
   const offsetY = (height - used.height) / 2;
 
@@ -41,7 +46,19 @@ export function computeLayout(width, height) {
     );
   }
 
-  return { size, offsetX, offsetY };
+  const maxScroll = Math.max(0, mapPixelSize(size).height - used.height);
+  return { size, offsetX, offsetY, viewTop: offsetY, viewHeight: used.height, maxScroll, scrollY: 0 };
+}
+
+// Scroll the map so it is `scrollY` pixels down (kept inside the map).
+export function setScroll(layout, scrollY) {
+  layout.scrollY = Math.max(0, Math.min(layout.maxScroll, scrollY));
+  layout.offsetY = layout.viewTop - layout.scrollY;
+}
+
+// Is this screen height inside the window the map is seen through?
+export function isInView(y, layout) {
+  return layout.maxScroll === 0 || (y >= layout.viewTop && y <= layout.viewTop + layout.viewHeight);
 }
 
 // Turn a screen position (relative to the canvas) into a position on the map area,
@@ -255,18 +272,33 @@ export function draw(ctx, width, height, layout, state, view) {
     return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
   }
 
+  // A tall map is only seen through its window
+  ctx.save();
+  if (layout.maxScroll > 0) {
+    ctx.beginPath();
+    ctx.rect(0, layout.viewTop, width, layout.viewHeight);
+    ctx.clip();
+  }
+
+  // While a new map is appearing (see reveal.js) a tile may not be there yet: 0 to 1
+  const shownPart = (tile) => (view.reveal ? tileProgress(view.reveal, tile.col, tile.row) : 1);
+
   // 1. Every tile: its ground (see terrain.js)
-  for (let row = 0; row < CONFIG.mapRows; row++) {
+  for (let row = 0; row < mapRows(); row++) {
     for (let col = 0; col < CONFIG.mapCols; col++) {
+      const part = shownPart({ col, row });
+      if (part <= 0) continue;
       const c = centerOf(col, row);
-      drawTile(ctx, c.x, c.y, size, map.tiles[row][col]);
+      ctx.globalAlpha = part; // a new tile fades in and grows
+      drawTile(ctx, c.x, c.y, size * (0.6 + 0.4 * part), map.tiles[row][col]);
     }
   }
+  ctx.globalAlpha = 1;
 
   // 1c. Speed tiles (an enemy ability) get a white lightning bolt, so they are told apart by shape as well as by colour
   const bolt = [[0.15, -0.55], [-0.35, 0.08], [-0.03, 0.08], [-0.15, 0.55], [0.35, -0.1], [0.03, -0.1]];
   ctx.fillStyle = colors.speedMark;
-  for (let row = 0; row < CONFIG.mapRows; row++) {
+  for (let row = 0; row < mapRows(); row++) {
     for (let col = 0; col < CONFIG.mapCols; col++) {
       if (map.tiles[row][col] !== 'speed') continue;
       const c = centerOf(col, row);
@@ -348,16 +380,19 @@ export function draw(ctx, width, height, layout, state, view) {
     drawDashedRoutes(ctx, lines, { width, color, dash: size * 0.36, gap: size * 0.3, flow });
   }
   const isActive = (_, index) => state.activeSpawns.includes(index);
-  drawRoutes(routes.filter((r, i) => !isActive(r, i)), Math.max(1.5, size * 0.05), colors.routeIdle);
-  drawRoutes(routes.filter(isActive), Math.max(2, size * 0.07), colors.route);
+  // (no routes until the whole map has appeared)
+  if (!view.reveal) {
+    drawRoutes(routes.filter((r, i) => !isActive(r, i)), Math.max(1.5, size * 0.05), colors.routeIdle);
+    drawRoutes(routes.filter(isActive), Math.max(2, size * 0.07), colors.route);
+  }
   // 4a. Castle, checkpoints and spawn portals (see markers.js). They are drawn on top of the
   //     route lines, so they stay easy to see (the length badges go on top of them).
   ctx.globalAlpha = 1; // only the route lines fade during a wave
   const castleAt = centerOf(map.castle.col, map.castle.row);
-  drawCastle(ctx, castleAt.x, castleAt.y, size);
+  if (shownPart(map.castle) >= 1) drawCastle(ctx, castleAt.x, castleAt.y, size);
   // Checkpoints (an enemy ability) are drawn as tiles (terrain.js). In the fixed order they also
   // get the number that says when each one is visited.
-  if (CONFIG.enemyAbilities.checkpoint.order === 'fixed') {
+  if (CONFIG.enemyAbilities.checkpoint.order === 'fixed' && !view.reveal) {
     (map.checkpoints || []).forEach((tile, i) => {
       const c = centerOf(tile.col, tile.row);
       drawCheckpointNumber(ctx, c.x, c.y, size, i + 1);
@@ -366,6 +401,7 @@ export function draw(ctx, width, height, layout, state, view) {
   // A spawn portal that sends Grunts this wave is bright red. The others are dim (GDD: every
   // spawn point is marked in advance).
   map.spawns.forEach((spawn, i) => {
+    if (shownPart(spawn) < 1) return;
     const c = centerOf(spawn.col, spawn.row);
     drawPortal(ctx, c.x, c.y, size, state.activeSpawns.includes(i));
   });
@@ -375,7 +411,7 @@ export function draw(ctx, width, height, layout, state, view) {
   ctx.textBaseline = 'middle';
   // The badge sits on the middle tile of the route and shows its length in time units.
   ctx.font = 'bold ' + Math.round(size * 0.55) + 'px system-ui, sans-serif';
-  for (const [index, { route, cost }] of (building ? routes : []).entries()) {
+  for (const [index, { route, cost }] of (building && !view.reveal ? routes : []).entries()) {
     if (!state.activeSpawns.includes(index)) continue; // badges only for the active spawn points
     const twoWay = twoWaySteps(route);
     const half = (route.length - 2) / 2;
@@ -537,6 +573,7 @@ export function draw(ctx, width, height, layout, state, view) {
       ctx.fill();
       ghostColor = drag.check.ok ? colors.ghostValid : colors.ghostInvalid;
     }
+    ctx.restore(); // the dragged tower itself may be outside the map window
     if (hasArt(drag.type)) {
       // A disc in the ghost colour under the turret says whether it may be dropped here
       ctx.beginPath();
@@ -547,5 +584,14 @@ export function draw(ctx, width, height, layout, state, view) {
     } else {
       drawTowerShape(ctx, drag.ghost.x, drag.ghost.y, size, ghostColor, drag.type);
     }
+  } else {
+    ctx.restore();
+  }
+
+  // A thin bar at the right edge shows which part of a tall map is on screen
+  if (layout.maxScroll > 0) {
+    const total = layout.viewHeight + layout.maxScroll;
+    ctx.fillStyle = colors.scrollBar;
+    ctx.fillRect(width - 4, layout.viewTop + (layout.scrollY / total) * layout.viewHeight, 3, (layout.viewHeight / total) * layout.viewHeight);
   }
 }

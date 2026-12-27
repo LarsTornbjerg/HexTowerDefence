@@ -4,6 +4,7 @@
 
 export const CONFIG = {
   // --- Map size (GDD: 7 columns by 12 rows = 84 tiles) ---
+  // mapRows is also how many rows fit on the screen: a taller map (roguelike.mapRows) scrolls.
   mapCols: 7,
   mapRows: 12,
 
@@ -99,7 +100,7 @@ export const CONFIG = {
   // `stageWaves`th wave (boss.everyWaves below is for Endless mode only).
   // `towersPerWave` and `startingTowers` = how many towers are drawn into the tray when a wave
   // ends and when a stage starts in this mode (Endless mode uses CONFIG.towersPerWave and
-  // CONFIG.startingTowers). 2 + 2 per wave = 10 towers before the boss.
+  // CONFIG.startingTowers). 3 + 3 per wave = 15 towers before the boss.
   // `spawnStages` = the first stage that uses 1, 2 and 3 spawn points: [1, 6, 11] means 1 spawn
   // point in stages 1 to 5, 2 in stages 6 to 10 and 3 from stage 11 (a new one appears after stage
   // 5 and after stage 10). All of them attack in every wave.
@@ -110,13 +111,18 @@ export const CONFIG = {
   // So the start is 20, 21, 22 ... and the growth per wave is 14%, 16%, 18% ... The boss follows
   // (10 x a Grunt). Endless mode uses grunt.hp and grunt.hpGrowth below instead.
   roguelike: {
-    // Rock tiles on a Play map, as a share of the map: [lowest, highest]. 6 or 7 tiles, half of
-    // what Endless mode has (generator.share.rock).
-    rockShare: [0.07, 0.09],
+    // Play maps are half as tall again as the screen, and the player scrolls up and down.
+    mapRows: 18,
+    // ...so the starting route must be longer than generator.pathSteps: [fewest, most] steps
+    pathSteps: [16, 30],
+
+    // Rock tiles, as a share of a 12-row map: [lowest, highest]. 12 to 14 tiles, about what
+    // Endless mode has (generator.share.rock). A taller map gets the same number of tiles.
+    rockShare: [0.14, 0.17],
 
     stageWaves: 5,
-    towersPerWave: 2,
-    startingTowers: 2, // towers in the tray when a stage starts (Endless mode: CONFIG.startingTowers)
+    towersPerWave: 3,
+    startingTowers: 3, // towers in the tray when a stage starts (Endless mode: CONFIG.startingTowers)
     // One wave of a stage stands for this many steps of the old difficulty curve (the one with
     // 10 waves per stage): its Grunt count is the sum of those waves' counts, and its Grunt health
     // is their average, so the total health is the same as before. With 2, waves 1 to 4 are the old
@@ -336,6 +342,19 @@ export const CONFIG = {
   speedOptions: [1, 2], // the speeds the speed button switches between
   defaultSpeed: 2, // the speed when the page opens (the player's choice is then kept for the whole visit)
 
+  // --- Scrolling and the reveal of a tall map ---
+  scroll: {
+    edgeZone: 1.5, // dragging a tower this close to the top or bottom (in hex sizes) scrolls
+    edgeSpeed: 9, // ...this fast, in hex sizes per second
+  },
+  // A new tall map appears row by row from the enemy spawns down to the castle, and the camera
+  // follows. A tap skips it.
+  reveal: {
+    rowsPerSecond: 10,
+    colDelay: 0.02, // each tile of a row comes this many seconds after the one to its left
+    fade: 0.175, // seconds a tile takes to appear
+  },
+
   // --- Route line ---
   routeShift: 0.12, // how far each direction of a two-way stretch is moved aside, in hex sizes
   routeFlow: 0.5, // how fast its dashes move towards the castle, in hex sizes per second
@@ -353,6 +372,7 @@ export const CONFIG = {
   // --- Colours. A tile's colour is its ground; terrain.js adds the picture or shape on top ---
   colors: {
     background: '#14181f',
+    scrollBar: 'rgba(223, 230, 238, 0.45)', // shows where you are on a tall map
     tileOutline: 'rgba(11, 14, 19, 0.35)',
     normal: '#27ae60', // grass green (the same as the grass picture)
     rock: '#6d6d72', // grey

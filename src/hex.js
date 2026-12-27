@@ -20,6 +20,17 @@ import { CONFIG } from './config.js';
 
 const SQRT3 = Math.sqrt(3);
 
+// How many rows the map in play has. Endless maps have CONFIG.mapRows, Play (roguelike) maps are
+// taller. It is set whenever a map is made, started or searched (see generator.js, towers.js,
+// pathing.js). Only one map is in play at a time.
+let rowCount = CONFIG.mapRows;
+export function mapRows() {
+  return rowCount;
+}
+export function setMapRows(rows) {
+  rowCount = rows;
+}
+
 // The six neighbours as [change in col, change in row].
 // The list differs for even and odd rows (see the picture above).
 const NEIGHBOR_STEPS = {
@@ -29,7 +40,7 @@ const NEIGHBOR_STEPS = {
 
 // Is this (col, row) on the map?
 export function isInBounds(col, row) {
-  return col >= 0 && col < CONFIG.mapCols && row >= 0 && row < CONFIG.mapRows;
+  return col >= 0 && col < CONFIG.mapCols && row >= 0 && row < rowCount;
 }
 
 // The up-to-six neighbours of a tile, as a list of { col, row }.
@@ -94,9 +105,10 @@ export function hexWidth(size) {
 }
 
 // Total size of the whole map in pixels (it is half a hex wider because of the pushed rows).
-export function mapPixelSize(size) {
+// (`rows` = measure only that many rows, for example the part that fits on the screen)
+export function mapPixelSize(size, rows = rowCount) {
   const width = hexWidth(size) * (CONFIG.mapCols + 0.5);
-  const height = size * (1.5 * (CONFIG.mapRows - 1) + 2);
+  const height = size * (1.5 * (rows - 1) + 2);
   return { width, height };
 }
 

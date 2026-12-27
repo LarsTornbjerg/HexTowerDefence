@@ -165,11 +165,11 @@ describe('taking several picks in a row', () => {
 });
 
 describe('the "one more tower per wave" pick', () => {
-  it('is offered with 2 towers per wave and made into 3, and stops after the most allowed', () => {
-    expect(CONFIG.roguelike.towersPerWave).toBe(2);
-    expect(allowedExtraTowerOptions(0)).toEqual([{ kind: 'towers', from: 2, to: 3 }]);
-    expect(allowedExtraTowerOptions(1)).toEqual([{ kind: 'towers', from: 3, to: 4 }]);
-    expect(allowedExtraTowerOptions(CONFIG.roguelike.maxExtraTowers - 1)[0].to).toBe(2 + CONFIG.roguelike.maxExtraTowers);
+  it('is offered with 3 towers per wave and made into 4, and stops after the most allowed', () => {
+    expect(CONFIG.roguelike.towersPerWave).toBe(3);
+    expect(allowedExtraTowerOptions(0)).toEqual([{ kind: 'towers', from: 3, to: 4 }]);
+    expect(allowedExtraTowerOptions(1)).toEqual([{ kind: 'towers', from: 4, to: 5 }]);
+    expect(allowedExtraTowerOptions(CONFIG.roguelike.maxExtraTowers - 1)[0].to).toBe(3 + CONFIG.roguelike.maxExtraTowers);
     expect(allowedExtraTowerOptions(CONFIG.roguelike.maxExtraTowers)).toEqual([]);
   });
 

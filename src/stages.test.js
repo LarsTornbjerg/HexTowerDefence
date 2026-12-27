@@ -332,10 +332,10 @@ describe('difficulty per stage', () => {
   });
 });
 
-describe('a stage is 5 waves, and a wave gives 2 towers', () => {
+describe('a stage is 5 waves, and a wave gives 3 towers', () => {
   it('the numbers in the config', () => {
     expect(CONFIG.roguelike.stageWaves).toBe(5);
-    expect(CONFIG.roguelike.towersPerWave).toBe(2);
+    expect(CONFIG.roguelike.towersPerWave).toBe(3);
   });
 
   it('roguelike mode has a boss every 5th wave, endless mode still every 10th', () => {

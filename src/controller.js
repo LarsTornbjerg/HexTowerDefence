@@ -2,6 +2,7 @@
 //
 // The ways to use a tower:
 //   Drag and drop   tray -> tile, tile -> tile, tile -> back to the tray
+//   Drag the map    (not a tower) scrolls a tall map up and down; so does the mouse wheel.
 //   Tap a tower     on the map: shows its range. Tap an empty tile to hide it.
 //   Tap a tile      without a tower: says what that kind of tile does (grass, rock, water, lava ...).
 //
@@ -15,7 +16,7 @@
 import { CONFIG } from './config.js';
 import { pixelToHex } from './hex.js';
 import { sameTile, tileKind } from './grid.js';
-import { screenToMap } from './render.js';
+import { screenToMap, isInView } from './render.js';
 import { attachGestures } from './input.js';
 import {
   checkPlacement,
@@ -50,17 +51,21 @@ function reasonText(reason, state, tile) {
 
 // elements: { canvas, trayEl (one .tray-tower tile per tower), bottomBarEl }
 // getState() = the current game state, getLayout() = the current map layout,
-// view = the object render.js reads, ui = { refresh, showMessage(text, good), hideMessage }
+// view = the object render.js reads, ui = { refresh, showMessage(text, good), hideMessage,
+// scrollBy(pixels), skipReveal() -> true if a new map was still appearing }
 export function createController({ canvas, trayEl, bottomBarEl, getState, getLayout, view, ui }) {
   // The press that is happening right now (null when nothing is pressed):
   //   { source: 'tray' | 'map', startX, startY, tile, fromTile, type, dragging }
   //   type = the type id of the tower being dragged (from the tray tile pressed, or the map tile)
   let gesture = null;
 
+  let lastDragInfo = null; // where the dragging finger is, for scrolling at the edges
+
   // --- Helpers ----------------------------------------------------------------
 
   function tileAtCanvas(x, y) {
     const layout = getLayout();
+    if (!isInView(y, layout)) return null; // the hidden part of a tall map cannot be touched
     const p = screenToMap(x, y, layout);
     return pixelToHex(p.x, p.y, layout.size);
   }
@@ -85,6 +90,7 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
 
   // The finger moved (or lifted) during a drag: work out what is under the tower.
   function updateDrag(info, fromTile, type) {
+    lastDragInfo = info;
     const state = getState();
     const finger = toCanvas(info);
 
@@ -156,6 +162,8 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
   // --- The press, from down to up ----------------------------------------------
 
   function onDown(source, info) {
+    // A press while a new map is appearing only skips to the end of it
+    if (ui.skipReveal()) return;
     const state = getState();
     if (source === 'tray' && state.phase !== 'build') return;
     if (source === 'tray' && state.tray.length === 0) return; // nothing to drag
@@ -168,6 +176,8 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
       source,
       startX: info.x,
       startY: info.y,
+      lastY: info.y,
+      panning: false, // true while the finger is scrolling the map
       tile,
       // Only a tower on the map can be picked up from the map, and only in the build phase
       // (during a wave a tap still shows a tower's range)
@@ -181,6 +191,14 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
 
   function onMove(info) {
     if (!gesture) return;
+    // A press on the map that did not pick up a tower scrolls the map (in any phase)
+    if (gesture.source === 'map' && gesture.fromTile === null) {
+      if (!gesture.panning && Math.hypot(info.x - gesture.startX, info.y - gesture.startY) < CONFIG.dragThreshold) return;
+      gesture.panning = true;
+      ui.scrollBy(gesture.lastY - info.y);
+      gesture.lastY = info.y;
+      return;
+    }
     if (getState().phase !== 'build') {
       // A wave started in the middle of a drag: drop it
       gesture = null;
@@ -204,6 +222,7 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
     if (!gesture) return;
     const g = gesture;
     gesture = null;
+    if (g.panning) return; // it was a scroll, not a tap
     if (g.dragging) {
       updateDrag(info, g.fromTile, g.type);
       finishDrag();
@@ -224,6 +243,14 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
     ui.refresh();
   }
 
+  // The mouse wheel scrolls a tall map
+  canvas.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    if (ui.skipReveal()) return;
+    ui.scrollBy(event.deltaY * (event.deltaMode === 1 ? 20 : 1)); // some browsers count in lines
+    if (view.drag && lastDragInfo) updateDrag(lastDragInfo, view.drag.fromTile, view.drag.type);
+  }, { passive: false });
+
   attachGestures(canvas, {
     onDown: (info) => onDown('map', info),
     onMove,
@@ -238,6 +265,18 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
   });
 
   return {
+    // Called every frame: while a tower is held near the top or bottom of the map, scroll that way.
+    autoScroll(seconds) {
+      if (!view.drag || !gesture || view.drag.overTray || isOver(bottomBarEl, lastDragInfo)) return;
+      const layout = getLayout();
+      const zone = CONFIG.scroll.edgeZone * layout.size;
+      const y = view.drag.ghost.y;
+      const way = y < layout.viewTop + zone ? -1 : y > layout.viewTop + layout.viewHeight - zone ? 1 : 0;
+      const before = layout.scrollY;
+      if (way) ui.scrollBy(way * CONFIG.scroll.edgeSpeed * layout.size * seconds);
+      if (layout.scrollY !== before) updateDrag(lastDragInfo, view.drag.fromTile, view.drag.type);
+    },
+
     // Forget everything (used when a new map starts)
     reset() {
       gesture = null;

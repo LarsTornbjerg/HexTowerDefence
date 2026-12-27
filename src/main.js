@@ -7,7 +7,9 @@
 import { CONFIG } from './config.js';
 import { randomSeed } from './rng.js';
 import { createApp, beginRun, restartRun, leaveRun, choosePick, offersFor, stagesCleared, showsSpawnsButton, MODE } from './run.js';
-import { computeLayout, draw } from './render.js';
+import { computeLayout, draw, setScroll } from './render.js';
+import { createReveal, revealScroll, revealDone } from './reveal.js';
+import { hexToPixel, mapRows } from './hex.js';
 import { loadSprites } from './sprites.js';
 import { createController } from './controller.js';
 import { startWave, toggleSpeed, advance, bossNotice, bossHealth } from './combat.js';
@@ -68,6 +70,7 @@ const view = {
   drag: null, // the tower being dragged, or null
   infoType: null, // the type of a tray tile the player tapped (its description is shown), or null
   infoTile: null, // the tile without a tower the player tapped (what it does is shown), or null
+  reveal: null, // while a new tall map is appearing (see reveal.js), otherwise null
 };
 
 // The game speed the player has chosen (1 or 2). It starts at CONFIG.defaultSpeed and stays the
@@ -99,7 +102,55 @@ function resize() {
   canvas.height = Math.round(height * ratio);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0); // after this we can keep using CSS pixels
 
+  layoutMap(layout ? layout.scrollY / layout.size : 0);
+  redraw();
+}
+
+// Work out the layout again (the window or the height of the map changed). `scroll` = how far down
+// to be, in hex sizes.
+function layoutMap(scroll) {
   layout = computeLayout(width, height);
+  setScroll(layout, scroll * layout.size);
+}
+
+// How far down the map is scrolled to have the castle near the bottom of the screen.
+function castleScroll() {
+  const castle = hexToPixel(state.map.castle.col, state.map.castle.row, layout.size);
+  return castle.y - layout.viewHeight * 0.75;
+}
+
+// A new map is on the screen. A tall one appears from the enemy spawns down to the castle.
+function showNewMap() {
+  layoutMap(0);
+  view.reveal = mapRows() > CONFIG.mapRows ? createReveal(mapRows(), performance.now()) : null;
+}
+
+// Move the reveal on, and the camera with it.
+function updateReveal(now) {
+  if (revealDone(view.reveal, now)) {
+    endReveal();
+    return;
+  }
+  view.reveal.time = (now - view.reveal.start) / 1000;
+  setScroll(layout, Math.min(revealScroll(view.reveal, layout), castleScroll()));
+}
+
+function endReveal() {
+  view.reveal = null;
+  setScroll(layout, castleScroll());
+  refresh();
+}
+
+// A tap while the map is appearing jumps to the end. Returns true if it did.
+function skipReveal() {
+  if (!view.reveal) return false;
+  endReveal();
+  return true;
+}
+
+function scrollBy(pixels) {
+  if (!layout || layout.maxScroll === 0) return;
+  setScroll(layout, layout.scrollY + pixels);
   redraw();
 }
 
@@ -208,6 +259,7 @@ function updateUi() {
 
   // The wave button (Start) is only there in the build phase; the speed button is in the top bar
   actionButton.hidden = !building;
+  actionButton.disabled = !!view.reveal; // not before the whole map is there
 
   // Game over box
   gameOverEl.hidden = state.phase !== 'gameover';
@@ -360,10 +412,13 @@ function showPick() {
 // The player took an option: it changes the draw pool and the next stage starts
 function takePick(option) {
   if (!choosePick(app, option)) return;
+  // More picks to come keep the same map; the last pick starts the next stage on a new one
+  const newMap = app.state !== state;
   state = app.state;
   pickOptionsEl.dataset.key = '';
   controller.reset();
   hideMessage();
+  if (newMap) showNewMap();
   refresh();
 }
 
@@ -413,9 +468,17 @@ function startLoop() {
 }
 
 // In the build phase nothing else redraws the map, but the dashes of the route must keep moving.
-// (During a wave the game loop above does the redrawing.)
-function animateRoute() {
-  if (state && state.phase === 'build') redraw();
+// (During a wave the game loop above does the redrawing.) It also moves the reveal of a new map and
+// scrolls when a tower is held near an edge.
+let lastIdleFrame = 0;
+function animateRoute(now) {
+  const seconds = Math.min(0.1, (now - lastIdleFrame) / 1000);
+  lastIdleFrame = now;
+  if (state && state.phase === 'build') {
+    if (view.reveal) updateReveal(now);
+    else controller.autoScroll(seconds);
+    redraw();
+  }
   requestAnimationFrame(animateRoute);
 }
 requestAnimationFrame(animateRoute);
@@ -429,7 +492,7 @@ const controller = createController({
   getState: () => state,
   getLayout: () => layout,
   view,
-  ui: { refresh, showMessage, hideMessage },
+  ui: { refresh, showMessage, hideMessage, scrollBy, skipReveal },
 });
 
 // --- Starting a game -----------------------------------------------------------
@@ -444,6 +507,7 @@ function startGame(mode, seed) {
   menuEl.hidden = true;
   controller.reset();
   hideMessage();
+  showNewMap();
   seedLabel.textContent = 'Seed: ' + seed;
   spawnsButton.textContent = 'Spawns: ' + spawnCount;
 
@@ -464,6 +528,7 @@ function showMenu() {
   view.drag = null;
   view.infoType = null;
   view.infoTile = null;
+  view.reveal = null;
   controller.reset();
   hideMessage();
   menuEl.hidden = false;
@@ -507,6 +572,7 @@ restartButton.addEventListener('click', () => {
   state = app.state;
   controller.reset();
   hideMessage();
+  showNewMap();
   refresh();
 });
 

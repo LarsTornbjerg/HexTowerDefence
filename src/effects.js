@@ -7,14 +7,14 @@
 
 import { CONFIG } from './config.js';
 import { tileFromIndex } from './grid.js';
-import { distance } from './hex.js';
+import { distance, mapRows } from './hex.js';
 import { typeOf, levelFactor } from './towertypes.js';
 import { towerRange, levelOfIndex } from './towers.js';
 
 // Every tile within `radius` of (col, row), not counting (col, row) itself, as { col, row }.
 export function tilesAround(col, row, radius) {
   const result = [];
-  for (let r = 0; r < CONFIG.mapRows; r++) {
+  for (let r = 0; r < mapRows(); r++) {
     for (let c = 0; c < CONFIG.mapCols; c++) {
       if ((c !== col || r !== row) && distance(col, row, c, r) <= radius) result.push({ col: c, row: r });
     }

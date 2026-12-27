@@ -15,7 +15,7 @@
 
 import { CONFIG } from './config.js';
 import { tileIndex, tileFromIndex, walkSeconds } from './grid.js';
-import { neighbors, distance } from './hex.js';
+import { neighbors, distance, mapRows, setMapRows } from './hex.js';
 import { typeOf } from './towertypes.js';
 
 // What it costs an enemy to step ONTO a tile of this type (Infinity = cannot enter).
@@ -29,7 +29,8 @@ export function costOf(type) {
 //   blocked = a Set of tile indexes that enemies cannot enter (these are the towers)
 // Result: a list where field[tileIndex(col, row)] is the cost, or Infinity if there is no route.
 export function computeFlowField(tiles, target, blocked) {
-  const total = CONFIG.mapCols * CONFIG.mapRows;
+  setMapRows(tiles.length);
+  const total = CONFIG.mapCols * mapRows();
   const field = new Array(total).fill(Infinity);
   const finished = new Array(total).fill(false);
   field[tileIndex(target.col, target.row)] = 0;
@@ -124,7 +125,7 @@ function lureTowers(map, towers, levels, walls) {
     const level = (levels && levels.get(index)) || 1;
     const radius = lure.radius + (level - 1) * lure.radiusPerLevel;
     const stops = [];
-    for (let row = 0; row < CONFIG.mapRows; row++) {
+    for (let row = 0; row < mapRows(); row++) {
       for (let col = 0; col < CONFIG.mapCols; col++) {
         const here = tileIndex(col, row);
         if (here === index || towers.has(here)) continue;
@@ -220,7 +221,7 @@ export function boostedCost(map, route) {
 // Every speed tile of the map, with the flow field that leads to it (around the `walls`).
 function speedTiles(map, walls) {
   const found = [];
-  for (let row = 0; row < CONFIG.mapRows; row++) {
+  for (let row = 0; row < mapRows(); row++) {
     for (let col = 0; col < CONFIG.mapCols; col++) {
       if (map.tiles[row][col] !== 'speed') continue;
       found.push({ field: computeFlowField(map.tiles, { col, row }, walls), at: tileIndex(col, row) });
