@@ -277,9 +277,10 @@ describe('difficulty per stage', () => {
     expect(bossHealth(5, 1, 'roguelike')).toBeCloseTo(CONFIG.roguelike.healthMultiplier * 12 * Math.pow(1.22, 9) * 10, 5);
   });
 
-  it('the health multiplier (2) doubles Grunts and bosses, in roguelike mode only', () => {
+  it('the health multiplier scales Grunts and bosses, in roguelike mode only', () => {
     const r = CONFIG.roguelike;
-    expect(r.healthMultiplier).toBe(2);
+    expect(r.healthMultiplier).toBe(0.75);
+    r.healthMultiplier = 2;
     const all = () => [gruntHealth(1, 1, 'roguelike'), gruntHealth(4, 3, 'roguelike'), bossHealth(5, 1, 'roguelike')];
     const endless = () => [gruntHealth(4), bossHealth(10)];
     const strong = all();
@@ -287,7 +288,7 @@ describe('difficulty per stage', () => {
     r.healthMultiplier = 1;
     const normal = all();
     const still = endless();
-    r.healthMultiplier = 2; // put it back
+    r.healthMultiplier = 0.75; // put it back
     strong.forEach((hp, i) => expect(hp).toBeCloseTo(2 * normal[i], 5));
     expect(still).toEqual(same);
   });

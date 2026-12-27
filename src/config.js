@@ -123,9 +123,9 @@ export const CONFIG = {
     // waves 1+2, 3+4, 5+6 and 7+8, and the boss (wave 5) has the health of the old wave 10.
     wavesMerged: 2,
     spawnStages: [1, 6, 11],
-    // All enemy health in this mode (Grunts and bosses) is multiplied by this. 2 = twice as strong,
-    // to make up for the longer routes that checkpoints give.
-    healthMultiplier: 2,
+    // All enemy health in this mode (Grunts and bosses) is multiplied by this: the difficulty
+    // dial. 1 = the numbers below as they are, 2 = twice as strong.
+    healthMultiplier: 0.75,
     gruntStartHp: 12,
     gruntStartHpPerStage: 1,
     gruntWaveGrowth: 0.22,
