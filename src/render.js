@@ -164,9 +164,12 @@ function drawBonusEnemy(ctx, x, y, radius, enemy, damage) {
   ctx.fillText(text, x, boxY + 1);
 }
 
-// The boss: a big angry smiley centred on (x, y). `radius` = the size of its face, `fill` = the
-// colour of the face (white while it is flashing from a hit).
-function drawBoss(ctx, x, y, radius, fill) {
+// An enemy: an angry smiley centred on (x, y). The boss is a big one with a frown, a Grunt a small
+// one with a straight mouth. `radius` = the size of its face, `fill` = the colour of the face
+// (white while it is flashing from a hit).
+function drawFace(ctx, x, y, radius, fill, boss) {
+  // The thinnest a line of the face may be: finer on a Grunt, which is half the size
+  const minLine = boss ? 2.5 : 1.5;
   const colors = CONFIG.colors;
   ctx.beginPath();
   ctx.arc(x, y, radius, 0, Math.PI * 2);
@@ -176,7 +179,7 @@ function drawBoss(ctx, x, y, radius, fill) {
 
   ctx.lineCap = 'round';
   // Angry eyebrows: each slopes DOWN towards the nose (the left one runs from high-left to low-right)
-  ctx.lineWidth = Math.max(2.5, radius * 0.2);
+  ctx.lineWidth = Math.max(minLine, radius * 0.18);
   ctx.strokeStyle = colors.bossBrow;
   ctx.beginPath();
   ctx.moveTo(x - radius * 0.7, y - radius * 0.55);
@@ -193,11 +196,16 @@ function drawBoss(ctx, x, y, radius, fill) {
     ctx.fill();
   }
 
-  // A frown: the upper half of a circle, so the corners of the mouth point down
-  ctx.lineWidth = Math.max(2.5, radius * 0.17);
+  ctx.lineWidth = Math.max(minLine, radius * 0.17);
   ctx.strokeStyle = colors.bossFace;
   ctx.beginPath();
-  ctx.arc(x, y + radius * 0.68, radius * 0.4, Math.PI * 1.15, Math.PI * 1.85);
+  if (boss) {
+    // A frown: the upper half of a circle, so the corners of the mouth point down
+    ctx.arc(x, y + radius * 0.68, radius * 0.4, Math.PI * 1.15, Math.PI * 1.85);
+  } else {
+    ctx.moveTo(x - radius * 0.38, y + radius * 0.45);
+    ctx.lineTo(x + radius * 0.38, y + radius * 0.45);
+  }
   ctx.stroke();
 }
 
@@ -478,7 +486,7 @@ export function draw(ctx, width, height, layout, state, view) {
   }
   ctx.globalAlpha = 1;
 
-  // 5c. The Grunts: yellow circles (white for a moment when hit) with a small health bar
+  // 5c. The Grunts: yellow smileys (white for a moment when hit) with a small health bar
   for (const enemy of state.enemies) {
     const p = pointOnRoute(enemyPosition(enemy));
     if (enemy.bonus) {
@@ -486,18 +494,12 @@ export function draw(ctx, width, height, layout, state, view) {
       continue; // no health bar: it cannot die
     }
     // The boss is twice as big as a Grunt and has an angry face
-    const radius = size * (enemy.boss ? 0.62 : 0.32);
+    const radius = size * (enemy.boss ? 0.62 : 0.4);
+    const skin = enemy.boss ? colors.boss : colors.grunt;
+    drawFace(ctx, p.x, p.y, radius, enemy.flash > 0 ? colors.flash : skin, enemy.boss);
+    // drawFace leaves the mouth as the current path: trace the face again for the outline below
     ctx.beginPath();
     ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
-    if (enemy.boss) {
-      drawBoss(ctx, p.x, p.y, radius, enemy.flash > 0 ? colors.flash : colors.boss);
-      // drawBoss leaves the mouth as the current path: trace the face again for the outline below
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
-    } else {
-      ctx.fillStyle = enemy.flash > 0 ? colors.flash : colors.grunt;
-      ctx.fill();
-    }
     // A stunned Grunt has a thick purple outline, a Grunt slowed by a Water tower a thick blue one, a boosted one a pink one
     const slowed = enemy.slowTime > 0;
     const boosted = enemy.boostTime > 0;
