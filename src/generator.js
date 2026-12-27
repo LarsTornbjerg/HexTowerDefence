@@ -41,6 +41,12 @@ function touchesHazard(tiles, tile) {
   });
 }
 
+// The share of the map that `type` should have: [lowest, highest]
+function shareOf(type, counts) {
+  if (type === TILE.ROCK && counts && counts.rockShare) return counts.rockShare;
+  return CONFIG.generator.share[type];
+}
+
 // Plan the clusters of a terrain that is mostly single tiles: `total` tiles become mostly
 // clusters of 1, and each one has the chance `pairChance` (0 to 1) of being a pair of 2 instead.
 // Example: 4 tiles could become [1, 1, 1, 1] (almost always) or [2, 1, 1].
@@ -104,6 +110,7 @@ function planClusterSizes(total, minSize, maxSize, rng) {
 // Build one candidate map. Returns null if the terrain could not be placed.
 // `counts` (optional) = an exact number of tiles for some terrains, e.g. { buff: 1, water: 1, lava: 1 }
 // (roguelike mode). A terrain that is not in `counts` gets a random number inside its share.
+// `counts.rockShare` (optional) = another share for rock than the one in the config.
 function buildCandidate(seed, attempt, counts = null) {
   const rng = makeRng(seed + '#' + attempt);
   const cols = CONFIG.mapCols;
@@ -192,7 +199,7 @@ function buildCandidate(seed, attempt, counts = null) {
   // `lineTiles` (optional) = tiles near the direct line from spawn to castle. Each cluster
   // starts there with the chance `lineBias` from the config, so there is something in the way.
   function placeTerrain(type, startOptions, lineTiles) {
-    const [lowShare, highShare] = settings.share[type];
+    const [lowShare, highShare] = shareOf(type, counts);
     const lowCount = Math.ceil(lowShare * everyTile.length);
     const highCount = Math.floor(highShare * everyTile.length);
     const total = counts && counts[type] !== undefined ? counts[type] : rng.int(lowCount, highCount);
@@ -338,7 +345,7 @@ export function validateMap(map, counts = null) {
   const everyTile = allTiles();
   for (const type of ['rock', 'water', 'lava', 'buff']) {
     const count = everyTile.filter((t) => map.tiles[t.row][t.col] === type).length;
-    const [low, high] = settings.share[type];
+    const [low, high] = shareOf(type, counts);
     if (counts && counts[type] !== undefined) {
       if (count !== counts[type]) problems.push(count + ' ' + type + ' tiles instead of ' + counts[type]);
     } else if (count / everyTile.length < low || count / everyTile.length > high) {

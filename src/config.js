@@ -110,6 +110,10 @@ export const CONFIG = {
   // So the start is 20, 21, 22 ... and the growth per wave is 14%, 16%, 18% ... The boss follows
   // (10 x a Grunt). Endless mode uses grunt.hp and grunt.hpGrowth below instead.
   roguelike: {
+    // Rock tiles on a Play map, as a share of the map: [lowest, highest]. 6 or 7 tiles, half of
+    // what Endless mode has (generator.share.rock).
+    rockShare: [0.07, 0.09],
+
     stageWaves: 5,
     towersPerWave: 4,
     startingTowers: 4, // towers in the tray when a stage starts (Endless mode: CONFIG.startingTowers)
@@ -139,7 +143,7 @@ export const CONFIG = {
     pickTypes: ['arrow', 'mortar', 'buffing', 'stun', 'lure', 'water'],
     // Terrain picks (the pick screen also offers these, mixed in with the towers above).
     // `startTiles` = how many buff, water and lava tiles every map of a run has to begin with
-    // (rock still follows the share in generator.share). A "more tiles" pick adds `tileStep`
+    // (rock has its own share, rockShare). A "more tiles" pick adds `tileStep`
     // to one of the three counts for all later stages, up to `maxTiles` (so the map generator
     // always has room). A "stronger" pick raises the strength of one terrain by one level, up to
     // `maxBoost` levels, and adds `boostStep` of that terrain for every level:

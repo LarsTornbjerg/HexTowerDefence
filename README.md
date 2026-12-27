@@ -154,9 +154,10 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 
 - Each map is built from its seed in attempts (`seed#1`, `seed#2` ...); a candidate that breaks a rule is thrown away. Rock, water and lava start near the straight line from spawn to castle (to bend the route), then buff tiles are placed near the real route, and finally the other spawn points. Shares and sizes are in `generator` in `src/config.js`.
 - A starting spawn point can be **anywhere in the top 3 rows** (`spread.startRows`), not only on the edge. Starting spawn points are at least 3 tiles apart (`startDistance`). The route the map is checked with must be at least 10 steps (`pathSteps`), from every starting spawn point.
+- Play maps have 6 or 7 rock tiles (`roguelike.rockShare`), half as many as Endless maps (12 to 15).
 - Rock comes in singles and pairs. Water, lava and buff are single tiles: each has only a 3% chance (`pairChance`) of being a touching pair, which happens on about 1 map in 4. Two tiles of the same terrain never touch otherwise, and a group of more than 2 is rejected.
 - Buff tiles are rare: 4 or 5 per map (4-6% of the tiles), and at least 3 of them lie within 3 tiles of the starting route. They mostly keep off the edge of the map (`buffEdgeChance`), where they reach fewer tiles.
-- The tiles next to the castle and next to every spawn point are plain ground or buff only: no rock, water or lava, so they can't be walled in or slowed down, and towers can be built there.
+- The tiles next to every spawn point are plain ground or buff only: no rock, water or lava, so they can't be walled in or slowed down, and towers can be built there. Next to the castle there may be rock, but no water or lava.
 
 ## Working rules
 

@@ -53,7 +53,8 @@ export function showsSpawnsButton(mode) {
 // `terrain` (roguelike mode only, see grid.js) sets how many buff, water and lava tiles the map
 // has, and is kept on the map as map.terrain (its "stronger" levels are read from there).
 function makeMap(seed, spawnCount, terrain = null) {
-  const counts = terrain ? terrain.counts : null;
+  // Roguelike maps also have their own share of rock (half as much as endless maps)
+  const counts = terrain ? { ...terrain.counts, rockShare: CONFIG.roguelike.rockShare } : null;
   const finish = (map) => withFarthestCastle(withSpawnCount(terrain ? { ...map, terrain } : map, spawnCount));
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
