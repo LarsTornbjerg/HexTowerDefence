@@ -190,12 +190,12 @@ export const CONFIG = {
   //             'fixed'     every enemy visits them in the order they appeared (1, 2, 3 ...)
   //           The "Order" debug button in the top bar switches between the two.
   enemyAbilities: {
-    // TESTING: only checkpoints for now. The full pool is ['burn', 'spawn', 'speed', 'checkpoint'].
-    pool: ['checkpoint'],
+    // OFF: the enemy uses no abilities. The full pool is ['burn', 'spawn', 'speed', 'checkpoint'].
+    pool: [],
     burn: { tiles: 5 },
     speed: { tiles: 2, boost: 1, duration: 2 },
     // `atStart` = how many checkpoints every new roguelike map already has (the ability adds more).
-    checkpoint: { order: 'shortest', minRouteDistance: 2, atStart: 1 },
+    checkpoint: { order: 'shortest', minRouteDistance: 4, atStart: 1 },
   },
 
   // --- Towers (GDD: Towers, Tower variants, Economy) ---
