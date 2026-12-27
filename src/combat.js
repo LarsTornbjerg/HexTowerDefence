@@ -176,7 +176,8 @@ export function toggleSpeed(state) {
 // A Grunt walks along its route, from one tile centre to the next.
 //   from = the tile it left, to = the tile it is walking onto, t = how far (0 to 1)
 export function enemyPosition(enemy) {
-  return { from: enemy.route[enemy.leg - 1], to: enemy.route[enemy.leg], t: enemy.progress };
+  // (route and leg let the drawing code put it on the route line, see render.js)
+  return { from: enemy.route[enemy.leg - 1], to: enemy.route[enemy.leg], t: enemy.progress, route: enemy.route, leg: enemy.leg };
 }
 
 // The tile a Grunt counts as standing on: the one it left, until it is halfway across.

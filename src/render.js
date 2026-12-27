@@ -9,8 +9,9 @@ import { enemyPosition } from './combat.js';
 import { attacks } from './towertypes.js';
 import { tilesAround, damageMultiplier } from './effects.js';
 import { drawTile } from './terrain.js';
+import { twoWaySteps, linePoints, drawDashedRoutes } from './route.js';
 import { hasArt, aimTurrets, drawTurretTower } from './towerart.js';
-import { drawCastle, drawPortal, drawCheckpoint } from './markers.js';
+import { drawCastle, drawPortal, drawCheckpointNumber } from './markers.js';
 
 // Work out how big to draw the map so it fits the space we have.
 // `width` and `height` are the canvas size in CSS pixels.
@@ -236,10 +237,21 @@ export function draw(ctx, width, height, layout, state, view) {
     return { x: p.x + offsetX, y: p.y + offsetY };
   }
 
-  // Helper: the screen position of a Grunt (or a shot's target) between two tiles
-  function pointOnRoute({ from, to, t }) {
-    const a = centerOf(from.col, from.row);
-    const b = centerOf(to.col, to.row);
+  // Helper: the points of the line along a route (see route.js), worked out once per drawing
+  const lineCache = new Map();
+  function lineOf(route) {
+    if (!lineCache.has(route)) {
+      const centers = route.map((tile) => centerOf(tile.col, tile.row));
+      lineCache.set(route, linePoints(centers, twoWaySteps(route), size * CONFIG.routeShift));
+    }
+    return lineCache.get(route);
+  }
+
+  // Helper: the screen position of a Grunt (or a shot's target) between two tiles. An enemy walks
+  // on its route line; anything without a route is between the tile centres.
+  function pointOnRoute({ from, to, t, route, leg }) {
+    const a = route ? lineOf(route)[leg - 1].out : centerOf(from.col, from.row);
+    const b = route ? lineOf(route)[leg].in : centerOf(to.col, to.row);
     return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
   }
 
@@ -328,49 +340,29 @@ export function draw(ctx, width, height, layout, state, view) {
   //    thinner grey one, so the player can see where Grunts may come from in later waves.
   //    The grey routes are drawn FIRST, so the white route is always on top of them.
   ctx.globalAlpha = building ? 1 : 0.3;
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
 
-  // Draw a group of routes in two passes: all the dark outlines first, then all the bright
-  // lines. Routes that share tiles then merge into one clean continuous line (a dark outline
-  // never cuts through the bright line of another route in the same group).
-  function drawRoutes(list, outlineWidth, lineWidth, lineColor) {
-    const tracePath = (route) => {
-      ctx.beginPath();
-      route.forEach((tile, i) => {
-        const c = centerOf(tile.col, tile.row);
-        if (i === 0) ctx.moveTo(c.x, c.y);
-        else ctx.lineTo(c.x, c.y);
-      });
-    };
-    // A dark line under a bright one keeps it readable on every terrain colour
-    ctx.lineWidth = outlineWidth;
-    ctx.strokeStyle = colors.routeOutline;
-    for (const { route } of list) {
-      tracePath(route);
-      ctx.stroke();
-    }
-    ctx.lineWidth = lineWidth;
-    ctx.strokeStyle = lineColor;
-    for (const { route } of list) {
-      tracePath(route);
-      ctx.stroke();
-    }
+  // The dashes flow towards the castle (see route.js). The idle routes are drawn first.
+  const flow = (performance.now() / 1000) * size * CONFIG.routeFlow;
+  function drawRoutes(list, width, color) {
+    const lines = list.map(({ route }) => lineOf(route));
+    drawDashedRoutes(ctx, lines, { width, color, dash: size * 0.36, gap: size * 0.3, flow });
   }
   const isActive = (_, index) => state.activeSpawns.includes(index);
-  drawRoutes(routes.filter((r, i) => !isActive(r, i)), Math.max(4, size * 0.2), Math.max(2.5, size * 0.09), colors.routeIdle);
-  drawRoutes(routes.filter(isActive), Math.max(5, size * 0.28), Math.max(3, size * 0.14), colors.route);
+  drawRoutes(routes.filter((r, i) => !isActive(r, i)), Math.max(1.5, size * 0.05), colors.routeIdle);
+  drawRoutes(routes.filter(isActive), Math.max(2, size * 0.07), colors.route);
   // 4a. Castle, checkpoints and spawn portals (see markers.js). They are drawn on top of the
   //     route lines, so they stay easy to see (the length badges go on top of them).
   ctx.globalAlpha = 1; // only the route lines fade during a wave
   const castleAt = centerOf(map.castle.col, map.castle.row);
   drawCastle(ctx, castleAt.x, castleAt.y, size);
-  // Checkpoints (an enemy ability): the number says when it is visited in the fixed order. In the
-  // shortest order the number would mean nothing, so there it is a flag.
-  (map.checkpoints || []).forEach((tile, i) => {
-    const c = centerOf(tile.col, tile.row);
-    drawCheckpoint(ctx, c.x, c.y, size, CONFIG.enemyAbilities.checkpoint.order === 'fixed' ? i + 1 : null);
-  });
+  // Checkpoints (an enemy ability) are drawn as tiles (terrain.js). In the fixed order they also
+  // get the number that says when each one is visited.
+  if (CONFIG.enemyAbilities.checkpoint.order === 'fixed') {
+    (map.checkpoints || []).forEach((tile, i) => {
+      const c = centerOf(tile.col, tile.row);
+      drawCheckpointNumber(ctx, c.x, c.y, size, i + 1);
+    });
+  }
   // A spawn portal that sends Grunts this wave is bright red. The others are dim (GDD: every
   // spawn point is marked in advance).
   map.spawns.forEach((spawn, i) => {
@@ -378,15 +370,22 @@ export function draw(ctx, width, height, layout, state, view) {
     drawPortal(ctx, c.x, c.y, size, state.activeSpawns.includes(i));
   });
 
-  // The badge sits on the middle tile of the route and shows its length in time units.
+  // The badge sits near the middle of the route and shows its length in time units.
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   // The badge sits on the middle tile of the route and shows its length in time units.
   ctx.font = 'bold ' + Math.round(size * 0.55) + 'px system-ui, sans-serif';
   for (const [index, { route, cost }] of (building ? routes : []).entries()) {
     if (!state.activeSpawns.includes(index)) continue; // badges only for the active spawn points
-    const middle = route[Math.floor(route.length / 2)];
-    const c = centerOf(middle.col, middle.row);
+    const twoWay = twoWaySteps(route);
+    const half = (route.length - 2) / 2;
+    let step = Math.floor(half);
+    twoWay.forEach((both, i) => {
+      if (!both && (twoWay[step] || Math.abs(i - half) < Math.abs(step - half))) step = i;
+    });
+    const a = centerOf(route[step].col, route[step].row);
+    const b = centerOf(route[step + 1].col, route[step + 1].row);
+    const c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     const label = String(cost);
     const badgeW = ctx.measureText(label).width + size * 0.5;
     const badgeH = size * 0.8;

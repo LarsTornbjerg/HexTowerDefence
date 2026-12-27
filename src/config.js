@@ -336,6 +336,10 @@ export const CONFIG = {
   speedOptions: [1, 2], // the speeds the speed button switches between
   defaultSpeed: 2, // the speed when the page opens (the player's choice is then kept for the whole visit)
 
+  // --- Route line ---
+  routeShift: 0.12, // how far each direction of a two-way stretch is moved aside, in hex sizes
+  routeFlow: 0.5, // how fast its dashes move towards the castle, in hex sizes per second
+
   // --- Simulation and effects ---
   tick: 1 / 60, // the game logic moves in steps of this many seconds (same result on every phone)
   shotDuration: 0.12, // how long the line of a shot stays visible, in game seconds
@@ -358,9 +362,9 @@ export const CONFIG = {
     burnt: '#1e3a1b', // burnt grass: a very dark green
     speed: '#d96a8c', // speed tile: pink (an enemy runs faster after stepping on it)
     speedMark: '#ffffff', // the bolt on a speed tile
-    checkpoint: '#f08a24', // checkpoint: an orange flag (every enemy must walk over it)
+    checkpoint: '#d9731c', // checkpoint: an orange chequered tile (every enemy must walk over it)
     checkpointEdge: '#5a2f08', // the dark edge around the flag
-    checkpointMark: '#ffffff', // the pole of the flag, or the number on a checkpoint
+    checkpointMark: '#ee9338', // the light squares on a checkpoint tile
     boosted: '#ff9ad0', // the ring and the outline of an enemy that has a speed boost
     buffMark: '#5c4708', // the "+1" and its ring on a buff tile
     lavaCrack: '#ffc23d', // the glowing cracks on lava

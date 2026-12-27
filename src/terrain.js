@@ -61,14 +61,26 @@ function drawBuffMark(ctx, x, y, size) {
   ctx.fillText('+1', x, y + 1);
 }
 
+// Checkpoint: chequered like a finish line, inside a rim of the tile's own orange
+function drawChequers(ctx, x, y, size) {
+  const square = size * 0.34;
+  ctx.save();
+  hexPath(ctx, x, y, size * 0.8);
+  ctx.clip();
+  ctx.fillStyle = CONFIG.colors.checkpointMark;
+  for (let col = -3; col < 3; col++) {
+    for (let row = -3; row < 3; row++) {
+      if ((col + row) % 2 === 0) ctx.fillRect(x + col * square, y + row * square, square, square);
+    }
+  }
+  ctx.restore();
+}
+
 // Draw one tile of kind `kind` (see CONFIG.terrainCost) centred on (x, y).
 export function drawTile(ctx, x, y, size, kind) {
   const colors = CONFIG.colors;
   const grass = sprite('grass');
   const rock = sprite('rock');
-
-  // A checkpoint stands on ordinary grass: its flag (markers.js) is what marks it
-  if (kind === 'checkpoint') kind = 'normal';
 
   // The flat colour first. Rock is a boulder lying on grass, so it gets the grass colour once
   // the boulder picture is there.
@@ -90,4 +102,5 @@ export function drawTile(ctx, x, y, size, kind) {
   else if (kind === 'water') drawWaves(ctx, x, y, size);
   else if (kind === 'lava') drawCracks(ctx, x, y, size);
   else if (kind === 'buff') drawBuffMark(ctx, x, y, size);
+  else if (kind === 'checkpoint') drawChequers(ctx, x, y, size);
 }

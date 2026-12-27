@@ -60,48 +60,20 @@ export function drawPortal(ctx, x, y, size, active) {
   }
 }
 
-// A checkpoint: a small flag standing on the grass. With a `number` (the fixed visiting order) it
-// is a small numbered disc instead.
-export function drawCheckpoint(ctx, x, y, size, number = null) {
+// The number on a checkpoint tile (the fixed visiting order). The tile itself is what marks a
+// checkpoint (see terrain.js); this only adds the number.
+export function drawCheckpointNumber(ctx, x, y, size, number) {
   const colors = CONFIG.colors;
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-
-  if (number !== null) {
-    ctx.beginPath();
-    ctx.arc(x, y, size * 0.42, 0, Math.PI * 2);
-    ctx.fillStyle = colors.checkpoint;
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = colors.checkpointEdge;
-    ctx.stroke();
-    ctx.fillStyle = colors.checkpointMark;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = 'bold ' + Math.round(size * 0.55) + 'px system-ui, sans-serif';
-    ctx.fillText(String(number), x, y + 1);
-    return;
-  }
-
-  const poleX = x - size * 0.2;
-  // The pole, with a dark edge
-  for (const [width, color] of [[Math.max(4, size * 0.17), colors.checkpointEdge], [Math.max(2, size * 0.08), colors.checkpointMark]]) {
-    ctx.lineWidth = width;
-    ctx.strokeStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(poleX, y - size * 0.48);
-    ctx.lineTo(poleX, y + size * 0.42);
-    ctx.stroke();
-  }
-  // The pennant
   ctx.beginPath();
-  ctx.moveTo(poleX, y - size * 0.48);
-  ctx.lineTo(x + size * 0.4, y - size * 0.24);
-  ctx.lineTo(poleX, y);
-  ctx.closePath();
+  ctx.arc(x, y, size * 0.42, 0, Math.PI * 2);
   ctx.fillStyle = colors.checkpoint;
   ctx.fill();
   ctx.lineWidth = 1.5;
   ctx.strokeStyle = colors.checkpointEdge;
   ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold ' + Math.round(size * 0.55) + 'px system-ui, sans-serif';
+  ctx.fillText(String(number), x, y + 1);
 }

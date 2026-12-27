@@ -412,6 +412,14 @@ function startLoop() {
   requestAnimationFrame(frame);
 }
 
+// In the build phase nothing else redraws the map, but the dashes of the route must keep moving.
+// (During a wave the game loop above does the redrawing.)
+function animateRoute() {
+  if (state && state.phase === 'build') redraw();
+  requestAnimationFrame(animateRoute);
+}
+requestAnimationFrame(animateRoute);
+
 // --- Input -------------------------------------------------------------------
 
 const controller = createController({
