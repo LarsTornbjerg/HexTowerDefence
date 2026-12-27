@@ -51,13 +51,11 @@ Code lives in `src/`; every tuning number lives in `src/config.js`.
 - The options are drawn from the run seed and the stage number, so the same run with the same picks always gets the same offers (Restart replays them). The 4 starting towers of a new stage and the 4 towers after each wave are drawn from the pool.
 - Each option shows the tower, the change in its chance (for example Mortar 0% -> 10%) and the current pool under the options. The logic is in `src/picks.js` (pool, offers) and `choosePick` in `src/run.js`; tests are in `src/picks.test.js`.
 
-## Placing the castle (roguelike)
+## The castle
 
-- The first thing in every stage (and after Restart or New map) is to **place the castle**: the tray holds only the castle, and you drag it onto the map. Towers and **Start** appear once it is down.
-- You can drag it to another tile in **any build phase**, as often as you like, for free. The castle HP does not change. It cannot move during a wave or go back to the tray.
-- It needs a **grass tile** with no tower or spawn point, and every spawn point must still have a route to it ("Path blocked" otherwise). There is no minimum distance to a spawn point.
-- The map is still generated as if the castle were at the bottom centre. Endless mode keeps the castle there.
-- The rules are `checkCastle` and `placeCastle` in `src/towers.js`; `map.castlePlaced === false` means the game is waiting for the castle. Tests are in `src/castle.test.js`.
+- Every map starts with the castle already on it, **as far from the spawn points as possible**: the tile where the nearest spawn point has the longest way to it. It needs grass, with no rock, water or lava next to it.
+- The castle never moves. A spawn point added during a stage does not move it either.
+- The rule is `withFarthestCastle` in `src/generator.js`; tests are in `src/castle.test.js`.
 
 ## Playing the maze (M1)
 

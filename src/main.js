@@ -12,7 +12,7 @@ import { createController } from './controller.js';
 import { startWave, toggleSpeed, advance, bossNotice, bossHealth } from './combat.js';
 import { spawnNotice } from './spawns.js';
 import { toggleCheckpointOrder } from './abilities.js';
-import { towerTypeAt, levelAt, awaitingCastle } from './towers.js';
+import { towerTypeAt, levelAt } from './towers.js';
 import { typeOf } from './towertypes.js';
 import { tileKind, tileDescription } from './grid.js';
 import { isTerrainOption, isStartTowerOption, describeTerrainOption, bonusProgress } from './picks.js';
@@ -150,15 +150,12 @@ function updateUi() {
   hudTowers.textContent = 'Towers ' + state.tray.length;
 
   // Tray: one tile per tower in stock, showing its type (only rebuilt when the towers change),
-  // greyed out and locked while the enemies are out. Until the castle is placed it holds only the
-  // castle (roguelike mode).
-  const placing = awaitingCastle(state);
-  const trayKey = placing ? 'castle' : state.tray.join(',');
+  // greyed out and locked while the enemies are out.
+  const trayKey = state.tray.join(',');
   if (tray.dataset.key !== trayKey) {
     tray.dataset.key = trayKey;
     tray.replaceChildren();
-    if (placing) tray.appendChild(makeCastleTile());
-    for (const id of placing ? [] : state.tray) {
+    for (const id of state.tray) {
       const type = typeOf(id);
       const tile = document.createElement('div');
       tile.className = 'tray-tower';
@@ -176,21 +173,17 @@ function updateUi() {
   bottomBar.classList.toggle('drop-target', !!(view.drag && view.drag.fromTile && view.drag.overTray));
   // The hint says what the tower being dragged, selected or tapped does. Otherwise, in the build
   // phase it warns when more spawn points attack at once, or says how to play.
-  const shownType = (view.drag && view.drag.type !== 'castle' && view.drag.type) ||
+  const shownType = (view.drag && view.drag.type) ||
     (view.selectedTower && towerTypeAt(state, view.selectedTower)) ||
     view.infoType;
-  if (building && (placing || (view.drag && view.drag.type === 'castle'))) {
-    trayHint.textContent = placing
-      ? 'Drag the castle onto a grass tile. You can move it again between waves.'
-      : 'Drop the castle on a grass tile that every spawn point can reach.';
-  } else if (shownType) {
+  if (shownType) {
     // A tower on the map (selected, or picked up) also says which level it is
     const levelTile = view.drag ? view.drag.fromTile : view.selectedTower;
     trayHint.textContent = typeOf(shownType).description + (levelTile ? ' ' + levelText(levelAt(state, levelTile), shownType) : '');
   } else if (view.infoTile) {
     // A tapped tile without a tower: what that kind of tile does (any phase)
     const kind = tileKind(state.map, view.infoTile.col, view.infoTile.row);
-    trayHint.textContent = tileDescription(kind, state.map) + (kind === 'castle' && roguelike ? ' Drag it to move it between waves.' : '');
+    trayHint.textContent = tileDescription(kind, state.map);
   } else if (building) {
     // Endless mode warns when more spawn points will attack at once. In roguelike mode every
     // spawn point of the stage attacks in every wave, so it says so once there is more than one.
@@ -215,7 +208,7 @@ function updateUi() {
   updateBonusBar();
 
   // The wave button (Start) is only there in the build phase; the speed button is in the top bar
-  actionButton.hidden = !building || placing;
+  actionButton.hidden = !building;
 
   // Game over box
   gameOverEl.hidden = state.phase !== 'gameover';
@@ -268,20 +261,6 @@ function updateBonusBar() {
   if (!progress.next) bonusTextEl.textContent = progress.picks + ' picks earned, the most there is!';
   else if (celebrating) bonusTextEl.textContent = 'New pick! ' + progress.picks + ' picks earned';
   else bonusTextEl.textContent = 'Pick ' + progress.next.picks + ': ' + Math.floor(part * 100) + '%';
-}
-
-// The castle's tile in the tray (before it is placed). It looks like its marker on the map.
-function makeCastleTile() {
-  const tile = document.createElement('div');
-  tile.className = 'tray-tower';
-  tile.dataset.type = 'castle'; // the controller reads this
-  tile.setAttribute('aria-label', 'Castle');
-  const icon = document.createElement('span');
-  icon.className = 'tower-icon shape-hexagon castle-icon';
-  icon.style.background = CONFIG.colors.castle;
-  icon.textContent = 'C';
-  tile.appendChild(icon);
-  return tile;
 }
 
 // A small icon for a terrain option: a hexagon in the colour of the tile, with a mark on it

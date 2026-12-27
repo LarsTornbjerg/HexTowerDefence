@@ -5,8 +5,8 @@ import { CONFIG } from './config.js';
 import { TILE, tileIndex, tileKind, tileDescription } from './grid.js';
 import { distance, neighbors } from './hex.js';
 import { findRoutes } from './pathing.js';
-import { MODE, startRun } from './placed-run.test-helper.js';
-import { checkPlacement, checkCastle, refreshRoutes } from './towers.js';
+import { MODE, startRun } from './run.js';
+import { checkPlacement, refreshRoutes } from './towers.js';
 import { startWave, step } from './combat.js';
 import { useEnemyAbility, usableAbilities, toggleCheckpointOrder } from './abilities.js';
 import { pickNewSpawn } from './generator.js';
@@ -238,17 +238,14 @@ describe('the order of the checkpoints', () => {
 });
 
 describe('building around a checkpoint', () => {
-  it('no tower and no castle on it, and it cannot be walled in', () => {
+  it('no tower on it, and it cannot be walled in', () => {
     const point = { col: 1, row: 6 };
     const state = openField([point]);
     expect(checkPlacement(state, point, null, 'arrow')).toEqual({ ok: false, reason: 'terrain' });
-    expect(checkCastle(state, point)).toEqual({ ok: false, reason: 'terrain' });
     const around = neighbors(point.col, point.row);
     for (const n of around.slice(1)) state.towers.set(tileIndex(n.col, n.row), 'arrow');
     refreshRoutes(state);
     expect(checkPlacement(state, around[0], null, 'arrow')).toEqual({ ok: false, reason: 'blocked' });
-    // The castle in the only opening closes it too: enemies cannot walk through the castle
-    expect(checkCastle(state, around[0])).toEqual({ ok: false, reason: 'blocked' });
   });
 
   it('enemies walk around the castle to a checkpoint behind it', () => {

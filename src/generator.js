@@ -116,7 +116,8 @@ function buildCandidate(seed, attempt, counts = null) {
     tiles.push(new Array(cols).fill(TILE.NORMAL));
   }
 
-  // The castle is always the middle tile of the bottom row (GDD).
+  // The map is built as if the castle were the middle tile of the bottom row. In a game the castle
+  // is then moved as far from the spawn points as it can be (withFarthestCastle below).
   // The first spawn point is a random tile on the top edge.
   const castle = { col: Math.floor(cols / 2), row: rows - 1 };
   const spawn = { col: rng.int(0, cols - 1), row: 0 };
@@ -410,6 +411,28 @@ export function validateMap(map, counts = null) {
 export function withSpawnCount(map, count) {
   const keep = Math.max(1, Math.min(Math.round(count), map.spawns.length));
   return { ...map, spawns: map.spawns.slice(0, keep) };
+}
+
+// The same map with the castle as far from the spawn points as it can be: the tile where the
+// NEAREST spawn point has the longest way to it (on the map without towers), and of those the one
+// that is farthest from all of them together. The castle needs plain grass with no spawn point on
+// it and no rock, water or lava next to it. Call it after withSpawnCount, so that only the spawn
+// points in use count.
+export function withFarthestCastle(map) {
+  let best = null;
+  for (const tile of allTiles()) {
+    if (map.tiles[tile.row][tile.col] !== TILE.NORMAL || touchesHazard(map.tiles, tile)) continue;
+    if (map.spawns.some((s) => s.col === tile.col && s.row === tile.row)) continue;
+    const field = computeFlowField(map.tiles, tile, new Set());
+    const ways = map.spawns.map((s) => field[tileIndex(s.col, s.row)]);
+    if (ways.includes(Infinity)) continue;
+    const nearest = Math.min(...ways);
+    const total = ways.reduce((sum, way) => sum + way, 0);
+    if (!best || nearest > best.nearest || (nearest === best.nearest && total > best.total)) {
+      best = { tile, nearest, total };
+    }
+  }
+  return best ? { ...map, castle: best.tile } : map;
 }
 
 // Make the map for a seed. The same seed (and the same `counts`) always gives the same map.

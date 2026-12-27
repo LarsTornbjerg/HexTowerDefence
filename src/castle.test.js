@@ -1,94 +1,54 @@
-// Tests for placing and moving the castle (roguelike mode). Run them with:  npm test
+// Tests for where the castle stands. Run them with:  npm test
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
-import { tileKind, TILE } from './grid.js';
-import { awaitingCastle, checkCastle, placeCastle, placeTower, checkPlacement } from './towers.js';
-import { startWave } from './combat.js';
+import { TILE, tileIndex, tileKind } from './grid.js';
+import { neighbors } from './hex.js';
+import { generateMap, withSpawnCount, withFarthestCastle } from './generator.js';
+import { computeFlowField } from './pathing.js';
 import { MODE, createApp, beginRun, restartRun, nextStage, startRun } from './run.js';
 
-// Every tile of the map
-const tiles = () => {
-  const list = [];
-  for (let row = 0; row < CONFIG.mapRows; row++) {
-    for (let col = 0; col < CONFIG.mapCols; col++) list.push({ col, row });
-  }
-  return list;
+// The length of the way from the nearest spawn point to a castle on `tile`
+const nearestWay = (map, tile) => {
+  const field = computeFlowField(map.tiles, tile, new Set());
+  return Math.min(...map.spawns.map((s) => field[tileIndex(s.col, s.row)]));
 };
-const newRun = () => startRun(MODE.ROGUELIKE, 'CASTLE1');
-// A tile the castle can go on, other than the stand-in one
-const freeTile = (state) =>
-  tiles().find((t) => checkCastle(state, t).ok && !(t.col === state.map.castle.col && t.row === state.map.castle.row));
+// May the castle stand on `tile`?
+const allowed = (map, tile) =>
+  map.tiles[tile.row][tile.col] === TILE.NORMAL &&
+  !map.spawns.some((s) => s.col === tile.col && s.row === tile.row) &&
+  neighbors(tile.col, tile.row).every((n) => ![TILE.ROCK, TILE.WATER, TILE.LAVA].includes(map.tiles[n.row][n.col]));
 
-describe('the castle is placed first', () => {
-  it('a roguelike run waits for the castle: no towers and no wave', () => {
-    const state = newRun();
-    expect(awaitingCastle(state)).toBe(true);
-    expect(tileKind(state.map, state.map.castle.col, state.map.castle.row)).not.toBe('castle');
-    expect(checkPlacement(state, freeTile(state), null, 'arrow').reason).toBe('nocastle');
-    expect(startWave(state)).toBe(false);
+describe('the castle is as far from the spawn points as possible', () => {
+  for (const spawnCount of [1, 2, 3]) {
+    it('with ' + spawnCount + ' spawn points', () => {
+      const map = withFarthestCastle(withSpawnCount(generateMap('CASTLE1'), spawnCount));
+      expect(allowed(map, map.castle)).toBe(true);
+      const best = nearestWay(map, map.castle);
+      for (let row = 0; row < CONFIG.mapRows; row++) {
+        for (let col = 0; col < CONFIG.mapCols; col++) {
+          if (allowed(map, { col, row })) expect(nearestWay(map, { col, row })).toBeLessThanOrEqual(best);
+        }
+      }
+    });
+  }
+
+  it('in both modes, with the routes leading to it', () => {
+    for (const mode of [MODE.ROGUELIKE, MODE.ENDLESS]) {
+      const state = startRun(mode, 'CASTLE1', 3);
+      expect(state.map.castle).toEqual(withFarthestCastle(state.map).castle);
+      expect(tileKind(state.map, state.map.castle.col, state.map.castle.row)).toBe('castle');
+      for (const { route } of state.routes) expect(route.at(-1)).toEqual(state.map.castle);
+    }
   });
 
-  it('placing it moves the routes there and opens the game up', () => {
-    const state = newRun();
-    const tile = freeTile(state);
-    expect(placeCastle(state, tile).ok).toBe(true);
-    expect(awaitingCastle(state)).toBe(false);
-    expect(state.map.castle).toEqual(tile);
-    for (const { route } of state.routes) expect(route.at(-1)).toEqual(tile);
-    expect(startWave(state)).toBe(true);
-  });
-
-  it('endless mode keeps its fixed castle', () => {
-    const state = startRun(MODE.ENDLESS, 'CASTLE1', 3);
-    expect(awaitingCastle(state)).toBe(false);
-    expect(checkCastle(state, { col: 0, row: 6 }).reason).toBe('fixed');
-  });
-});
-
-describe('moving the castle', () => {
-  it('works in the build phase and not during a wave', () => {
-    const state = newRun();
-    placeCastle(state, freeTile(state));
-    const next = freeTile(state);
-    expect(placeCastle(state, next).ok).toBe(true);
-    expect(state.map.castle).toEqual(next);
-    startWave(state);
-    expect(checkCastle(state, freeTile(state) ?? next).reason).toBe('locked');
-  });
-
-  it('refuses spawn points, terrain, towers and walled-in tiles', () => {
-    const state = newRun();
-    placeCastle(state, freeTile(state));
-    expect(checkCastle(state, state.map.spawns[0]).reason).toBe('spawn');
-    const water = tiles().find((t) => state.map.tiles[t.row][t.col] === TILE.WATER);
-    expect(checkCastle(state, water).reason).toBe('terrain');
-    const tower = freeTile(state);
-    expect(placeTower(state, tower, 'arrow').ok).toBe(true);
-    expect(checkCastle(state, tower).reason).toBe('occupied');
-    // Wall a corner in with rocks: the castle may not go there
-    const rows = state.map.tiles.map((row) => [...row]);
-    const last = CONFIG.mapRows - 1;
-    rows[last][0] = TILE.NORMAL;
-    rows[last][1] = TILE.ROCK;
-    rows[last - 1][0] = TILE.ROCK;
-    rows[last - 1][1] = TILE.ROCK;
-    state.map = { ...state.map, tiles: rows };
-    expect(checkCastle(state, { col: 0, row: last }).reason).toBe('blocked');
-  });
-});
-
-describe('the castle is placed again', () => {
-  it('after Restart and on every new stage, with the castle HP kept', () => {
+  it('also after Restart and on a new stage', () => {
     const app = createApp();
     beginRun(app, MODE.ROGUELIKE, 'CASTLE2');
-    placeCastle(app.state, freeTile(app.state));
+    const first = app.state.map.castle;
     restartRun(app);
-    expect(awaitingCastle(app.state)).toBe(true);
-    placeCastle(app.state, freeTile(app.state));
-    app.state.castleHp = 7;
+    expect(app.state.map.castle).toEqual(first);
     app.state.phase = 'stagecleared';
     nextStage(app);
-    expect(awaitingCastle(app.state)).toBe(true);
-    expect(app.state.castleHp).toBe(7);
+    expect(app.state.map.castle).toEqual(withFarthestCastle(app.state.map).castle);
   });
 });

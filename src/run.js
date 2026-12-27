@@ -9,7 +9,7 @@
 // starts a fresh run, and nothing is saved.
 
 import { CONFIG } from './config.js';
-import { generateMap, withSpawnCount } from './generator.js';
+import { generateMap, withSpawnCount, withFarthestCastle } from './generator.js';
 import { randomSeed } from './rng.js';
 import { createGameState } from './towers.js';
 import { startTerrain } from './grid.js';
@@ -54,7 +54,7 @@ export function showsSpawnsButton(mode) {
 // has, and is kept on the map as map.terrain (its "stronger" levels are read from there).
 function makeMap(seed, spawnCount, terrain = null) {
   const counts = terrain ? terrain.counts : null;
-  const finish = (map) => withSpawnCount(terrain ? { ...map, terrain } : map, spawnCount);
+  const finish = (map) => withFarthestCastle(withSpawnCount(terrain ? { ...map, terrain } : map, spawnCount));
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       return finish(generateMap(attempt === 0 ? seed : seed + '#retry' + attempt, counts));
@@ -70,8 +70,7 @@ function makeMap(seed, spawnCount, terrain = null) {
 // is stage 1, and the seed is the run seed.
 export function startRun(mode, seed, chosenSpawnCount) {
   const terrain = mode === MODE.ROGUELIKE ? startTerrain() : null; // 1 buff, 1 water and 1 lava tile
-  let map = makeMap(seed, spawnCountFor(mode, chosenSpawnCount, 1), terrain);
-  if (mode === MODE.ROGUELIKE) map = { ...map, castlePlaced: false }; // the player places it first
+  const map = makeMap(seed, spawnCountFor(mode, chosenSpawnCount, 1), terrain);
   return createGameState(map, mode, { runSeed: map.seed });
 }
 
@@ -122,8 +121,7 @@ export function nextStage(app, terrain = app.state && app.state.map.terrain) {
   if (!old || old.mode !== MODE.ROGUELIKE || old.phase !== 'stagecleared') return false;
   const stage = old.stage + 1;
   const map = makeMap(stageSeed(old.runSeed, stage), spawnsForStage(stage), terrain);
-  // A new map, so the player places the castle again
-  app.state = createGameState({ ...map, castlePlaced: false }, old.mode, {
+  app.state = createGameState(map, old.mode, {
     stage,
     runSeed: old.runSeed,
     wave: old.wave, // already counted up to the first wave of the new stage
