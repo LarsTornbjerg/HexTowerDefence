@@ -37,13 +37,13 @@ export function sortTray(tray) {
 }
 
 // The towers granted when a wave ends (GDD: Random draw): `count` types picked at random,
-// each with its chance from CONFIG.towerTypes[...].weight, or from `pool` (a map of type id to
-// chance, the roguelike run's draw pool) when one is given. A type missing from the pool never comes.
+// each with its chance from CONFIG.towerTypes[...].weight. Endless mode only: roguelike mode
+// buys its towers with gold.
 // The draw comes from the map's seed and the wave number, so the same map always gives the
 // same towers in the same order, and Restart replays them.
-export function drawTowerTypes(seed, wave, count, pool = null) {
+export function drawTowerTypes(seed, wave, count) {
   const rng = makeRng(seed + '#towers#' + wave);
-  const weightOf = (id) => (pool ? pool[id] || 0 : typeOf(id).weight);
+  const weightOf = (id) => typeOf(id).weight;
   const ids = typeIds();
   const total = ids.reduce((sum, id) => sum + weightOf(id), 0);
   const drawn = [];

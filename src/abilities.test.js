@@ -119,7 +119,7 @@ describe('burn', () => {
   it('never burns a tile with a tower on it', () => {
     const state = stageWith('burn');
     // Put 4 towers on four grass tiles
-    state.tray = new Array(4).fill('arrow');
+    state.gold = 100;
     const grass = tilesOf(state, TILE.NORMAL).map((s) => s.split(',').map(Number))
       .filter(([c, r]) => !state.map.spawns.some((sp) => sp.col === c && sp.row === r) &&
         !(state.map.castle.col === c && state.map.castle.row === r));

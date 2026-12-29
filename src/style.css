@@ -220,6 +220,7 @@ canvas {
 }
 
 .tray-tower {
+  position: relative; /* the price sits in its corner */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -234,6 +235,83 @@ canvas {
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Roguelike mode: gold (large) and income, left of the shop */
+#gold-panel {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-width: 62px;
+  height: 48px;
+}
+
+#gold-panel[hidden],
+#hud-towers[hidden] {
+  display: none;
+}
+
+#gold-amount {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 22px;
+  font-weight: bold;
+  line-height: 1.1;
+  color: #ffd21f;
+}
+
+.coin {
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  background: #ffd21f;
+  border: 2px solid #b8920f;
+  border-radius: 50%;
+}
+
+#gold-income {
+  font-size: 12px;
+  opacity: 0.8;
+  white-space: nowrap;
+}
+
+/* With the gold panel the row is tighter: four towers must fit on a 360 px phone */
+#bottom-bar.economy #bottom-row {
+  gap: 8px;
+}
+
+#bottom-bar.economy #tray {
+  gap: 4px;
+}
+
+#bottom-bar.economy .tray-tower {
+  width: 42px;
+  height: 48px;
+}
+
+#bottom-bar.economy #action-button {
+  width: 68px;
+}
+
+/* Roguelike mode: the price of a tower, and a faded tile when there is not enough gold */
+.tray-tower .price {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: bold;
+  color: #1c1c22;
+  background: #ffd21f;
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.tray-tower.poor {
+  opacity: 0.45;
 }
 
 /* A tower type in the tray: its colour (set in main.js), its shape and its letter */
@@ -374,6 +452,8 @@ canvas {
   box-sizing: border-box;
   width: min(92%, 340px);
   padding: 18px 16px;
+  max-height: 100%; /* a long pick screen scrolls on a small phone */
+  overflow-y: auto;
 }
 
 #stage-cleared-info {
@@ -399,7 +479,7 @@ canvas {
   margin-top: 14px;
 }
 
-#start-towers {
+#income-line {
   margin-top: 14px;
   font-size: 14px;
   opacity: 0.7;
@@ -425,6 +505,11 @@ canvas {
   border: 2px solid #7db2ff;
   border-radius: 8px;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* A rare card has a gold edge */
+.pick-card.strong {
+  border-color: #ffd21f;
 }
 
 .pick-card:active {
@@ -458,8 +543,8 @@ canvas {
   font-weight: bold;
 }
 
-/* The current draw pool: one small icon and a percentage for each type in it */
-#pool-list,
+/* The unlocked towers and the terrain: one small icon and a number for each */
+#tower-list,
 #terrain-list {
   display: flex;
   flex-wrap: wrap;

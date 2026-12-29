@@ -15,10 +15,10 @@ import { createController } from './controller.js';
 import { startWave, toggleSpeed, advance, bossNotice, bossHealth } from './combat.js';
 import { spawnNotice } from './spawns.js';
 import { toggleCheckpointOrder } from './abilities.js';
-import { towerTypeAt, levelAt } from './towers.js';
-import { typeOf, attacks } from './towertypes.js';
+import { towerTypeAt, levelAt, canBuild, incomeOf } from './towers.js';
+import { typeOf, attacks, sortTray } from './towertypes.js';
 import { tileKind, tileDescription } from './grid.js';
-import { isTerrainOption, isExtraTowerOption, describeTerrainOption, bonusProgress } from './picks.js';
+import { isTerrainOption, isRareOption, describeTerrainOption, bonusProgress } from './picks.js';
 
 const canvas = document.getElementById('game');
 const stage = document.getElementById('stage');
@@ -41,6 +41,9 @@ const bonusTextEl = document.getElementById('bonus-text');
 const hudWave = document.getElementById('hud-wave');
 const hudHp = document.getElementById('hud-hp');
 const hudTowers = document.getElementById('hud-towers');
+const goldPanelEl = document.getElementById('gold-panel');
+const goldValueEl = document.getElementById('gold-value');
+const goldIncomeEl = document.getElementById('gold-income');
 const actionButton = document.getElementById('action-button');
 const gameOverEl = document.getElementById('game-over');
 const gameOverScore = document.getElementById('game-over-score');
@@ -50,9 +53,9 @@ const stageClearedEl = document.getElementById('stage-cleared');
 const stageClearedTitle = document.getElementById('stage-cleared-title');
 const stageClearedInfo = document.getElementById('stage-cleared-info');
 const pickHeadingEl = document.getElementById('pick-heading');
-const startTowersEl = document.getElementById('start-towers');
+const incomeEl = document.getElementById('income-line');
 const pickOptionsEl = document.getElementById('pick-options');
-const poolListEl = document.getElementById('pool-list');
+const towerListEl = document.getElementById('tower-list');
 const terrainListEl = document.getElementById('terrain-list');
 const ctx = canvas.getContext('2d');
 
@@ -201,24 +204,43 @@ function updateUi() {
   const waveText = state.bonus && state.phase !== 'gameover' ? (roguelike ? 'Bonus' : 'Bonus wave') : 'Wave ' + shownWave;
   hudWave.textContent = (roguelike ? 'Stage ' + state.stage + ' \u00b7 ' : '') + waveText;
   hudHp.textContent = 'Castle ' + state.castleHp + '/' + CONFIG.castleHp;
+  // Roguelike mode: gold and income sit next to the shop. Endless mode: the towers in stock are
+  // counted in the top bar.
+  hudTowers.hidden = roguelike;
   hudTowers.textContent = 'Towers ' + state.tray.length;
+  goldPanelEl.hidden = !roguelike;
+  bottomBar.classList.toggle('economy', roguelike);
+  if (roguelike) {
+    goldValueEl.textContent = state.gold;
+    goldIncomeEl.textContent = '+' + incomeOf(state) + ' / wave';
+  }
 
-  // Tray: one tile per tower in stock, showing its type (only rebuilt when the towers change),
-  // greyed out and locked while the enemies are out.
-  const trayKey = state.tray.join(',');
+  // Tray. Endless mode: one tile per tower in stock. Roguelike mode: a shop, one tile per unlocked
+  // type with its price. Only rebuilt when the towers change, greyed out and locked while the
+  // enemies are out.
+  const trayIds = roguelike ? sortTray([...state.unlocked]) : state.tray;
+  const trayKey = state.mode + ':' + trayIds.join(',');
   if (tray.dataset.key !== trayKey) {
     tray.dataset.key = trayKey;
     tray.replaceChildren();
-    for (const id of state.tray) {
+    for (const id of trayIds) {
       const type = typeOf(id);
       const tile = document.createElement('div');
       tile.className = 'tray-tower';
       tile.dataset.type = id; // the controller reads this to know which tower is dragged
-      tile.setAttribute('aria-label', type.name + ' tower');
+      tile.setAttribute('aria-label', type.name + ' tower' + (roguelike ? ', ' + type.cost + ' gold' : ''));
       tile.appendChild(makeIcon(id));
+      if (roguelike) {
+        const price = document.createElement('span');
+        price.className = 'price';
+        price.textContent = type.cost;
+        tile.appendChild(price);
+      }
       tray.appendChild(tile);
     }
   }
+  // A tower the player cannot pay for is faded (a tap still says what it does)
+  for (const tile of tray.children) tile.classList.toggle('poor', roguelike && !canBuild(state, tile.dataset.type));
   bottomBar.classList.toggle('locked', !building);
   bottomBar.classList.toggle('drop-target', !!(view.drag && view.drag.fromTile && view.drag.overTray));
   // The hint says what the tower being dragged, selected or tapped does. Otherwise, in the build
@@ -229,7 +251,7 @@ function updateUi() {
   if (shownType) {
     // A tower on the map (selected, or picked up) also says which level it is
     const levelTile = view.drag ? view.drag.fromTile : view.selectedTower;
-    trayHint.textContent = typeOf(shownType).description + (levelTile ? ' ' + levelText(levelAt(state, levelTile), shownType) : '') +
+    trayHint.textContent = typeOf(shownType).description + (roguelike ? ' Costs ' + typeOf(shownType).cost + ' gold.' : '') + (levelTile ? ' ' + levelText(levelAt(state, levelTile), shownType) : '') +
       (state.damagePicks > 0 && attacks(shownType) ? ' Damage +' + state.damagePicks * CONFIG.roguelike.damageStep + '% from picks.' : '');
   } else if (view.infoTile) {
     // A tapped tile without a tower: what that kind of tile does (any phase)
@@ -247,7 +269,8 @@ function updateUi() {
     // What the enemy did when the last wave ended (roguelike mode, see abilities.js)
     const ability = state.lastAbility ? state.lastAbility.text + ' ' : '';
     trayHint.textContent = ability + (bossNotice(state.wave, state.mode, state.map.spawns.length) || spawnLine ||
-      'Drag a tower onto the map. Drag it back here to take it off.') + lastBonus;
+      (roguelike ? 'Drag a tower onto the map to buy it. Drag it back here to sell it.'
+        : 'Drag a tower onto the map. Drag it back here to take it off.')) + lastBonus;
   }
   else if (state.phase === 'enemy' && state.bonus) {
     trayHint.textContent = 'Bonus wave: ' + (state.spawners.length > 1 ? 'enemies that cannot be killed' : 'an enemy that cannot be killed') + '. ' + Math.round(state.bonusDamage) + ' damage dealt.' + bonusGoalText();
@@ -276,7 +299,12 @@ function updateUi() {
     '\nBonus damage: ' + Math.round(state.bonusDamage) + ' (' + (state.bonusDamage / (state.bossHealth || 1)).toFixed(1) +
     '\u00d7 the boss\'s health)';
   // One pick, or more when the bonus wave went well; the heading counts them
+  // One pick, or more when the bonus wave went well; the heading counts them (and showPick adds
+  // "Rare!" when the cards are from the rare bucket)
   pickHeadingEl.textContent = state.picksTotal > 1 ? 'Pick ' + (state.picksTaken + 1) + ' of ' + state.picksTotal : 'Pick one';
+  if (state.phase === 'stagecleared' && offersFor(state).some(isRareOption)) {
+    pickHeadingEl.textContent = 'Rare! ' + pickHeadingEl.textContent;
+  }
   if (state.phase === 'stagecleared') showPick();
 }
 
@@ -326,7 +354,7 @@ function makeTileIcon(terrain) {
 
 // A small tower icon, the same look as in the tray: the type's picture (Arrow) or its shape,
 // colour and letter
-// (`letter` replaces the type's own letter, for the "more towers" and "tower damage" cards)
+// (`letter` replaces the type's own letter, for the "income" and "tower damage" cards)
 function makeIcon(id, letter = null) {
   const type = typeOf(id);
   const icon = document.createElement('span');
@@ -340,11 +368,12 @@ function makeIcon(id, letter = null) {
   return icon;
 }
 
-// Fill the pick screen: one card per option (shape, colour, letter and the change in its chance,
-// for example "Mortar 0% -> 10%") and the current draw pool under them. Only rebuilt when the
-// stage or the pool changes, so a tap is never lost to a rebuild.
+// Fill the pick screen: one card per option (icon and what it does) and, under them, the towers
+// that can be bought, the income and the terrain. Only rebuilt when something of that changes, so a
+// tap is never lost to a rebuild.
 function showPick() {
-  const key = state.runSeed + ':' + state.stage + ':' + state.picksTaken + ':' + state.extraTowers + ':' + state.damagePicks + ':' + state.extraCheckpoints + JSON.stringify(state.pool) + JSON.stringify(state.map.terrain);
+  const key = [state.runSeed, state.stage, state.picksTaken, state.unlocked,
+    state.incomePicks, state.damagePicks, state.extraCheckpoints, JSON.stringify(state.map.terrain)].join(':');
   if (pickOptionsEl.dataset.key === key) return;
   pickOptionsEl.dataset.key = key;
 
@@ -356,11 +385,16 @@ function showPick() {
     const text = document.createElement('span');
     text.className = 'pick-text';
     text.innerHTML = '<span class="pick-change"></span><span class="pick-kind"></span>';
-    if (isExtraTowerOption(option)) {
-      // One more tower after every wave
-      card.appendChild(makeIcon('arrow', '+'));
-      text.children[0].textContent = 'Towers per wave ' + option.from + ' \u2192 ' + option.to;
-      text.children[1].textContent = 'One more tower after every wave';
+    if (isRareOption(option)) card.classList.add('strong');
+    if (option.kind === 'unlock') {
+      const type = typeOf(option.type);
+      card.appendChild(makeIcon(option.type));
+      text.children[0].textContent = 'Unlock ' + type.name + ' (' + type.cost + ' gold)';
+      text.children[1].textContent = type.description;
+    } else if (option.kind === 'income') {
+      card.appendChild(makeIcon('arrow', '$'));
+      text.children[0].textContent = 'Income ' + option.from + ' \u2192 ' + option.to + ' gold';
+      text.children[1].textContent = 'More gold after every wave';
     } else if (option.kind === 'damage') {
       card.appendChild(makeIcon('arrow', '%'));
       text.children[0].textContent = 'Damage +' + option.from + '% \u2192 +' + option.to + '%';
@@ -375,28 +409,23 @@ function showPick() {
       card.appendChild(makeTileIcon(option.terrain));
       text.children[0].textContent = words.title;
       text.children[1].textContent = words.subtitle;
-    } else {
-      card.appendChild(makeIcon(option.type));
-      const name = typeOf(option.type).name;
-      text.children[0].textContent = name + ' ' + option.from + '% \u2192 ' + option.to + '%';
-      text.children[1].textContent = option.kind === 'new' ? 'New tower in the draw' : 'Drawn more often';
     }
+    if (option.rare) text.children[1].textContent = 'Double effect: ' + text.children[1].textContent;
     card.appendChild(text);
     card.addEventListener('click', () => takePick(option));
     pickOptionsEl.appendChild(card);
   }
 
-  poolListEl.replaceChildren();
-  for (const id of Object.keys(CONFIG.towerTypes)) {
-    if (!state.pool[id]) continue;
+  towerListEl.replaceChildren();
+  for (const id of sortTray([...state.unlocked])) {
     const entry = document.createElement('span');
     entry.className = 'pool-entry';
     entry.appendChild(makeIcon(id));
-    entry.append(state.pool[id] + '%');
-    poolListEl.appendChild(entry);
+    entry.append(typeOf(id).cost + ' gold');
+    towerListEl.appendChild(entry);
   }
 
-  startTowersEl.textContent = 'Every wave gives ' + (CONFIG.roguelike.towersPerWave + state.extraTowers) + ' towers' +
+  incomeEl.textContent = 'Income: ' + incomeOf(state) + ' gold per wave' +
     (state.damagePicks > 0 ? ', tower damage +' + state.damagePicks * CONFIG.roguelike.damageStep + '%' : '');
 
   // The terrain of the later maps: how many tiles of each, with a mark for every stronger pick
@@ -419,7 +448,7 @@ function showPick() {
   }
 }
 
-// The player took an option: it changes the draw pool and the next stage starts
+// The player took an option; after the last pick of the stage the next stage starts
 function takePick(option) {
   if (!choosePick(app, option)) return;
   // More picks to come keep the same map; the last pick starts the next stage on a new one

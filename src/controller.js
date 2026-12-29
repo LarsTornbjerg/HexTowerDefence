@@ -29,11 +29,13 @@ import {
   levelAt,
   upgradedLevel,
 } from './towers.js';
+import { typeOf } from './towertypes.js';
 
 // The short message for a refused placement on `tile`, or null if there is nothing to say.
 // It says WHY, for example "Can't build on lava".
 function reasonText(reason, state, tile) {
   if (reason === 'blocked') return 'Path blocked';
+  if (reason === 'gold') return 'Not enough gold';
   if (reason === 'castle') return "Can't build on the castle";
   if (reason === 'spawn') return "Can't build on a spawn point";
   if (reason === 'occupied') return 'There is already a tower here';
@@ -114,8 +116,9 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
     // is an upgrade (shown in green).
     const text = check && !check.ok ? reasonText(check.reason, state, target) : null;
     if (text) ui.showMessage(text);
+    else if (overTray && fromTile && state.gold !== null) ui.showMessage('Sell for ' + typeOf(type).cost + ' gold', true);
     else if (check && check.upgrade) ui.showMessage('Upgrade to level ' + upgradedLevel(state, target, fromTile), true);
-    else if (trayRefused) ui.showMessage("Upgraded towers can't go back in the tray");
+    else if (trayRefused) ui.showMessage(state.gold !== null ? "Upgraded towers can't be sold" : "Upgraded towers can't go back in the tray");
     else ui.hideMessage();
     ui.refresh();
   }
@@ -166,7 +169,6 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
     if (ui.skipReveal()) return;
     const state = getState();
     if (source === 'tray' && state.phase !== 'build') return;
-    if (source === 'tray' && state.tray.length === 0) return; // nothing to drag
     // In the tray only a press ON a tower tile starts a drag, not the empty space between them.
     // The tile says which type of tower it is (data-type).
     const trayTile = source === 'tray' && info.target ? info.target.closest('.tray-tower') : null;

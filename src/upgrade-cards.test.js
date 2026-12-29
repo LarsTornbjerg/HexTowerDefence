@@ -1,23 +1,21 @@
-// Tests for the card changes in roguelike mode: no tower variants, the "tower damage" card and the
+// Tests for the card changes in roguelike mode: the "tower damage" card and the
 // "checkpoint" card.
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
 import { startWave, step } from './combat.js';
 import {
-  pickOffers, applyPick, allowedOptions, allowedDamageOptions, allowedCheckpointOptions, damageBonusFactor,
+  allowedDamageOptions, allowedCheckpointOptions, damageBonusFactor,
 } from './picks.js';
-import { startTerrain, tileIndex } from './grid.js';
+import { tileIndex } from './grid.js';
 import { MODE, createApp, beginRun, choosePick, offersFor, restartRun, nextStage } from './run.js';
-
-const RUN = { extraTowers: 0, damagePicks: 0, extraCheckpoints: 0, pick: 0 };
 
 // A roguelike run whose stage counts as cleared, with an offer of this kind on the pick screen
 function offering(kind) {
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 300; i++) {
     const app = createApp();
     beginRun(app, MODE.ROGUELIKE, 'UP' + i);
     app.state.phase = 'stagecleared';
-    const card = offersFor(app.state).find((o) => o.kind === kind);
+    const card = offersFor(app.state).find((o) => o.kind === kind && !o.rare);
     if (card) return { app, card };
   }
   throw new Error('no run offered a ' + kind + ' card');
@@ -39,17 +37,6 @@ function firstShot(damagePicks) {
   return before - enemy.hp;
 }
 
-describe('no tower variants', () => {
-  it('never offers Mortar, Buffing, Stun, Lure, Water or Frost', () => {
-    expect(allowedOptions({ arrow: 100 })).toEqual([]);
-    for (let i = 0; i < 100; i++) {
-      const offers = pickOffers('NV' + i, 1, { arrow: 100 }, startTerrain(), RUN);
-      expect(offers).toHaveLength(CONFIG.roguelike.offers);
-      for (const o of offers) expect(o.type).toBeUndefined();
-    }
-  });
-});
-
 describe('the tower damage card', () => {
   it('adds 10% per pick, with no limit', () => {
     expect(allowedDamageOptions(0)).toEqual([{ kind: 'damage', from: 0, to: 10 }]);
@@ -67,7 +54,7 @@ describe('the tower damage card', () => {
     const { app, card } = offering('damage');
     expect(choosePick(app, card)).toBe(true);
     expect(app.state.damagePicks).toBe(1);
-    expect(app.state.pool).toEqual({ arrow: 100 });
+    expect(app.state.unlocked).toEqual(['arrow']);
     app.state.phase = 'stagecleared';
     nextStage(app);
     expect(app.state.damagePicks).toBe(1);
@@ -79,20 +66,19 @@ describe('the tower damage card', () => {
 describe('the checkpoint card', () => {
   const count = (state) => (state.map.checkpoints || []).length;
 
-  it('can be taken until every map has 4 checkpoints', () => {
-    expect(allowedCheckpointOptions(0)).toEqual([{ kind: 'checkpoint', from: 1, to: 2 }]);
-    expect(allowedCheckpointOptions(2)).toEqual([{ kind: 'checkpoint', from: 3, to: 4 }]);
+  it('can be taken until every map has 3 checkpoints, and a run starts with none', () => {
+    expect(allowedCheckpointOptions(0)).toEqual([{ kind: 'checkpoint', from: 0, to: 1 }]);
+    expect(allowedCheckpointOptions(2)).toEqual([{ kind: 'checkpoint', from: 2, to: 3 }]);
     expect(allowedCheckpointOptions(3)).toEqual([]);
-    expect(applyPick({ arrow: 100 }, allowedCheckpointOptions(0)[0])).toEqual({ arrow: 100 });
   });
 
   it('puts one more checkpoint on every later map, and every route walks over them all', () => {
     const { app, card } = offering('checkpoint');
-    expect(count(app.state)).toBe(1);
+    expect(count(app.state)).toBe(0);
     expect(choosePick(app, card)).toBe(true);
     for (let stage = 2; stage <= 4; stage++) {
       expect(app.state.stage).toBe(stage);
-      expect(count(app.state)).toBe(2);
+      expect(count(app.state)).toBe(1);
       for (const { route } of app.state.routes) {
         const walked = new Set(route.map((t) => tileIndex(t.col, t.row)));
         for (const c of app.state.map.checkpoints) expect(walked.has(tileIndex(c.col, c.row))).toBe(true);
@@ -109,7 +95,7 @@ describe('the checkpoint card', () => {
       app.state.extraCheckpoints = CONFIG.roguelike.maxExtraCheckpoints;
       app.state.phase = 'stagecleared';
       nextStage(app);
-      expect(count(app.state)).toBe(4);
+      expect(count(app.state)).toBe(3);
     }
   });
 });

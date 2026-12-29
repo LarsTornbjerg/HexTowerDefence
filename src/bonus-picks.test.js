@@ -1,19 +1,17 @@
-// Tests for the "one more tower per wave" pick and for the extra picks the bonus wave can earn
+// Tests for the "income" pick and for the extra picks the bonus wave can earn
 // (roguelike mode). Run them with:  npm test
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
 import { startTerrain } from './grid.js';
-import { startWave, step, bossHealth, towersPerWaveOf } from './combat.js';
+import { startWave, step, bossHealth } from './combat.js';
 import {
-  allowedOptions, allowedExtraTowerOptions, applyPick, applyExtraTowerPick, applyTerrainPick,
-  pickOffers, isOffered, picksFor, bonusProgress, isExtraTowerOption,
+  allowedIncomeOptions, applyIncomePick, applyTerrainPick, allowedTerrainOptions, pickOffers, isOffered,
+  picksFor, bonusProgress,
 } from './picks.js';
 import { MODE, createApp, beginRun, choosePick, offersFor, restartRun } from './run.js';
 
 // A roguelike run that has just cleared its stage. `damage` = the damage the towers dealt to the bonus
 // enemy (set while the bonus wave runs, because every bonus wave starts counting from zero).
-// The game only offers Arrow now; these tests still cover the picks of every tower type
-CONFIG.roguelike.pickTypes = ['arrow', 'mortar', 'buffing', 'stun', 'lure', 'water'];
 
 function clearedStage(seed, damage = 0) {
   const app = createApp();
@@ -39,14 +37,16 @@ function clearedStage(seed, damage = 0) {
 // The boss's full health in stage 1
 const BOSS = bossHealth(CONFIG.roguelike.stageWaves, 1, 'roguelike');
 
-// A cleared stage (with this bonus damage) whose first offers include a "start tower" card, with that card
-function clearedWithExtraTower(prefix, damage = 0) {
+const isIncome = (option) => option.kind === 'income' && !option.rare;
+
+// A cleared stage (with this bonus damage) whose first offers include an income card, with that card
+function clearedWithIncome(prefix, damage = 0) {
   for (let i = 0; i < 80; i++) {
     const app = clearedStage(prefix + i, damage);
-    const card = offersFor(app.state).find(isExtraTowerOption);
+    const card = offersFor(app.state).find(isIncome);
     if (card) return { app, card };
   }
-  throw new Error('no run offered a start tower card');
+  throw new Error('no run offered an income card');
 }
 
 describe('how many picks the bonus wave earns', () => {
@@ -123,15 +123,15 @@ describe('taking several picks in a row', () => {
     expect(app.state.stage).toBe(2);
   });
 
-  it('every pick counts: three picks change the pool, terrain or towers three times', () => {
+  it('every pick counts: three picks change the run three times', () => {
     const app = clearedStage('MP3', BOSS * 6);
+    const run = () => JSON.stringify([app.state.map.terrain, app.state.incomePicks, app.state.damagePicks, app.state.extraCheckpoints, app.state.unlocked]);
     let changes = 0;
     for (let i = 0; i < 3; i++) {
-      const before = JSON.stringify([app.state.pool, app.state.map.terrain, app.state.extraTowers]);
+      const before = run();
       choosePick(app, anyOption(app.state));
       // (after the last pick the state is the next stage, which carries everything over)
-      const after = JSON.stringify([app.state.pool, app.state.map.terrain, app.state.extraTowers]);
-      if (before !== after) changes++;
+      if (before !== run()) changes++;
     }
     expect(changes).toBe(3);
   });
@@ -139,10 +139,8 @@ describe('taking several picks in a row', () => {
   it('each pick of a stage has its own offers (they depend on the pick number)', () => {
     let different = 0;
     for (let i = 0; i < 20; i++) {
-      const pool = { arrow: 100 };
-      const terrain = startTerrain();
-      const a = pickOffers('OFF' + i, 1, pool, terrain, { extraTowers: 0, pick: 0 });
-      const b = pickOffers('OFF' + i, 1, pool, terrain, { extraTowers: 0, pick: 1 });
+      const a = pickOffers('OFF' + i, 1, startTerrain(), { pick: 0 });
+      const b = pickOffers('OFF' + i, 1, startTerrain(), { pick: 1 });
       if (JSON.stringify(a) !== JSON.stringify(b)) different++;
     }
     expect(different).toBeGreaterThan(10);
@@ -150,8 +148,8 @@ describe('taking several picks in a row', () => {
 
   it('an option that is not among the current offers is refused, and the pick count does not move', () => {
     const app = clearedStage('MP4', BOSS * 3);
-    const options = allowedOptions(app.state.pool);
-    const notOffered = options.find((o) => !isOffered(app.state.runSeed, 1, app.state.pool, o, app.state.map.terrain, { extraTowers: 0, pick: 0 }));
+    const offers = offersFor(app.state);
+    const notOffered = allowedTerrainOptions(app.state.map.terrain).find((o) => !isOffered(offers, o));
     expect(choosePick(app, notOffered)).toBe(false);
     expect(app.state.picksTaken).toBe(0);
   });
@@ -162,86 +160,45 @@ describe('taking several picks in a row', () => {
     choosePick(app, first[0]);
     restartRun(app);
     expect(app.state.picksTaken).toBe(0);
-    expect(app.state.extraTowers).toBe(0);
+    expect(app.state.incomePicks).toBe(0);
     expect(offersFor(clearedStage('MP5', BOSS * 6).state)).toEqual(first);
   });
 });
 
-describe('the "one more tower per wave" pick', () => {
-  it('is offered with 3 towers per wave and made into 4, and stops after the most allowed', () => {
-    expect(CONFIG.roguelike.towersPerWave).toBe(3);
-    expect(allowedExtraTowerOptions(0)).toEqual([{ kind: 'towers', from: 3, to: 4 }]);
-    expect(allowedExtraTowerOptions(1)).toEqual([{ kind: 'towers', from: 4, to: 5 }]);
-    expect(allowedExtraTowerOptions(CONFIG.roguelike.maxExtraTowers - 1)[0].to).toBe(3 + CONFIG.roguelike.maxExtraTowers);
-    expect(allowedExtraTowerOptions(CONFIG.roguelike.maxExtraTowers)).toEqual([]);
+describe('the "income" pick', () => {
+  const { income, incomeStep, maxIncomePicks } = CONFIG.roguelike;
+
+  it('takes the income from 15 to 17 and on, and stops after the most allowed', () => {
+    expect([income, incomeStep]).toEqual([15, 2]);
+    expect(allowedIncomeOptions(0)).toEqual([{ kind: 'income', from: 15, to: 17 }]);
+    expect(allowedIncomeOptions(1)).toEqual([{ kind: 'income', from: 17, to: 19 }]);
+    expect(allowedIncomeOptions(maxIncomePicks)).toEqual([]);
   });
 
-  it('adds one, and changes neither the pool nor the terrain', () => {
-    const option = { kind: 'towers', from: 2, to: 3 };
-    expect(applyExtraTowerPick(0, option)).toBe(1);
-    expect(applyExtraTowerPick(2, option)).toBe(3);
-    expect(applyExtraTowerPick(2, { kind: 'new', type: 'mortar', from: 0, to: 10 })).toBe(2);
-    expect(applyPick({ arrow: 90, mortar: 10 }, option)).toEqual({ arrow: 90, mortar: 10 });
+  it('counts one pick, and changes no terrain', () => {
+    const option = { kind: 'income', from: 15, to: 17 };
+    expect(applyIncomePick(0, option)).toBe(1);
+    expect(applyIncomePick(2, { kind: 'damage', from: 0, to: 10 })).toBe(2);
     expect(applyTerrainPick(startTerrain(), option)).toEqual(startTerrain());
   });
 
-  it('is mixed into the offers only when the run is given, and shows up now and then', () => {
-    for (const o of pickOffers('SX', 1, { arrow: 100 }, startTerrain())) expect(isExtraTowerOption(o)).toBe(false);
+  it('is offered now and then, and not at the most', () => {
     let seen = 0;
     for (let i = 0; i < 80; i++) {
-      const offers = pickOffers('SX' + i, 1, { arrow: 100 }, startTerrain(), { extraTowers: 0, pick: 0 });
-      expect(offers).toHaveLength(3);
-      if (offers.some(isExtraTowerOption)) seen++;
+      if (pickOffers('SX' + i, 1, startTerrain(), {}).some(isIncome)) seen++;
+      expect(pickOffers('SX' + i, 1, startTerrain(), { incomePicks: maxIncomePicks }).some(isIncome)).toBe(false);
     }
     expect(seen).toBeGreaterThan(5);
   });
 
-  it('is not offered any more at the most extra towers', () => {
-    for (let i = 0; i < 30; i++) {
-      const offers = pickOffers('MAXT' + i, 1, { arrow: 100 }, startTerrain(), { extraTowers: CONFIG.roguelike.maxExtraTowers, pick: 0 });
-      expect(offers.some(isExtraTowerOption)).toBe(false);
-    }
-  });
-
-  it('every wave then gives one more tower, in every later stage too', () => {
-    const { app, card } = clearedWithExtraTower('ST1');
+  it('raises the gold of the next stage, and of every wave', () => {
+    const { app, card } = clearedWithIncome('ST1');
     expect(choosePick(app, card)).toBe(true);
-    expect(app.state.extraTowers).toBe(1);
-    // The stage still starts with the normal number
-    expect(app.state.tray).toHaveLength(CONFIG.roguelike.startingTowers);
-    expect(towersPerWaveOf(app.state)).toBe(CONFIG.roguelike.towersPerWave + 1);
-  });
-
-  it('the towers after a wave come from the draw pool, the extra ones too', () => {
-    const app = createApp();
-    beginRun(app, MODE.ROGUELIKE, 'ST2');
-    const state = app.state;
-    state.pool = { mortar: 100 };
-    state.extraTowers = 2;
-    state.tray = [];
-    startWave(state);
-    for (let i = 0; i < 20000 && state.phase === 'enemy'; i++) step(state, 0.05);
-    expect(state.phase).toBe('build');
-    expect(state.tray).toEqual(new Array(CONFIG.roguelike.towersPerWave + 2).fill('mortar'));
-  });
-
-  it('twice picked gives 2 extra, and a run starts with none (endless mode too)', () => {
-    const app = createApp();
-    beginRun(app, MODE.ROGUELIKE, 'ST3');
-    expect(app.state.extraTowers).toBe(0);
-    expect(app.state.tray).toHaveLength(CONFIG.roguelike.startingTowers);
-    beginRun(app, MODE.ENDLESS, 'ST3', 3);
-    expect(app.state.extraTowers).toBe(0);
-    expect(app.state.tray).toHaveLength(CONFIG.startingTowers);
-  });
-
-  it('with 3 picks in a row the same card can be taken more than once', () => {
-    // Find a run where the first pick offers the start tower card; take it, then look at the second pick
-    const { app, card } = clearedWithExtraTower('ST4', BOSS * 6);
-    expect(choosePick(app, card)).toBe(true);
-    expect(app.state.extraTowers).toBe(1);
-    const second = offersFor(app.state);
-    // (the card now says 3 -> 4, if it is offered at all)
-    for (const o of second.filter(isExtraTowerOption)) expect(o).toEqual({ kind: 'towers', from: 3, to: 4 });
+    expect(app.state.incomePicks).toBe(1);
+    expect(app.state.gold).toBe(income + incomeStep);
+    app.state.castleHp = 9999;
+    startWave(app.state);
+    for (let i = 0; i < 20000 && app.state.phase === 'enemy'; i++) step(app.state, 0.05);
+    expect(app.state.gold).toBe(2 * (income + incomeStep));
   });
 });

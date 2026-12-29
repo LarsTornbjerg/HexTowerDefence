@@ -14,7 +14,7 @@ import { CONFIG } from './config.js';
 import { tileFromIndex, tileIndex, walkSeconds, lavaDamagePerSecond } from './grid.js';
 import { routeLeft } from './pathing.js';
 import { distance } from './hex.js';
-import { towerRange, addToTray, levelOfIndex } from './towers.js';
+import { towerRange, addToTray, incomeOf, levelOfIndex } from './towers.js';
 import { picksFor } from './picks.js';
 import { pickSpawnsFor, pickBonusSpawn, isBossWave } from './spawns.js';
 import { useEnemyAbility } from './abilities.js';
@@ -114,12 +114,6 @@ function curveHealth(step, stage, mode) {
 // slower with each "stronger water" pick of the map (see grid.js walkSeconds).
 function stepSeconds(map, enemy, type) {
   return walkSeconds(map, type) / (CONFIG.grunt.tilesPerSecond * (enemy.speed ?? 1));
-}
-
-// How many towers are drawn into the tray when a wave ends: roguelike mode has its own number.
-export function towersPerWaveOf(state) {
-  if (state.mode !== 'roguelike') return CONFIG.towersPerWave;
-  return CONFIG.roguelike.towersPerWave + state.extraTowers; // plus the "more towers" picks
 }
 
 // --- Starting a wave -----------------------------------------------------------
@@ -493,7 +487,7 @@ function checkWaveEnd(state) {
 // A wave (or the bonus wave) is over and the castle stands. Roguelike mode: when the last wave of a
 // stage is over (the boss wave, and the bonus wave after it), the stage is cleared, whether the
 // boss was killed or reached the castle. run.js starts the next one. Otherwise the build phase
-// starts, with new towers if `drawTowers` (GDD).
+// starts, with new gold (roguelike) or, if `drawTowers`, new towers (endless, GDD).
 function endRound(state, drawTowers) {
   if (!state.bonus && stageEnded(state)) {
     state.phase = 'stagecleared';
@@ -506,9 +500,11 @@ function endRound(state, drawTowers) {
     state.castleFlash = 0;
     return;
   }
-  // The towers for the next build phase are drawn at random from the map's seed (GDD)
-  if (drawTowers) {
-    for (const id of drawTowerTypes(state.map.seed || '', state.wavesSurvived, towersPerWaveOf(state), state.pool)) {
+  if (state.gold !== null) {
+    state.gold += incomeOf(state); // roguelike mode: the gold for the next build phase
+  } else if (drawTowers) {
+    // Endless mode: the towers for the next build phase are drawn at random from the map's seed (GDD)
+    for (const id of drawTowerTypes(state.map.seed || '', state.wavesSurvived, CONFIG.towersPerWave)) {
       addToTray(state, id);
     }
   }

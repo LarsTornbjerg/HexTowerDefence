@@ -1,24 +1,22 @@
-// picks.js - the pick after each stage in roguelike mode (GDD: Tower draw upgrades).
+// picks.js - the picks after a stage in roguelike mode (GDD: Tower draw upgrades).
 // Nothing here draws anything or touches the page, so it can be tested on its own.
 //
-// The draw pool says how likely each tower type is when towers are drawn: a plain object of
-// type id -> chance in whole per cent, always adding up to 100. A type that is not in the pool
-// is never drawn. Example: { arrow: 72, mortar: 19, stun: 9 }.
+// After every stage the player picks one of the offered cards (or more than one pick, see picksFor).
+// The cards come from two buckets: now and then (CONFIG.roguelike.rareChance) the offer is a rare
+// one. The rare cards are a new tower type that can be bought from now on,
+//     { kind: 'unlock', type: 'mortar' }
+// and one more checkpoint. The bucket also holds a double version of every normal card (marked
+// `rare: true`): the same kind of card, going two steps from `from` to `to`.
 //
-// A pick is one option the player takes. An option looks like this:
-//   { kind: 'new',  type: 'mortar', from: 0,  to: 10 }   a new tower joins the pool at 10%
-//   { kind: 'more', type: 'mortar', from: 10, to: 20 }   a tower in the pool gains 10 points
-// (`from` and `to` are the chance of that type before and after the pick.)
-//
-// There are also terrain options (they change the maps of the later stages, not the pool):
+// Terrain options change the maps of the later stages:
 //   { kind: 'tiles', terrain: 'water', from: 1, to: 2 }   one more water tile on every later map
 //   { kind: 'boost', terrain: 'lava',  from: 0, to: 1 }   lava one level stronger (see grid.js)
 //   { kind: 'rocks', terrain: 'rock', from: 0, to: 3 }  3 more rock tiles on every later map
 // (`from` and `to` are the number of tiles, or the strength level, before and after. For rocks
 // they count the extra rock tiles.)
-//   { kind: 'towers', from: 2, to: 3 }                   every wave gives one more tower
-//                                                         (`from` and `to` = towers per wave)
-// And two more upgrades for the rest of the run:
+// And the upgrades for the rest of the run:
+//   { kind: 'income', from: 15, to: 18 }                  more gold at the start and after each wave
+//                                                         (`from` and `to` = gold per wave)
 //   { kind: 'damage', from: 0, to: 10 }                   all towers do 10% more damage
 //                                                         (`from` and `to` = the bonus in %)
 //   { kind: 'checkpoint', from: 1, to: 2 }                one more checkpoint on every later map
@@ -30,54 +28,37 @@ import { CONFIG } from './config.js';
 import { makeRng } from './rng.js';
 import { PICK_TERRAINS } from './grid.js';
 
-// Round a list of numbers to whole numbers that add up to exactly `total`. Every number is rounded
-// down first, and the numbers that lost the most get the leftover 1s ("largest remainder").
-function roundToTotal(values, total) {
-  const rounded = values.map(Math.floor);
-  let leftover = total - rounded.reduce((sum, v) => sum + v, 0);
-  const byRemainder = values
-    .map((v, i) => ({ i, remainder: v - Math.floor(v) }))
-    .sort((a, b) => b.remainder - a.remainder || a.i - b.i);
-  for (let k = 0; leftover > 0; k++, leftover--) rounded[byRemainder[k % byRemainder.length].i] += 1;
-  return rounded;
-}
-
-// The pool after giving `type` a chance of `to` per cent: the other types share what is left in
-// proportion to their current chances, so the pool stays at 100. Returns a new pool.
-function poolWith(pool, type, to) {
-  const others = Object.keys(pool).filter((id) => id !== type);
-  const othersTotal = others.reduce((sum, id) => sum + pool[id], 0);
-  const left = 100 - to;
-  const result = { [type]: to };
-  if (others.length > 0 && left > 0) {
-    const shares = roundToTotal(others.map((id) => (pool[id] * left) / othersTotal), left);
-    others.forEach((id, i) => {
-      if (shares[i] > 0) result[id] = shares[i]; // a type that rounds down to 0% leaves the pool
-    });
-  }
-  return result;
-}
-
-// Is this option about the terrain ('tiles', 'boost' or 'rocks') and not about the towers?
+// Is this option about the terrain ('tiles', 'boost' or 'rocks')?
 export function isTerrainOption(option) {
   return option.kind === 'tiles' || option.kind === 'boost' || option.kind === 'rocks';
 }
 
-// Is this the "start with one more tower" option? (It changes neither the pool nor the terrain.)
-export function isExtraTowerOption(option) {
-  return option.kind === 'towers';
+// Is this a card from the rare bucket?
+export function isRareOption(option) {
+  return Boolean(option.rare) || option.kind === 'unlock' || option.kind === 'checkpoint';
 }
 
-// Is this option about a tower type ('new' or 'more'), so that it changes the pool?
-export function isPoolOption(option) {
-  return option.kind === 'new' || option.kind === 'more';
+// The double version of each normal card, for the rare bucket: two steps at once. A card is left
+// out when both steps do not fit under the limit of its kind.
+export function doubleOptions(normal) {
+  const { maxTiles, maxBoost, maxExtraRocks, income, incomeStep, maxIncomePicks } = CONFIG.roguelike;
+  const limit = {
+    tiles: maxTiles, boost: maxBoost, rocks: maxExtraRocks,
+    income: income + maxIncomePicks * incomeStep, damage: Infinity,
+  };
+  return normal
+    .map((o) => ({ ...o, to: o.to + (o.to - o.from), rare: true }))
+    .filter((o) => o.to <= limit[o.kind]);
 }
 
-// The pool after taking `option`. The pool you give is not changed. Any option that is not about a
-// tower type leaves the pool as it is.
-export function applyPick(pool, option) {
-  if (!isPoolOption(option)) return { ...pool };
-  return poolWith(pool, option.type, option.to);
+// The tower types that can still be unlocked.
+export function lockedTypes(unlocked) {
+  return CONFIG.roguelike.unlockTypes.filter((type) => !unlocked.includes(type));
+}
+
+// The tower types that can be bought after taking `option`. The list you give is not changed.
+export function applyUnlockPick(unlocked, option) {
+  return option.kind === 'unlock' ? [...unlocked, option.type] : [...unlocked];
 }
 
 // The terrain after taking `option`: one more tile of a terrain, or one level stronger. A tower
@@ -109,16 +90,18 @@ export function allowedTerrainOptions(terrain) {
   return options;
 }
 
-// The start-tower option, if another one is allowed: `extra` = the towers picked so far.
-export function allowedExtraTowerOptions(extra) {
-  if (extra >= CONFIG.roguelike.maxExtraTowers) return [];
-  const from = CONFIG.roguelike.towersPerWave + extra;
-  return [{ kind: 'towers', from, to: from + 1 }];
+// The income option, if it can be taken again: `picks` = how often it was taken so far.
+export function allowedIncomeOptions(picks) {
+  const { income, incomeStep, maxIncomePicks } = CONFIG.roguelike;
+  if (picks >= maxIncomePicks) return [];
+  const from = income + picks * incomeStep;
+  return [{ kind: 'income', from, to: from + incomeStep }];
 }
 
-// The number of extra starting towers after taking `option` (unchanged for any other option).
-export function applyExtraTowerPick(extra, option) {
-  return isExtraTowerOption(option) ? extra + 1 : extra;
+// The number of income picks after taking `option` (unchanged for any other option).
+export function applyIncomePick(picks, option) {
+  // A double card counts as two picks
+  return option.kind === 'income' ? picks + (option.to - option.from) / CONFIG.roguelike.incomeStep : picks;
 }
 
 // The tower damage option: `picks` = how many times it was taken so far. Always allowed.
@@ -141,7 +124,7 @@ export function allowedCheckpointOptions(extra) {
 
 // The numbers of damage picks and extra checkpoints after taking `option`.
 export function applyDamagePick(picks, option) {
-  return option.kind === 'damage' ? picks + 1 : picks;
+  return option.kind === 'damage' ? picks + (option.to - option.from) / CONFIG.roguelike.damageStep : picks;
 }
 
 export function applyCheckpointPick(extra, option) {
@@ -206,48 +189,44 @@ export function describeTerrainOption(option) {
   };
 }
 
-// Every option that is allowed with this pool: a new tower for each allowed type that is not in
-// the pool yet, and "more often" for each type in the pool that is below 100%.
-export function allowedOptions(pool) {
-  const step = CONFIG.roguelike.pickStep;
-  const options = [];
-  for (const type of CONFIG.roguelike.pickTypes) {
-    const from = pool[type] || 0;
-    if (from >= 100) continue; // never above 100%
-    options.push({ kind: from === 0 ? 'new' : 'more', type, from, to: Math.min(100, from + step) });
-  }
-  return options;
-}
-
-// The options offered after stage `stage` of the run with seed `runSeed`: `CONFIG.roguelike.offers`
-// different options drawn at random from the allowed ones. The same run, stage, pool and terrain
-// always give the same options (so Restart replays them), and there is no skip or reroll.
-// Without `terrain` only tower options are offered; with it, terrain options are mixed in.
-// `run` (optional) = { extraTowers, damagePicks, extraCheckpoints, pick }: with it the "one more
-// tower per wave", "tower damage" and "checkpoint" options are mixed in too, and `pick` (0 = the first pick of the stage, 1 = the second ...) gives each pick of a
-// stage its own offers.
-export function pickOffers(runSeed, stage, pool, terrain = null, run = null) {
-  let options = terrain ? [...allowedOptions(pool), ...allowedTerrainOptions(terrain)] : allowedOptions(pool);
-  if (run) {
-    options = [
-      ...options,
-      ...allowedExtraTowerOptions(run.extraTowers),
-      ...allowedDamageOptions(run.damagePicks || 0),
-      ...allowedCheckpointOptions(run.extraCheckpoints || 0),
-    ];
-  }
-  const rng = makeRng(runSeed + '#picks#' + stage + (run && run.pick > 0 ? '#' + run.pick : ''));
-  // Shuffle (Fisher-Yates), then take the first few
+// Shuffle a list (Fisher-Yates) with the seed text `seed` and take the first `count`.
+function draw(options, seed, count) {
+  const rng = makeRng(seed);
   for (let i = options.length - 1; i > 0; i--) {
     const j = rng.int(0, i);
     [options[i], options[j]] = [options[j], options[i]];
   }
-  return options.slice(0, CONFIG.roguelike.offers);
+  return options.slice(0, count);
 }
 
-// Is `option` one of the options that is offered now? (Used before a pick is accepted.)
-export function isOffered(runSeed, stage, pool, option, terrain = null, run = null) {
-  return pickOffers(runSeed, stage, pool, terrain, run).some(
+// The cards offered after stage `stage` of the run with seed `runSeed`: `CONFIG.roguelike.offers`
+// different ones. With a chance of `rareChance` they come from the rare bucket, otherwise from the
+// normal one. The same run, stage and picks always give the same cards (so Restart replays them),
+// and there is no skip or reroll.
+// `run` = { unlocked, incomePicks, damagePicks, extraCheckpoints, pick }: what was taken before, and
+// `pick` (0 = the first pick of the stage, 1 = the second ...) gives each pick its own cards.
+export function pickOffers(runSeed, stage, terrain, run = {}) {
+  const { offers, rareChance, startTowers } = CONFIG.roguelike;
+  const normal = [
+    ...allowedTerrainOptions(terrain),
+    ...allowedIncomeOptions(run.incomePicks || 0),
+    ...allowedDamageOptions(run.damagePicks || 0),
+  ];
+  const rare = [
+    ...lockedTypes(run.unlocked || startTowers).map((type) => ({ kind: 'unlock', type })),
+    ...allowedCheckpointOptions(run.extraCheckpoints || 0),
+    ...doubleOptions(normal),
+  ];
+  const seed = runSeed + '#picks#' + stage + (run.pick > 0 ? '#' + run.pick : '');
+  const isRare = makeRng(seed + '#rare').next() < rareChance;
+  const cards = isRare ? draw(rare, seed + '#rarecards', offers) : [];
+  // Normal cards: all of them, or the spots the rare bucket could not fill
+  return [...cards, ...draw(normal, seed, offers - cards.length)];
+}
+
+// Is `option` one of the `offers`? (Used before a pick is accepted.)
+export function isOffered(offers, option) {
+  return offers.some(
     (o) => o.kind === option.kind && o.type === option.type && o.terrain === option.terrain &&
       o.from === option.from && o.to === option.to,
   );

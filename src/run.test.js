@@ -114,7 +114,8 @@ describe('Restart', () => {
       expect(app.state.wavesSurvived).toBe(0);
       expect(app.state.castleHp).toBe(CONFIG.castleHp);
       expect(app.state.towers.size).toBe(0);
-      expect(app.state.tray.length).toBe(mode === MODE.ROGUELIKE ? CONFIG.roguelike.startingTowers : CONFIG.startingTowers);
+      if (mode === MODE.ROGUELIKE) expect(app.state.gold).toBe(CONFIG.roguelike.income);
+      else expect(app.state.tray.length).toBe(CONFIG.startingTowers);
     }
   });
 });

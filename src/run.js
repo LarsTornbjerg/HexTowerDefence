@@ -15,7 +15,8 @@ import { createGameState } from './towers.js';
 import { startTerrain } from './grid.js';
 import { placeStartCheckpoints } from './abilities.js';
 import {
-  pickOffers, isOffered, applyPick, applyTerrainPick, applyExtraTowerPick, applyDamagePick, applyCheckpointPick,
+  pickOffers, isOffered, applyUnlockPick, applyTerrainPick, applyIncomePick, applyDamagePick,
+  applyCheckpointPick,
 } from './picks.js';
 
 export const MODE = { ROGUELIKE: 'roguelike', ENDLESS: 'endless' };
@@ -94,31 +95,26 @@ export function beginRun(app, mode, seed, chosenSpawnCount) {
 }
 
 // The options of the pick screen after the stage that was just cleared (GDD: Tower draw upgrades).
-// Empty unless a roguelike stage is cleared. Tower options, terrain options and the upgrades (one
-// more tower per wave, tower damage, one more checkpoint) are mixed. A stage can give several picks (the bonus wave decides, see
-// picksFor in picks.js): each one has its own offers, based on what was taken before it.
+// Empty unless a roguelike stage is cleared. Now and then the cards are rare ones (see picks.js).
+// A stage can give several picks (the bonus wave decides, see picksFor in picks.js): each one has
+// its own cards, based on what was taken before it.
 export function offersFor(state) {
   if (!state || state.mode !== MODE.ROGUELIKE || state.phase !== 'stagecleared') return [];
-  return pickOffers(state.runSeed, state.stage, state.pool, state.map.terrain, runOf(state));
+  const { unlocked, incomePicks, damagePicks, extraCheckpoints, picksTaken: pick } = state;
+  return pickOffers(state.runSeed, state.stage, state.map.terrain, { unlocked, incomePicks, damagePicks, extraCheckpoints, pick });
 }
 
-// What the pick offers need to know about the run besides the pool and the terrain.
-function runOf(state) {
-  const { extraTowers, damagePicks, extraCheckpoints, picksTaken: pick } = state;
-  return { extraTowers, damagePicks, extraCheckpoints, pick };
-}
-
-// The player takes `option` on the pick screen: it changes the draw pool, the terrain or the
-// checkpoints of the later maps, the towers per wave or the tower damage. When that was the last pick of the stage (the stage gave
-// `picksTotal`), the next stage starts; otherwise the pick screen stays with the next set of offers.
+// The player takes `option` on the pick screen: it unlocks a tower, or changes the terrain or the
+// checkpoints of the later maps, the income or the tower damage. When that was the last pick of the
+// stage, the next stage starts; otherwise the pick screen stays with the next set of offers.
 // Refused (returns false) if the stage is not cleared or the option was not offered.
 export function choosePick(app, option) {
   const old = app.state;
   if (!old || old.mode !== MODE.ROGUELIKE || old.phase !== 'stagecleared') return false;
-  if (!isOffered(old.runSeed, old.stage, old.pool, option, old.map.terrain, runOf(old))) return false;
-  old.pool = applyPick(old.pool, option);
+  if (!isOffered(offersFor(old), option)) return false;
+  old.unlocked = applyUnlockPick(old.unlocked, option);
   old.map = { ...old.map, terrain: applyTerrainPick(old.map.terrain, option) };
-  old.extraTowers = applyExtraTowerPick(old.extraTowers, option);
+  old.incomePicks = applyIncomePick(old.incomePicks, option);
   old.damagePicks = applyDamagePick(old.damagePicks, option);
   old.extraCheckpoints = applyCheckpointPick(old.extraCheckpoints, option);
   old.picksTaken += 1;
@@ -128,9 +124,9 @@ export function choosePick(app, option) {
 
 // Roguelike mode: the stage is cleared, so build the next one (GDD: What carries over between
 // stages). The castle HP is carried over exactly (no healing), and wave numbers and the score
-// keep counting. Everything else starts fresh: a new map, an empty maze, and a tray with 2 towers
-// drawn from the draw pool. Returns false when the stage is not cleared yet. (The player's pick
-// is added to the pool first, see choosePick.) `terrain` = the terrain of the new map (after the
+// keep counting. Everything else starts fresh: a new map, an empty maze, and one wave's income in
+// gold (savings are lost). Returns false when the stage is not cleared yet. (The player's picks
+// are added first, see choosePick.) `terrain` = the terrain of the new map (after the
 // pick); without it the terrain stays as it was.
 export function nextStage(app, terrain = app.state && app.state.map.terrain) {
   const old = app.state;
@@ -143,8 +139,8 @@ export function nextStage(app, terrain = app.state && app.state.map.terrain) {
     wave: old.wave, // already counted up to the first wave of the new stage
     wavesSurvived: old.wavesSurvived,
     castleHp: old.castleHp,
-    pool: old.pool, // the draw pool is carried over, with the picks already added
-    extraTowers: old.extraTowers, // so is the number of extra towers per wave
+    unlocked: old.unlocked, // the unlocked towers are carried over
+    incomePicks: old.incomePicks, // so are the income picks
     damagePicks: old.damagePicks, // ... the tower damage picks
     extraCheckpoints: old.extraCheckpoints, // ... and the extra checkpoints
   });

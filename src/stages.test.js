@@ -160,9 +160,10 @@ describe('the end of a stage', () => {
     expect(stagesCleared(state)).toBe(0);
   });
 
-  it('does not hand out towers at the end of a stage (the next stage starts with 4)', () => {
+  it('gives no income at the end of a stage (the next stage starts with one income)', () => {
     const app = clearedStage('ST11');
-    expect(app.state.tray).toHaveLength(CONFIG.roguelike.startingTowers);
+    nextStage(app);
+    expect(app.state.gold).toBe(CONFIG.roguelike.income);
   });
 
   it('nextStage does nothing before the stage is cleared, or in endless mode', () => {
@@ -189,16 +190,18 @@ describe('what carries over to the next stage', () => {
     expect(state.runSeed).toBe('ST13');
   });
 
-  it('a new map, an empty maze and a tray with only the 4 starting towers', () => {
+  it('a new map, an empty maze and one income of gold: savings are lost', () => {
     const app = clearedStage('ST14');
     const oldMap = app.state.map;
+    app.state.gold = 60;
     nextStage(app);
     const state = app.state;
     expect(state.map.seed).toBe(stageSeed('ST14', 2));
     expect(state.map.tiles).not.toEqual(oldMap.tiles);
     expect(state.towers.size).toBe(0);
     expect(state.levels.size).toBe(0);
-    expect(state.tray).toEqual(new Array(CONFIG.roguelike.startingTowers).fill('arrow'));
+    expect(state.gold).toBe(CONFIG.roguelike.income);
+    expect(state.tray).toEqual([]);
     expect(state.speed).toBe(1);
   });
 
@@ -332,10 +335,10 @@ describe('difficulty per stage', () => {
   });
 });
 
-describe('a stage is 5 waves, and a wave gives 3 towers', () => {
+describe('a stage is 5 waves, and a wave gives 15 gold', () => {
   it('the numbers in the config', () => {
     expect(CONFIG.roguelike.stageWaves).toBe(5);
-    expect(CONFIG.roguelike.towersPerWave).toBe(3);
+    expect(CONFIG.roguelike.income).toBe(15);
   });
 
   it('roguelike mode has a boss every 5th wave, endless mode still every 10th', () => {
@@ -356,13 +359,13 @@ describe('a stage is 5 waves, and a wave gives 3 towers', () => {
     expect(bossNotice(4)).toBe(null); // endless mode
   });
 
-  it('a wave that is over puts 2 towers in the tray in both modes', () => {
+  it('a wave that is over pays the income (roguelike) or draws towers (endless)', () => {
     const app = createApp();
     beginRun(app, MODE.ROGUELIKE, 'ST40');
     app.state.castleHp = 9999;
-    const before = app.state.tray.length;
+    const before = app.state.gold;
     playWave(app.state);
-    expect(app.state.tray.length - before).toBe(CONFIG.roguelike.towersPerWave);
+    expect(app.state.gold - before).toBe(CONFIG.roguelike.income);
     const endless = createApp();
     beginRun(endless, MODE.ENDLESS, 'ST40', 3);
     endless.state.castleHp = 9999;
@@ -371,7 +374,7 @@ describe('a stage is 5 waves, and a wave gives 3 towers', () => {
     expect(endless.state.tray.length - endlessBefore).toBe(CONFIG.towersPerWave);
   });
 
-  it('the stage is cleared after wave 5 (the boss) and its bonus wave, with nothing drawn then', () => {
+  it('the stage is cleared after wave 5 (the boss) and its bonus wave, with no income then', () => {
     const app = createApp();
     beginRun(app, MODE.ROGUELIKE, 'ST41');
     const state = app.state;
@@ -380,64 +383,21 @@ describe('a stage is 5 waves, and a wave gives 3 towers', () => {
       playWave(state);
       expect(state.phase).toBe('build');
     }
-    const tray = state.tray.length;
+    const gold = state.gold;
     expect(state.wave).toBe(5);
     playWave(state); // the boss wave, then the bonus wave by itself
     expect(state.phase).toBe('stagecleared');
     expect(state.wavesSurvived).toBe(5);
-    expect(state.tray).toHaveLength(tray);
+    expect(state.gold).toBe(gold);
   });
 });
 
-describe('the draw pool (Arrow only until the picks of M7)', () => {
-  it('a roguelike run starts with the pool Arrow 100%', () => {
-    expect(startRun(MODE.ROGUELIKE, 'ST30').pool).toEqual({ arrow: 100 });
-  });
-
-  it('endless mode has no pool and keeps the fixed mix', () => {
-    expect(startRun(MODE.ENDLESS, 'ST30', 3).pool).toBeNull();
-  });
-
-  it('every tower drawn from an Arrow-only pool is an Arrow, over many draws', () => {
-    for (let wave = 1; wave <= 200; wave++) {
-      expect(drawTowerTypes('POOL', wave, 2, { arrow: 100 })).toEqual(['arrow', 'arrow']);
-    }
-  });
-
-  it('only types with a chance are drawn, and every one of them can come', () => {
-    const seen = new Set();
-    for (let wave = 1; wave <= 300; wave++) {
-      for (const id of drawTowerTypes('POOL', wave, 2, { arrow: 50, stun: 50 })) seen.add(id);
-    }
-    expect([...seen].sort()).toEqual(['arrow', 'stun']);
-  });
-
-  it('without a pool the fixed mix is used as before', () => {
+describe('the draw of endless mode', () => {
+  it('uses the fixed mix of the config file', () => {
     const seen = new Set();
     for (let wave = 1; wave <= 300; wave++) for (const id of drawTowerTypes('POOL', wave, 2)) seen.add(id);
     expect(seen.has('mortar')).toBe(true);
     expect(seen.has('frost')).toBe(false); // Frost has a 0% draw chance
-  });
-
-  it('waves 1 to 4 of a real roguelike run only ever give Arrow towers, 4 after every wave', () => {
-    const app = createApp();
-    beginRun(app, MODE.ROGUELIKE, 'ST31');
-    const state = app.state;
-    state.castleHp = 9999; // survive without towers
-    for (let i = 0; i < CONFIG.roguelike.stageWaves - 1; i++) {
-      playWave(state);
-      expect(state.tray.every((id) => id === 'arrow')).toBe(true);
-    }
-    expect(state.tray).toHaveLength(CONFIG.roguelike.startingTowers + (CONFIG.roguelike.stageWaves - 1) * CONFIG.roguelike.towersPerWave);
-  });
-
-  it('the pool is carried to the next stage and reset by Restart', () => {
-    const app = clearedStage('ST32');
-    app.state.pool = { arrow: 90, mortar: 10 };
-    nextStage(app);
-    expect(app.state.pool).toEqual({ arrow: 90, mortar: 10 });
-    restartRun(app);
-    expect(app.state.pool).toEqual({ arrow: 100 });
   });
 });
 

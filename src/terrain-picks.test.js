@@ -8,14 +8,12 @@ import { generateMap, validateMap } from './generator.js';
 import { createGameState, towerRange } from './towers.js';
 import { startWave, step } from './combat.js';
 import {
-  allowedOptions, allowedTerrainOptions, applyPick, applyTerrainPick, pickOffers, isOffered,
+  allowedTerrainOptions, allowedDamageOptions, applyTerrainPick, pickOffers, isOffered,
   isTerrainOption, describeTerrainOption,
 } from './picks.js';
 import { MODE, createApp, beginRun, choosePick, offersFor, restartRun, nextStage } from './run.js';
 
 // How many tiles of one terrain a map has
-// The game only offers Arrow now; these tests still cover the picks of every tower type
-CONFIG.roguelike.pickTypes = ['arrow', 'mortar', 'buffing', 'stun', 'lure', 'water'];
 
 function count(map, type) {
   return map.tiles.flat().filter((t) => t === type).length;
@@ -134,64 +132,53 @@ describe('the terrain options', () => {
     expect(terrain).toEqual(startTerrain());
   });
 
-  it('a terrain option leaves the draw pool alone, and a tower option leaves the terrain alone', () => {
-    const pool = { arrow: 90, mortar: 10 };
-    expect(applyPick(pool, { kind: 'tiles', terrain: 'buff', from: 1, to: 2 })).toEqual(pool);
-    const tower = allowedOptions(pool)[0];
-    expect(applyTerrainPick(startTerrain(), tower)).toEqual(startTerrain());
+  it('a card that is not about terrain leaves the terrain alone', () => {
+    expect(applyTerrainPick(startTerrain(), allowedDamageOptions(0)[0])).toEqual(startTerrain());
   });
 
-  it('they are mixed in with the tower options: 3 offers, towers and terrain both show up', () => {
-    const pool = { arrow: 100 };
-    let towers = 0;
+  it('they are mixed in with the other cards: 3 offers, both kinds show up', () => {
+    let others = 0;
     let terrain = 0;
     for (let run = 0; run < 60; run++) {
-      const offers = pickOffers('MIX' + run, 1, pool, startTerrain());
+      const offers = pickOffers('MIX' + run, 1, startTerrain());
       expect(offers).toHaveLength(3);
-      for (const o of offers) (isTerrainOption(o) ? terrain++ : towers++);
+      for (const o of offers) (isTerrainOption(o) ? terrain++ : others++);
     }
-    expect(towers).toBeGreaterThan(0);
+    expect(others).toBeGreaterThan(0);
     expect(terrain).toBeGreaterThan(0);
   });
 
-  it('without terrain only towers are offered (the old behaviour)', () => {
-    for (const o of pickOffers('OLD', 1, { arrow: 100 })) expect(isTerrainOption(o)).toBe(false);
-  });
-
   it('is offered only when it is among the offers', () => {
-    const pool = { arrow: 100 };
-    const terrain = startTerrain();
-    const offers = pickOffers('OFF', 1, pool, terrain);
-    expect(offers.every((o) => isOffered('OFF', 1, pool, o, terrain))).toBe(true);
-    const notOffered = [...allowedOptions(pool), ...allowedTerrainOptions(terrain)].find((o) => !isOffered('OFF', 1, pool, o, terrain));
+    const offers = pickOffers('OFF', 1, startTerrain());
+    expect(offers.every((o) => isOffered(offers, o))).toBe(true);
+    const notOffered = allowedTerrainOptions(startTerrain()).find((o) => !isOffered(offers, o));
     expect(notOffered).toBeDefined();
-    expect(isOffered('OFF', 1, pool, { kind: 'tiles', terrain: 'water', from: 1, to: 9 }, terrain)).toBe(false);
+    expect(isOffered(offers, { kind: 'tiles', terrain: 'water', from: 1, to: 9 })).toBe(false);
   });
 
   it('has a card text with the numbers before and after', () => {
     expect(describeTerrainOption({ kind: 'tiles', terrain: 'water', from: 1, to: 2 }).title).toBe('Water tiles 1 \u2192 2');
-    expect(describeTerrainOption({ kind: 'boost', terrain: 'lava', from: 0, to: 1 }).title).toBe('Lava 10 \u2192 20 damage/s');
+    expect(describeTerrainOption({ kind: 'boost', terrain: 'lava', from: 0, to: 1 }).title).toBe('Lava 12 \u2192 24 damage/s');
     expect(describeTerrainOption({ kind: 'boost', terrain: 'water', from: 1, to: 2 }).title).toBe('Water 3 \u2192 4 s per tile');
     expect(describeTerrainOption({ kind: 'boost', terrain: 'buff', from: 0, to: 1 }).title).toBe('Buff range +1 \u2192 +2');
   });
 });
 
 describe('taking a terrain pick in a run', () => {
-  const tilePick = (offers) => offers.find((o) => o.kind === 'tiles') || offers.find(isTerrainOption);
+  const tilePick = (offers) => offers.find((o) => o.kind === 'tiles' && !o.rare) || offers.find(isTerrainOption);
 
-  it('"more tiles" gives the next stage one more of that terrain, and keeps the pool', () => {
+  it('"more tiles" gives the next stage one more of that terrain, and unlocks nothing', () => {
     // Find a run whose first offers include a "more tiles" card
     let app = null;
     let pick = null;
     for (let i = 0; i < 40 && !pick; i++) {
       app = clearedStage('MORE' + i);
-      pick = offersFor(app.state).find((o) => o.kind === 'tiles');
+      pick = offersFor(app.state).find((o) => o.kind === 'tiles' && !o.rare);
     }
     expect(pick).toBeTruthy();
-    const pool = { ...app.state.pool };
     expect(choosePick(app, pick)).toBe(true);
     expect(app.state.stage).toBe(2);
-    expect(app.state.pool).toEqual(pool);
+    expect(app.state.unlocked).toEqual(['arrow']);
     const wanted = { buff: 1, water: 1, lava: 1 };
     wanted[pick.terrain] = 2;
     for (const id of ['buff', 'water', 'lava']) expect(count(app.state.map, id)).toBe(wanted[id]);
@@ -203,7 +190,7 @@ describe('taking a terrain pick in a run', () => {
     let pick = null;
     for (let i = 0; i < 40 && !pick; i++) {
       app = clearedStage('STRONG' + i);
-      pick = offersFor(app.state).find((o) => o.kind === 'boost');
+      pick = offersFor(app.state).find((o) => o.kind === 'boost' && !o.rare);
     }
     expect(pick).toBeTruthy();
     expect(choosePick(app, pick)).toBe(true);
@@ -265,15 +252,15 @@ function run(state, seconds) {
 }
 
 describe('what the strength levels do', () => {
-  it('the numbers: 1 / 2 s / 10 per second at the start, then +1 range, +1 s and +10 per level', () => {
+  it('the numbers: 1 / 2 s / 12 per second at the start, then +1 range, +1 s and +12 per level', () => {
     const none = makeState({}).map;
     expect(buffRangeBonus(none)).toBe(1);
     expect(walkSeconds(none, TILE.WATER)).toBe(2);
-    expect(lavaDamagePerSecond(none)).toBe(10);
+    expect(lavaDamagePerSecond(none)).toBe(12);
     const strong = makeState({ buff: 2, water: 2, lava: 2 }).map;
     expect(buffRangeBonus(strong)).toBe(3);
     expect(walkSeconds(strong, TILE.WATER)).toBe(4);
-    expect(lavaDamagePerSecond(strong)).toBe(30);
+    expect(lavaDamagePerSecond(strong)).toBe(36);
     // other terrain is not touched
     expect(walkSeconds(strong, TILE.NORMAL)).toBe(CONFIG.walkTime.normal);
     expect(walkSeconds(strong, TILE.LAVA)).toBe(CONFIG.walkTime.lava);
@@ -290,15 +277,15 @@ describe('what the strength levels do', () => {
   it('lava hurts more', () => {
     const damage = (boost) => {
       const state = makeState(boost, (t) => t[2].fill(TILE.LAVA)); // the route cannot go around
-      state.wave = 8; // a Grunt with enough health to survive 30 damage
+      state.wave = 8; // a Grunt with enough health to survive 36 damage
       startWave(state);
       run(state, 5);
       const grunt = state.enemies[0];
       return grunt.maxHp - grunt.hp;
     };
-    expect(damage({})).toBeCloseTo(10, 0);
-    expect(damage({ lava: 1 })).toBeCloseTo(20, 0);
-    expect(damage({ lava: 2 })).toBeCloseTo(30, 0);
+    expect(damage({})).toBeCloseTo(12, 0);
+    expect(damage({ lava: 1 })).toBeCloseTo(24, 0);
+    expect(damage({ lava: 2 })).toBeCloseTo(36, 0);
   });
 
   it('water slows Grunts more: each level adds one second to a water tile', () => {
@@ -320,11 +307,11 @@ describe('what the strength levels do', () => {
 
   it('the tile descriptions show the current numbers', () => {
     const strong = makeState({ buff: 1, water: 1, lava: 1 }).map;
-    expect(tileDescription(TILE.LAVA, strong)).toContain('20 damage');
+    expect(tileDescription(TILE.LAVA, strong)).toContain('24 damage');
     expect(tileDescription(TILE.WATER, strong)).toContain('3 seconds');
     expect(tileDescription(TILE.BUFF, strong)).toContain('2 tiles');
     // with no map the plain numbers
-    expect(tileDescription(TILE.LAVA)).toContain('10 damage');
+    expect(tileDescription(TILE.LAVA)).toContain('12 damage');
     expect(tileDescription(TILE.BUFF)).toContain('1 tile ');
   });
 });

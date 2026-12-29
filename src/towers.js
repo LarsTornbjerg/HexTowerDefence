@@ -9,18 +9,18 @@
 //   mode   = 'endless' or 'roguelike' (the button pressed in the main menu)
 //   stage  = the stage number in roguelike mode (1, 2, 3 ...); always 1 in endless mode
 //   runSeed = the seed of the whole run; in roguelike mode every stage's map seed comes from it
-//   extraTowers = roguelike: how many towers more than CONFIG.roguelike.towersPerWave every wave gives
-//            (the "start with more towers" pick), 0 in endless mode
+//   gold   = roguelike: the gold the player has; null in endless mode, which has no gold
+//   unlocked = roguelike: the tower types that can be bought (['arrow'] at first), null in endless
+//   incomePicks = roguelike: how often the "income" pick was taken in this run, 0 in endless mode
 //   damagePicks, extraCheckpoints = roguelike: how often the "tower damage" and "checkpoint" picks
 //            were taken in this run, 0 in endless mode
 //   picksTotal, picksTaken = roguelike: how many picks the cleared stage gives (the bonus wave
 //            decides, see picks.js picksFor) and how many have been taken so far
-//   pool   = the draw pool (type id -> chance in %) the towers after each wave are drawn from in
-//            roguelike mode; null in endless mode, which uses the fixed mix of the config file
 //   towers = a Map: tile index -> tower type id ('arrow', 'mortar', ...), for every tower on the map
 //   levels = a Map: tile index -> level (2 or 3) of the towers that have been upgraded.
 //            A tower that is not in this Map is level 1. Only towers on the map have a level.
-//   tray   = a list of the type ids of the towers still in the tray, in tray order (M4)
+//   tray   = endless: a list of the type ids of the towers still in the tray, in tray order (M4).
+//            Always empty in roguelike mode, where the tray is a shop.
 //   field  = the flow field (cost to castle per tile) with the current towers
 //   routes = a list of { spawn, route, cost }, one per spawn point
 //
@@ -37,24 +37,26 @@ import { TILE, tileIndex, isBuildableTerrain, buffRangeBonus } from './grid.js';
 import { distance, mapRows, setMapRows } from './hex.js';
 import { findRoutes } from './pathing.js';
 import { pickSpawnsFor } from './spawns.js';
-import { typeOf, attacks, needsWater, sortTray, drawTowerTypes } from './towertypes.js';
+import { typeOf, attacks, needsWater, sortTray } from './towertypes.js';
 
 // `mode` is 'endless' (one map, endless waves) or 'roguelike' (see run.js). In roguelike mode
 // every spawn point attacks in every wave (see spawns.js) and a stage ends after 10 waves.
 // `carry` = what a new stage takes over from the one before (run.js): { stage, wave,
-// wavesSurvived, castleHp, runSeed, pool, extraTowers, damagePicks, extraCheckpoints }. A new run takes nothing over.
+// wavesSurvived, castleHp, runSeed, unlocked, incomePicks, damagePicks, extraCheckpoints }. A new run takes nothing over.
 export function createGameState(map, mode = 'endless', carry = {}) {
   setMapRows(map.tiles.length);
   const wave = carry.wave ?? 1;
-  const pool = mode === 'roguelike' ? { ...(carry.pool ?? CONFIG.roguelike.startPool) } : null;
-  const extraTowers = mode === 'roguelike' ? (carry.extraTowers ?? 0) : 0;
+  const roguelike = mode === 'roguelike';
+  const unlocked = roguelike ? [...(carry.unlocked ?? CONFIG.roguelike.startTowers)] : null;
+  const incomePicks = roguelike ? (carry.incomePicks ?? 0) : 0;
   const state = {
     map,
     mode,
     stage: carry.stage ?? 1,
     runSeed: carry.runSeed ?? map.seed,
-    pool,
-    extraTowers,
+    gold: null, // set below (roguelike mode)
+    unlocked,
+    incomePicks,
     damagePicks: mode === 'roguelike' ? (carry.damagePicks ?? 0) : 0,
     extraCheckpoints: mode === 'roguelike' ? (carry.extraCheckpoints ?? 0) : 0,
     picksTotal: 1,
@@ -62,7 +64,7 @@ export function createGameState(map, mode = 'endless', carry = {}) {
     bossHealth: 0, // the full health of the boss of the stage that was cleared (set when it is cleared)
     towers: new Map(),
     levels: new Map(),
-    tray: startingTray(map, pool),
+    tray: roguelike ? [] : new Array(CONFIG.startingTowers).fill('arrow'),
     field: null,
     routes: [],
     // The fight
@@ -85,17 +87,21 @@ export function createGameState(map, mode = 'endless', carry = {}) {
     nextEnemyId: 1,
     timeBank: 0, // real time not yet turned into game steps (see combat.js)
   };
+  if (roguelike) state.gold = incomeOf(state);
   refreshRoutes(state);
   return state;
 }
 
-// The towers a game starts with (GDD: Economy). Endless mode starts with Arrow towers only. In
-// roguelike mode they are drawn from the run's draw pool (GDD: What carries over between stages),
-// using the map's seed, so the same stage always starts with the same towers. With the starting
-// pool (Arrow 100%) that is Arrow towers only too.
-function startingTray(map, pool) {
-  if (!pool) return new Array(CONFIG.startingTowers).fill('arrow');
-  return sortTray(drawTowerTypes(map.seed || '', 'start', CONFIG.roguelike.startingTowers, pool));
+// The gold a roguelike stage starts with, and that every wave adds: the config number plus a step
+// for every "income" pick.
+export function incomeOf(state) {
+  return CONFIG.roguelike.income + state.incomePicks * CONFIG.roguelike.incomeStep;
+}
+
+// Can the player pay for (or, in endless mode, do they hold) a new tower of this type?
+export function canBuild(state, type) {
+  if (state.gold === null) return state.tray.includes(type);
+  return state.unlocked.includes(type) && state.gold >= typeOf(type).cost;
 }
 
 // Recalculate the flow field and the routes. Done after EVERY tower change (GDD), and when an enemy
@@ -194,7 +200,8 @@ export function previewRoutes(state, fromTile, toTile, type) {
 // comes from the tray). `type` is the type of the tower when it comes from the tray (a tower
 // from the map has its type on its own tile).
 // Returns { ok: true } or { ok: false, reason } where reason is 'locked', 'outside', 'castle',
-// 'spawn', 'terrain', 'occupied', 'needwater', 'blocked' or 'maxlevel'.
+// 'spawn', 'terrain', 'occupied', 'needwater', 'blocked', 'maxlevel' or 'gold' (not enough gold, or
+// the type is not unlocked).
 // A tower dropped on a tower of the SAME type is an upgrade: { ok: true, upgrade: true }.
 // (An upgrade never changes which tiles are walls, except that it frees the tile the dragged
 // tower came from, so it can never block a route and needs no route check.)
@@ -210,6 +217,10 @@ export function checkPlacement(state, tile, fromTile, type) {
     return { ok: false, reason: 'spawn' };
   }
   const draggedType = fromTile ? towerTypeAt(state, fromTile) : type;
+  // A new tower has to be paid for (a moved one is already paid)
+  if (!fromTile && type && state.gold !== null && !canBuild(state, type)) {
+    return { ok: false, reason: 'gold' };
+  }
   const terrain = map.tiles[tile.row][tile.col];
   if (draggedType && needsWater(draggedType)) {
     // A Water tower goes ON a water tile and nowhere else
@@ -240,15 +251,17 @@ export function addToTray(state, type) {
   sortTray(state.tray);
 }
 
-// Take a tower of type `type` from the tray and put it on `tile`. Returns the check result.
+// Build a new tower of type `type` on `tile`: roguelike mode pays its cost in gold, endless mode
+// takes one from the tray. Returns the check result.
 export function placeTower(state, tile, type = 'arrow') {
-  const inTray = state.tray.indexOf(type);
-  if (inTray === -1) return { ok: false, reason: 'empty' };
+  const shop = state.gold !== null;
+  if (!shop && !state.tray.includes(type)) return { ok: false, reason: 'empty' };
   const check = checkPlacement(state, tile, null, type);
   if (!check.ok) return check;
-  state.tray.splice(inTray, 1);
+  if (shop) state.gold -= typeOf(type).cost;
+  else state.tray.splice(state.tray.indexOf(type), 1);
   if (check.upgrade) {
-    raiseLevel(state, tile); // the tower from the tray is used up
+    raiseLevel(state, tile); // the new tower is used up
   } else {
     state.towers.set(tileIndex(tile.col, tile.row), type);
   }
@@ -287,16 +300,17 @@ function raiseLevel(state, tile) {
   state.levels.set(index, levelOfIndex(state, index) + 1);
 }
 
-// Take the tower on `tile` off the map and back into the tray. Always allowed for a level 1
-// tower: removing a wall can never close a route. An upgraded tower cannot go back, because the
-// tray does not remember levels and the upgrade would be lost.
+// Take the tower on `tile` off the map: roguelike mode sells it for its full cost, endless mode puts
+// it back into the tray. Always allowed for a level 1 tower: removing a wall can never close a route.
+// An upgraded tower cannot be removed (the tray does not remember levels).
 export function removeTower(state, tile) {
   if (state.phase !== 'build') return false;
   if (!hasTower(state, tile)) return false;
   if (levelAt(state, tile) > 1) return false;
   const type = state.towers.get(tileIndex(tile.col, tile.row));
   state.towers.delete(tileIndex(tile.col, tile.row));
-  addToTray(state, type);
+  if (state.gold !== null) state.gold += typeOf(type).cost;
+  else addToTray(state, type);
   refreshRoutes(state);
   return true;
 }

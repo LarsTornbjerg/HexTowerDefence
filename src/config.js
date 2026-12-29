@@ -98,9 +98,9 @@ export const CONFIG = {
   // A run is a chain of stages. A stage is `stageWaves` waves long and ends when its last wave
   // (the boss wave) ends with the castle still standing. In this mode the boss comes every
   // `stageWaves`th wave (boss.everyWaves below is for Endless mode only).
-  // `towersPerWave` and `startingTowers` = how many towers are drawn into the tray when a wave
-  // ends and when a stage starts in this mode (Endless mode uses CONFIG.towersPerWave and
-  // CONFIG.startingTowers). 3 + 3 per wave = 15 towers before the boss.
+  // There is a gold economy in this mode (Endless mode draws free towers instead): the player
+  // starts a stage with `income` gold, gets `income` more when a wave ends, and pays a tower's
+  // `cost` (towerTypes below) to build it. 15 gold = 3 Arrow towers.
   // `spawnStages` = the first stage that uses 1, 2 and 3 spawn points: [1, 6, 11] means 1 spawn
   // point in stages 1 to 5, 2 in stages 6 to 10 and 3 from stage 11 (a new one appears after stage
   // 5 and after stage 10). All of them attack in every wave.
@@ -121,8 +121,7 @@ export const CONFIG = {
     rockShare: [0.14, 0.17],
 
     stageWaves: 5,
-    towersPerWave: 3,
-    startingTowers: 3, // towers in the tray when a stage starts (Endless mode: CONFIG.startingTowers)
+    income: 15, // gold at the start of a stage, and again after every wave
     // One wave of a stage stands for this many steps of the old difficulty curve (the one with
     // 10 waves per stage): its Grunt count is the sum of those waves' counts, and its Grunt health
     // is their average, so the total health is the same as before. With 2, waves 1 to 4 are the old
@@ -136,18 +135,17 @@ export const CONFIG = {
     gruntStartHpPerStage: 1,
     gruntWaveGrowth: 0.22,
     gruntWaveGrowthPerStage: 0.02,
-    // The draw pool a run starts with: the chance (in %) of each tower type when a wave ends.
-    // Arrow only. (The pick after each stage changes it, see picks.js; Endless mode uses the
-    // fixed mix in towerTypes[...].weight instead.)
-    startPool: { arrow: 100 },
-    // The pick after each stage (M7, GDD: Tower draw upgrades): `offers` different options are
-    // shown and the player takes one. A new tower joins the pool with `pickStep` per cent, and a
-    // tower already in the pool gains `pickStep` percentage points. Only the types in
-    // `pickTypes` can be offered. Only Arrow for now: the variants (Mortar, Buffing, Stun, Lure,
-    // Water) are never offered, so they are never drawn in this mode. Add their ids to bring them back.
+    // The pick after each stage: `offers` different cards are shown and the player takes one.
     offers: 3,
-    pickStep: 10,
-    pickTypes: ['arrow'],
+    // The cards come from two buckets. Every time cards are offered there is a `rareChance` (0 to 1)
+    // that they come from the RARE bucket instead of the normal one: a new tower type to unlock
+    // (the still locked `unlockTypes`), one more checkpoint, or a normal card with DOUBLE the effect
+    // (two steps at once, offered only while both steps fit under the limit). All rare cards have the
+    // same chance. When the rare bucket has fewer than `offers` cards left, normal cards fill the other spots. A run starts with `startTowers`
+    // unlocked. (Lure, Water and Frost cannot be unlocked: only Endless mode has them.)
+    startTowers: ['arrow'],
+    rareChance: 0.25,
+    unlockTypes: ['mortar', 'buffing', 'stun'],
     // Terrain picks (the pick screen also offers these, mixed in with the towers above).
     // `startTiles` = how many buff, water and lava tiles every map of a run has to begin with
     // (rock has its own share, rockShare). A "more tiles" pick adds `tileStep`
@@ -165,10 +163,11 @@ export const CONFIG = {
     maxExtraRocks: 9,
     maxTiles: 8,
     maxBoost: 3,
-    boostStep: { buff: 1, water: 1, lava: 10 },
-    // The "more towers" pick: every wave gives CONFIG.roguelike.towersPerWave towers plus one more
-    // for each time it was picked (drawn from the draw pool), up to `maxExtraTowers`.
-    maxExtraTowers: 4,
+    boostStep: { buff: 1, water: 1, lava: 12 },
+    // The "income" pick: `incomeStep` more gold at the start of a stage and after every wave, for
+    // the rest of the run. It can be taken up to `maxIncomePicks` times.
+    incomeStep: 2,
+    maxIncomePicks: 4,
     // The "tower damage" pick: every tower does `damageStep` per cent more damage for the rest of
     // the run. The picks add up (10%, 20%, 30% ...), with no limit.
     damageStep: 10,
@@ -209,12 +208,12 @@ export const CONFIG = {
     burn: { tiles: 5 },
     speed: { tiles: 2, boost: 1, duration: 2 },
     // `atStart` = how many checkpoints every new roguelike map already has (the ability adds more).
-    checkpoint: { order: 'shortest', minRouteDistance: 4, atStart: 1 },
+    checkpoint: { order: 'shortest', minRouteDistance: 4, atStart: 0 },
   },
 
   // --- Towers (GDD: Towers, Tower variants, Economy) ---
   startingTowers: 2, // all Arrow towers
-  towersPerWave: 2, // towers drawn at random into the tray when a wave ends (Endless mode; roguelike has its own: roguelike.towersPerWave)
+  towersPerWave: 2, // towers drawn at random into the tray when a wave ends (Endless mode only; roguelike mode has gold, see roguelike.income)
   tower: {
     buffRangeBonus: 1, // extra range for an Arrow or Mortar tower standing on a buff tile
     // Upgrades: drop a tower on another of the same type to raise its level by 1.
@@ -248,40 +247,41 @@ export const CONFIG = {
   //   pulse                             every `every` seconds, Grunts within `radius` tiles are
   //                                     stunned for `duration` seconds
   // weight = the chance (in %) that a tower of this type is drawn when a wave ends.
+  // cost = the gold it takes to build one (roguelike mode).
   // shape and letter are only for the debug art. A buff tile adds +1 to every type's range or radius.
   towerTypes: {
     arrow: {
-      name: 'Arrow', letter: 'A', shape: 'circle', weight: 35,
+      name: 'Arrow', letter: 'A', shape: 'circle', weight: 35, cost: 5,
       damage: 10, shotsPerSecond: 1, range: 2, splash: 0,
       description: 'Arrow: shoots one Grunt for 10 damage every second. Range 2.',
     },
     mortar: {
-      name: 'Mortar', letter: 'M', shape: 'square', weight: 20,
+      name: 'Mortar', letter: 'M', shape: 'square', weight: 20, cost: 10,
       damage: 20, shotsPerSecond: 0.5, range: 1, splash: 1,
       description: 'Mortar: 20 damage to a Grunt and every Grunt next to it, every 2 seconds. Range 1.',
     },
     buffing: {
-      name: 'Buffing', letter: 'B', shape: 'hexagon', weight: 15,
+      name: 'Buffing', letter: 'B', shape: 'hexagon', weight: 15, cost: 10,
       aura: { radius: 1, damageBonus: 0.25 },
       description: 'Buffing: Arrow and Mortar towers on the 6 tiles around it do 25% more damage.',
     },
     frost: {
-      name: 'Frost', letter: 'F', shape: 'diamond', weight: 0, // 0 = never drawn (the type still works)
+      name: 'Frost', letter: 'F', shape: 'diamond', weight: 0, cost: 10, // 0 = never drawn (the type still works)
       aura: { radius: 2, slow: 0.4 },
       description: 'Frost: Grunts within 2 tiles walk 40% slower.',
     },
     stun: {
-      name: 'Stun', letter: 'S', shape: 'triangle', weight: 10,
+      name: 'Stun', letter: 'S', shape: 'triangle', weight: 10, cost: 10,
       pulse: { radius: 1, every: 5, duration: 1 },
       description: 'Stun: every 5 seconds, Grunts next to it are stopped for 1 second.',
     },
     lure: {
-      name: 'Lure', letter: 'L', shape: 'star', weight: 10,
+      name: 'Lure', letter: 'L', shape: 'star', weight: 10, cost: 10,
       lure: { radius: 3, radiusPerLevel: 1 },
       description: 'Lure: a route that comes within 3 tiles of it must first walk up to a tile next to it. An upgrade adds 1 to the radius.',
     },
     water: {
-      name: 'Water', letter: 'W', shape: 'drop', weight: 10,
+      name: 'Water', letter: 'W', shape: 'drop', weight: 10, cost: 10,
       damage: 5, shotsPerSecond: 1, range: 2, splash: 1, // half an Arrow's damage, splash like a Mortar
       // Every Grunt a shot hits walks a third slower (a water tile slows by 1/2; the tower's
       // slow is its own number, set in a balance pass) for 1.5 seconds after the last hit (it
@@ -325,7 +325,7 @@ export const CONFIG = {
   // second, but stands there twice as long). A slowed or stunned enemy stands longer, so it takes
   // more. (A Grunt crosses a lava tile in 1 second.)
   lava: {
-    damagePerSecond: 10,
+    damagePerSecond: 12,
   },
   // The boss (Endless mode; a roguelike stage ends with its boss, see roguelike.stageWaves): every `everyWaves`th wave (10, 20, 30 ...) is the boss and nothing else. The boss is split
   // into `parts` smaller bosses, each with the full boss health divided by `parts`. In endless mode

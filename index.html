@@ -56,17 +56,17 @@
         </div>
       </div>
       <!-- Roguelike mode: the pick screen, shown when the last wave of a stage is over (GDD: Tower
-           draw upgrades). main.js fills #pick-options with one card per option and #pool-list
-           with the current draw pool and #terrain-list with the buff, water and lava tiles of the later maps. Tapping a card takes that option and starts the next stage. -->
+           draw upgrades). main.js fills #pick-options with one card per option, #tower-list
+           with the unlocked towers and #terrain-list with the buff, water and lava tiles of the later maps. Tapping a card takes that option and starts the next stage. -->
       <div id="stage-cleared" hidden>
         <div id="stage-cleared-box">
           <div id="stage-cleared-title">Stage 1 cleared!</div>
           <div id="stage-cleared-info">Castle 20/20</div>
           <div id="pick-heading">Pick one</div>
           <div id="pick-options"></div>
-          <div id="pool-heading">Your draw pool</div>
-          <div id="pool-list"></div>
-          <div id="start-towers"></div>
+          <div id="pool-heading">Your towers</div>
+          <div id="tower-list"></div>
+          <div id="income-line"></div>
           <div id="terrain-heading">Your terrain: tiles per map (+ = stronger)</div>
           <div id="terrain-list"></div>
         </div>
@@ -77,7 +77,13 @@
          anywhere on this bar puts it back in the tray. -->
     <div id="bottom-bar">
       <div id="bottom-row">
-        <!-- The tray: main.js puts one tile in here for every tower in stock -->
+        <!-- Roguelike mode: the gold and the income, next to the shop -->
+        <div id="gold-panel" hidden>
+          <div id="gold-amount"><span class="coin"></span><span id="gold-value">15</span></div>
+          <div id="gold-income">+15 / wave</div>
+        </div>
+        <!-- The tray: main.js puts one tile in here for every tower in stock (Endless), or for
+             every tower that can be bought, with its price (roguelike) -->
         <div id="tray" aria-label="Towers in stock"></div>
         <!-- "Start" (build phase only; hidden during a wave) -->
         <button id="action-button" type="button">Start</button>
