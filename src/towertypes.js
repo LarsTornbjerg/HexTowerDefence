@@ -1,8 +1,7 @@
-// towertypes.js - what each tower type is, and which type is drawn next (GDD: Tower variants).
+// towertypes.js - what each tower type is (GDD: Tower variants).
 // The numbers live in CONFIG.towerTypes. Nothing here draws anything.
 
 import { CONFIG } from './config.js';
-import { makeRng } from './rng.js';
 
 // All the type ids, in tray order: ['arrow', 'mortar', 'buffing', 'frost', 'stun']
 export function typeIds() {
@@ -36,29 +35,3 @@ export function sortTray(tray) {
   return tray.sort((a, b) => order.indexOf(a) - order.indexOf(b));
 }
 
-// The towers granted when a wave ends (GDD: Random draw): `count` types picked at random,
-// each with its chance from CONFIG.towerTypes[...].weight. Endless mode only: roguelike mode
-// buys its towers with gold.
-// The draw comes from the map's seed and the wave number, so the same map always gives the
-// same towers in the same order, and Restart replays them.
-export function drawTowerTypes(seed, wave, count) {
-  const rng = makeRng(seed + '#towers#' + wave);
-  const weightOf = (id) => typeOf(id).weight;
-  const ids = typeIds();
-  const total = ids.reduce((sum, id) => sum + weightOf(id), 0);
-  const drawn = [];
-  for (let i = 0; i < count; i++) {
-    let roll = rng.next() * total;
-    // The fallback is the last type that can be drawn at all
-    let pick = [...ids].reverse().find((id) => weightOf(id) > 0);
-    for (const id of ids) {
-      if (roll < weightOf(id)) {
-        pick = id;
-        break;
-      }
-      roll -= weightOf(id);
-    }
-    drawn.push(pick);
-  }
-  return drawn;
-}

@@ -6,6 +6,7 @@ import { TILE, tileIndex } from './grid.js';
 import {
   createGameState, placeTower, moveTower, removeTower, checkPlacement, levelAt, upgradedLevel, previewRoutes,
 } from './towers.js';
+import { richState } from './testkit.js';
 import { startWave, step } from './combat.js';
 import { damageMultiplier, slowAt } from './effects.js';
 import { typeIds, sortTray, levelFactor } from './towertypes.js';
@@ -15,8 +16,7 @@ function makeState() {
   const tiles = [];
   for (let row = 0; row < CONFIG.mapRows; row++) tiles.push(new Array(CONFIG.mapCols).fill(TILE.NORMAL));
   const map = { tiles, castle: { col: 3, row: 11 }, spawns: [{ col: 3, row: 0 }] };
-  const state = createGameState(map);
-  state.tray = sortTray(typeIds().flatMap((id) => new Array(10).fill(id)));
+  const state = richState(map);
   return state;
 }
 
@@ -65,12 +65,12 @@ describe('upgrading with a tower from the tray', () => {
   it('uses up the tray tower, keeps the same number of towers on the map and raises the level', () => {
     const state = makeState();
     build(state, 'arrow', 2, 5);
-    const trayBefore = state.tray.length;
+    const goldBefore = state.gold;
     const result = placeTower(state, at(2, 5), 'arrow');
     expect(result).toEqual({ ok: true, upgrade: true });
     expect(levelAt(state, at(2, 5))).toBe(2);
     expect(state.towers.size).toBe(1);
-    expect(state.tray.length).toBe(trayBefore - 1);
+    expect(state.gold).toBe(goldBefore - CONFIG.towerTypes.arrow.cost);
   });
 
   it('can be done two times (level 3) and a third time is refused', () => {
@@ -78,11 +78,11 @@ describe('upgrading with a tower from the tray', () => {
     build(state, 'arrow', 2, 5);
     upgrade(state, 'arrow', 2, 5, 2);
     expect(levelAt(state, at(2, 5))).toBe(3);
-    const trayBefore = state.tray.length;
+    const goldBefore = state.gold;
     const result = placeTower(state, at(2, 5), 'arrow');
     expect(result).toEqual({ ok: false, reason: 'maxlevel' });
     expect(levelAt(state, at(2, 5))).toBe(3);
-    expect(state.tray.length).toBe(trayBefore); // nothing was used up
+    expect(state.gold).toBe(goldBefore); // nothing was used up
   });
 
   it('works for every tower type', () => {
@@ -222,11 +222,11 @@ describe('the tray and levels', () => {
     const state = makeState();
     build(state, 'arrow', 2, 5);
     upgrade(state, 'arrow', 2, 5);
-    const trayBefore = state.tray.length;
+    const goldBefore = state.gold;
     expect(removeTower(state, at(2, 5))).toBe(false);
     expect(state.towers.size).toBe(1);
     expect(levelAt(state, at(2, 5))).toBe(2);
-    expect(state.tray.length).toBe(trayBefore);
+    expect(state.gold).toBe(goldBefore);
   });
 
   it('a new game starts with no levels', () => {

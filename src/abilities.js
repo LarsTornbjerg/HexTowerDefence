@@ -1,4 +1,4 @@
-// abilities.js - the enemy's abilities (roguelike mode, GDD: Enemy abilities).
+// abilities.js - the enemy's abilities (GDD: Enemy abilities).
 //
 // When a wave ends, the enemy uses ONE ability, picked at random from CONFIG.enemyAbilities.pool.
 // The pick is seeded from the map's seed and the wave number, so replaying a seed gives the same
@@ -82,12 +82,17 @@ function awayFromRoutes(state, tiles) {
   return tiles.filter((_, i) => far[i] >= wanted);
 }
 
-// The checkpoints a new stage map starts with (roguelike mode): `checkpoint.atStart` of them plus
-// one for every "checkpoint" pick of the run, placed
-// like the ability places them, away from the enemy routes. The same map seed gives the same tiles.
+// How many checkpoints every map of this run has without any pick: `checkpoint.atStart` plus the
+// character's own (Chuck Checkpoint).
+export function baseCheckpoints(state) {
+  return CONFIG.enemyAbilities.checkpoint.atStart + CONFIG.characters[state.character].checkpoints;
+}
+
+// The checkpoints a new stage map starts with: the base ones plus one for every "checkpoint" pick
+// of the run, placed like the ability places them, away from the enemy routes. The same map seed gives the same tiles.
 export function placeStartCheckpoints(state) {
   const rng = makeRng((state.map.seed || '') + '#startcheckpoint');
-  const count = CONFIG.enemyAbilities.checkpoint.atStart + (state.extraCheckpoints || 0);
+  const count = baseCheckpoints(state) + (state.extraCheckpoints || 0);
   for (let i = 0; i < count; i++) {
     const options = checkpointTiles(state);
     if (options.length === 0) return; // no room
@@ -148,13 +153,12 @@ export function usableAbilities(state) {
   return CONFIG.enemyAbilities.pool.filter((id) => ABILITIES[id] && ABILITIES[id].canUse(state));
 }
 
-// The enemy uses one ability now (roguelike mode only; call it when a wave has ended and a build
+// The enemy uses one ability now (call it when a wave has ended and a build
 // phase follows). The routes are worked out again, because the map may have changed. The result is
 // also kept in state.lastAbility = { id, text, tiles, wave } for the screen to tell the player.
-// Returns that, or null when no ability can be used (or this is not roguelike mode).
+// Returns that, or null when no ability can be used.
 export function useEnemyAbility(state) {
   state.lastAbility = null;
-  if (state.mode !== 'roguelike') return null;
   const usable = usableAbilities(state);
   if (usable.length === 0) return null;
 

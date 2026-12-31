@@ -20,9 +20,8 @@ import { CONFIG } from './config.js';
 
 const SQRT3 = Math.sqrt(3);
 
-// How many rows the map in play has. Endless maps have CONFIG.mapRows, Play (roguelike) maps are
-// taller. It is set whenever a map is made, started or searched (see generator.js, towers.js,
-// pathing.js). Only one map is in play at a time.
+// How many rows the map in play has. It starts as CONFIG.mapRows; the maps of a run are taller
+// (CONFIG.roguelike.mapRows).
 let rowCount = CONFIG.mapRows;
 export function mapRows() {
   return rowCount;

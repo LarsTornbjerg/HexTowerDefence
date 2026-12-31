@@ -3,10 +3,10 @@
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
 import { createGameState } from './towers.js';
+import { richState } from './testkit.js';
 import { startWave, step, stageEnded, waveInStage, waveSize, gruntHealth, bossHealth, bossNotice } from './combat.js';
-import { pickAllSpawns, pickSpawnsFor, isBossWave } from './spawns.js';
-import { drawTowerTypes } from './towertypes.js';
-import { MODE, createApp, startRun, beginRun, nextStage, restartRun, stageSeed, spawnsForStage, stagesCleared } from './run.js';
+import { pickAllSpawns, isBossWave } from './spawns.js';
+import { createApp, startRun, beginRun, nextStage, restartRun, stageSeed, spawnsForStage, stagesCleared } from './run.js';
 
 // Play wave `state.wave` to its end with no towers, so every Grunt walks to the castle.
 // Returns when the phase is no longer 'enemy'.
@@ -23,7 +23,7 @@ function playWave(state) {
 // played with a castle that survives it, and the bonus wave that starts by itself after it too.
 function clearedStage(seed = 'ST1', stage = 1) {
   const app = createApp();
-  beginRun(app, MODE.ROGUELIKE, seed, 3);
+  beginRun(app, seed);
   const state = app.state;
   state.stage = stage; // pretend the run is already at this stage (the map stays the stage 1 map)
   state.wave = CONFIG.roguelike.stageWaves; // the boss wave
@@ -52,11 +52,11 @@ describe('spawn points per stage', () => {
   });
 
   it('every stage map is made with 3 and uses the first ones (same terrain as the run seed map)', () => {
-    const first = startRun(MODE.ROGUELIKE, 'ST2');
+    const first = startRun('ST2');
     expect(first.map.spawns).toHaveLength(1);
     expect(first.runSeed).toBe('ST2');
-    // the first spawn point is the same one an endless map of that seed starts with
-    expect(first.map.spawns[0]).toEqual(startRun(MODE.ENDLESS, 'ST2', 3).map.spawns[0]);
+    // the first spawn point is the same one a map of that seed starts with
+    expect(first.map.spawns[0]).toEqual(startRun('ST2').map.spawns[0]);
   });
 
   it('a run from stage 5 to 11 sees 1, then 2, then 3 spawn points, each map new', () => {
@@ -87,23 +87,12 @@ describe('spawn points per stage', () => {
 });
 
 describe('every spawn point attacks in every wave', () => {
-  it('all of them attack together in a normal wave, with no rotation', () => {
-    const map = startRun(MODE.ROGUELIKE, 'ST4').map;
-    const three = { ...map, spawns: startRun(MODE.ENDLESS, 'ST4', 3).map.spawns };
-    for (const wave of [1, 2, 3, 4, 6, 7, 12, 19]) { // (5, 10, 15 ... are boss waves)
-      expect(pickAllSpawns(three, wave)).toEqual([0, 1, 2]);
-    }
+  it('all of them attack together', () => {
+    expect(pickAllSpawns({ spawns: [{}, {}, {}] })).toEqual([0, 1, 2]);
   });
 
-  it('a boss wave uses every spawn point too (the boss is split between them, see boss-split.test.js)', () => {
-    const map = startRun(MODE.ENDLESS, 'ST5', 3).map;
-    expect(pickAllSpawns(map, 10)).toEqual([0, 1, 2]);
-  });
-
-  it('roguelike mode ignores the endless wave schedule, endless mode keeps it', () => {
-    const map = startRun(MODE.ENDLESS, 'ST6', 3).map;
-    expect(pickSpawnsFor('roguelike', map, 1, null)).toEqual([0, 1, 2]);
-    expect(pickSpawnsFor('endless', map, 1, null)).toEqual([0]);
+  it('a new run of a stage with one spawn point sends everything from it', () => {
+    expect(pickAllSpawns(startRun('ST5').map)).toEqual([0]);
   });
 
   it('stage 6 sends Grunts from both spawn points in a wave, split evenly', () => {
@@ -121,7 +110,7 @@ describe('every spawn point attacks in every wave', () => {
 
 describe('the end of a stage', () => {
   it('is not reached before wave 5 is over (a stage is 5 waves)', () => {
-    const state = startRun(MODE.ROGUELIKE, 'ST8');
+    const state = startRun('ST8');
     state.wavesSurvived = 4;
     expect(stageEnded(state)).toBe(false);
     state.wavesSurvived = 5;
@@ -129,12 +118,6 @@ describe('the end of a stage', () => {
     state.wavesSurvived = 10;
     expect(stageEnded(state)).toBe(true);
     state.wavesSurvived = 0;
-    expect(stageEnded(state)).toBe(false);
-  });
-
-  it('endless mode never ends a stage', () => {
-    const state = startRun(MODE.ENDLESS, 'ST8', 3);
-    state.wavesSurvived = 5;
     expect(stageEnded(state)).toBe(false);
   });
 
@@ -149,7 +132,7 @@ describe('the end of a stage', () => {
 
   it('the stage is not cleared when the boss kills the castle: game over, 4 waves survived', () => {
     const app = createApp();
-    beginRun(app, MODE.ROGUELIKE, 'ST10');
+    beginRun(app, 'ST10');
     const state = app.state;
     state.wave = 5;
     state.wavesSurvived = 4;
@@ -166,12 +149,9 @@ describe('the end of a stage', () => {
     expect(app.state.gold).toBe(CONFIG.roguelike.income);
   });
 
-  it('nextStage does nothing before the stage is cleared, or in endless mode', () => {
+  it('nextStage does nothing before the stage is cleared', () => {
     const app = createApp();
-    beginRun(app, MODE.ROGUELIKE, 'ST12');
-    expect(nextStage(app)).toBe(false);
-    beginRun(app, MODE.ENDLESS, 'ST12', 3);
-    app.state.phase = 'stagecleared';
+    beginRun(app, 'ST12');
     expect(nextStage(app)).toBe(false);
   });
 });
@@ -201,7 +181,6 @@ describe('what carries over to the next stage', () => {
     expect(state.towers.size).toBe(0);
     expect(state.levels.size).toBe(0);
     expect(state.gold).toBe(CONFIG.roguelike.income);
-    expect(state.tray).toEqual([]);
     expect(state.speed).toBe(1);
   });
 
@@ -225,7 +204,7 @@ describe('what carries over to the next stage', () => {
 
 describe('difficulty per stage', () => {
   it('the wave number that sets size and health starts again at 1 in every stage', () => {
-    const state = startRun(MODE.ROGUELIKE, 'ST20');
+    const state = startRun('ST20');
     const seen = [];
     for (const wave of [1, 4, 5, 6, 8, 10, 11]) {
       state.wave = wave;
@@ -234,18 +213,12 @@ describe('difficulty per stage', () => {
     expect(seen).toEqual([1, 4, 5, 1, 3, 5, 1]);
   });
 
-  it('endless mode keeps counting up as before', () => {
-    const state = startRun(MODE.ENDLESS, 'ST20', 3);
-    state.wave = 25;
-    expect(waveInStage(state)).toBe(25);
-  });
-
   it('stage 2 starts with as few Grunts as stage 1 did', () => {
     const app = clearedStage('ST21');
     nextStage(app);
     startWave(app.state);
     const total = app.state.spawners.reduce((sum, s) => sum + s.remaining, 0);
-    expect(total).toBe(waveSize(1, 'roguelike'));
+    expect(total).toBe(waveSize(1));
     expect(total).toBe(14); // the old waves 1 and 2: 6 + 8 Grunts
   });
 
@@ -256,9 +229,9 @@ describe('difficulty per stage', () => {
     // Every wave stands for 2 steps of the old curve: health(step) = start x (1 + growth) ^ (step - 1)
     const health = (step, stage) => CONFIG.roguelike.healthMultiplier * (12 + (stage - 1)) * Math.pow(1.22 + 0.02 * (stage - 1), step - 1);
     // Stage 1 wave 1 = old waves 1 and 2 (6 and 8 Grunts): the average health, weighted by Grunt count
-    expect(gruntHealth(1, 1, 'roguelike')).toBeCloseTo((6 * health(1, 1) + 8 * health(2, 1)) / 14, 5);
+    expect(gruntHealth(1, 1)).toBeCloseTo((6 * health(1, 1) + 8 * health(2, 1)) / 14, 5);
     // Stage 3 wave 4 = old waves 7 and 8 (18 and 20 Grunts)
-    expect(gruntHealth(4, 3, 'roguelike')).toBeCloseTo((18 * health(7, 3) + 20 * health(8, 3)) / 38, 5);
+    expect(gruntHealth(4, 3)).toBeCloseTo((18 * health(7, 3) + 20 * health(8, 3)) / 38, 5);
   });
 
   it('the waves of a stage have the same Grunts and the same total health as the old pairs of waves', () => {
@@ -269,37 +242,27 @@ describe('difficulty per stage', () => {
         const b = 2 * wave;
         const grunts = (4 + 2 * a) + (4 + 2 * b);
         const totalHp = (4 + 2 * a) * health(a, stage) + (4 + 2 * b) * health(b, stage);
-        expect(waveSize(wave, 'roguelike')).toBe(grunts);
-        expect(waveSize(wave, 'roguelike') * gruntHealth(wave, stage, 'roguelike')).toBeCloseTo(totalHp, 5);
+        expect(waveSize(wave)).toBe(grunts);
+        expect(waveSize(wave) * gruntHealth(wave, stage)).toBeCloseTo(totalHp, 5);
       }
     }
-    expect([1, 2, 3, 4].map((w) => waveSize(w, 'roguelike'))).toEqual([14, 22, 30, 38]);
+    expect([1, 2, 3, 4].map((w) => waveSize(w))).toEqual([14, 22, 30, 38]);
   });
 
   it('the boss has exactly the health of the old wave 10 boss', () => {
-    expect(bossHealth(5, 1, 'roguelike')).toBeCloseTo(CONFIG.roguelike.healthMultiplier * 12 * Math.pow(1.22, 9) * 10, 5);
+    expect(bossHealth(5, 1)).toBeCloseTo(CONFIG.roguelike.healthMultiplier * 12 * Math.pow(1.22, 9) * 10, 5);
   });
 
-  it('the health multiplier scales Grunts and bosses, in roguelike mode only', () => {
+  it('the health multiplier scales Grunts and bosses', () => {
     const r = CONFIG.roguelike;
     expect(r.healthMultiplier).toBe(0.6);
+    const all = () => [gruntHealth(1, 1), gruntHealth(4, 3), bossHealth(5, 1)];
     r.healthMultiplier = 2;
-    const all = () => [gruntHealth(1, 1, 'roguelike'), gruntHealth(4, 3, 'roguelike'), bossHealth(5, 1, 'roguelike')];
-    const endless = () => [gruntHealth(4), bossHealth(10)];
     const strong = all();
-    const same = endless();
     r.healthMultiplier = 1;
     const normal = all();
-    const still = endless();
     r.healthMultiplier = 0.6; // put it back
     strong.forEach((hp, i) => expect(hp).toBeCloseTo(2 * normal[i], 5));
-    expect(still).toEqual(same);
-  });
-
-  it('endless mode keeps 30 health growing 14% per wave, whatever the stage number says', () => {
-    expect(gruntHealth(1)).toBe(30);
-    expect(gruntHealth(5)).toBeCloseTo(30 * Math.pow(1.14, 4), 5);
-    expect(gruntHealth(5, 3)).toBeCloseTo(30 * Math.pow(1.14, 4), 5);
   });
 
   it('the first Grunt of stage 2 really has the stage 2 starting health', () => {
@@ -307,31 +270,31 @@ describe('difficulty per stage', () => {
     nextStage(app);
     startWave(app.state);
     step(app.state, CONFIG.tick);
-    expect(app.state.enemies[0].maxHp).toBeCloseTo(gruntHealth(1, 2, 'roguelike'), 5);
+    expect(app.state.enemies[0].maxHp).toBeCloseTo(gruntHealth(1, 2), 5);
   });
 
   it('the boss follows: 10 x a Grunt of the same wave and stage', () => {
     // (a boss has the health of the LAST old wave of its stage, wave 10: 13 x 1.24^9 for stage 2)
-    expect(bossHealth(5, 2, 'roguelike')).toBeCloseTo(CONFIG.roguelike.healthMultiplier * 13 * Math.pow(1.24, 9) * CONFIG.boss.hpMultiplier, 5);
-    expect(bossHealth(5, 2, 'roguelike')).toBeGreaterThan(bossHealth(5, 1, 'roguelike'));
+    expect(bossHealth(5, 2)).toBeCloseTo(CONFIG.roguelike.healthMultiplier * 13 * Math.pow(1.24, 9) * CONFIG.boss.hpMultiplier, 5);
+    expect(bossHealth(5, 2)).toBeGreaterThan(bossHealth(5, 1));
     // the boss of stage 2 (wave 10) is the 5th wave of its stage
-    const state = startRun(MODE.ROGUELIKE, 'ST23');
+    const state = startRun('ST23');
     state.stage = 2;
     state.wave = 10;
     startWave(state);
     step(state, CONFIG.tick);
     expect(state.enemies[0].boss).toBe(true);
-    expect(state.enemies[0].maxHp).toBeCloseTo(bossHealth(5, 2, 'roguelike') / CONFIG.boss.parts, 5);
+    expect(state.enemies[0].maxHp).toBeCloseTo(bossHealth(5, 2) / CONFIG.boss.parts, 5);
   });
 
   it('a boss wave is wave 5, 10, 15 ... of the whole run, with the split boss', () => {
-    const state = startRun(MODE.ROGUELIKE, 'ST24');
+    const state = startRun('ST24');
     for (const wave of [5, 10, 20]) {
       state.wave = wave;
-      expect(waveSize(waveInStage(state), 'roguelike')).toBe(CONFIG.boss.parts);
+      expect(waveSize(waveInStage(state))).toBe(CONFIG.boss.parts);
     }
     state.wave = 4;
-    expect(waveSize(waveInStage(state), 'roguelike')).toBeGreaterThan(1);
+    expect(waveSize(waveInStage(state))).toBeGreaterThan(1);
   });
 });
 
@@ -341,42 +304,31 @@ describe('a stage is 5 waves, and a wave gives 15 gold', () => {
     expect(CONFIG.roguelike.income).toBe(15);
   });
 
-  it('roguelike mode has a boss every 5th wave, endless mode still every 10th', () => {
-    const roguelike = [];
-    const endless = [];
-    for (let wave = 1; wave <= 20; wave++) {
-      if (isBossWave(wave, 'roguelike')) roguelike.push(wave);
-      if (isBossWave(wave)) endless.push(wave);
-    }
-    expect(roguelike).toEqual([5, 10, 15, 20]);
-    expect(endless).toEqual([10, 20]);
+  it('has a boss every 5th wave', () => {
+    const waves = [];
+    for (let wave = 1; wave <= 20; wave++) if (isBossWave(wave)) waves.push(wave);
+    expect(waves).toEqual([5, 10, 15, 20]);
   });
 
-  it('the boss warning comes in the build phase of wave 4 in roguelike mode', () => {
-    expect(bossNotice(4, 'roguelike')).toBe('Next wave: a boss!');
-    expect(bossNotice(5, 'roguelike')).toMatch(/Boss wave/);
-    expect(bossNotice(6, 'roguelike')).toBe(null);
-    expect(bossNotice(4)).toBe(null); // endless mode
+  it('the boss warning comes in the build phase of wave 4', () => {
+    expect(bossNotice(3)).toBe(null);
+    expect(bossNotice(4)).toBe('Next wave: a boss!');
+    expect(bossNotice(5)).toMatch(/Boss wave/);
+    expect(bossNotice(6)).toBe(null);
   });
 
-  it('a wave that is over pays the income (roguelike) or draws towers (endless)', () => {
+  it('a wave that is over pays the income', () => {
     const app = createApp();
-    beginRun(app, MODE.ROGUELIKE, 'ST40');
+    beginRun(app, 'ST40');
     app.state.castleHp = 9999;
     const before = app.state.gold;
     playWave(app.state);
     expect(app.state.gold - before).toBe(CONFIG.roguelike.income);
-    const endless = createApp();
-    beginRun(endless, MODE.ENDLESS, 'ST40', 3);
-    endless.state.castleHp = 9999;
-    const endlessBefore = endless.state.tray.length;
-    playWave(endless.state);
-    expect(endless.state.tray.length - endlessBefore).toBe(CONFIG.towersPerWave);
   });
 
   it('the stage is cleared after wave 5 (the boss) and its bonus wave, with no income then', () => {
     const app = createApp();
-    beginRun(app, MODE.ROGUELIKE, 'ST41');
+    beginRun(app, 'ST41');
     const state = app.state;
     state.castleHp = 9999;
     for (let i = 0; i < 4; i++) {
@@ -392,16 +344,7 @@ describe('a stage is 5 waves, and a wave gives 15 gold', () => {
   });
 });
 
-describe('the draw of endless mode', () => {
-  it('uses the fixed mix of the config file', () => {
-    const seen = new Set();
-    for (let wave = 1; wave <= 300; wave++) for (const id of drawTowerTypes('POOL', wave, 2)) seen.add(id);
-    expect(seen.has('mortar')).toBe(true);
-    expect(seen.has('frost')).toBe(false); // Frost has a 0% draw chance
-  });
-});
-
-describe('Restart in roguelike mode', () => {
+describe('Restart', () => {
   it('replays the same run from stage 1: same maps, full castle, wave 1', () => {
     const app = clearedStage('ST17');
     nextStage(app);
@@ -420,19 +363,12 @@ describe('Restart in roguelike mode', () => {
     expect(app.state.map.spawns).toEqual(stage2.spawns);
   });
 
-  it('endless mode still replays the same map', () => {
-    const app = createApp();
-    beginRun(app, MODE.ENDLESS, 'ST18', 2);
-    const map = app.state.map;
-    restartRun(app);
-    expect(app.state.map).toBe(map);
-  });
 });
 
 describe('a state made the old way is unchanged', () => {
   it('stage 1, wave 1, full castle, one spawn point at a time', () => {
-    const map = startRun(MODE.ENDLESS, 'ST19', 3).map;
-    const state = createGameState(map);
+    const map = startRun('ST19').map;
+    const state = richState(map);
     expect(state.stage).toBe(1);
     expect(state.wave).toBe(1);
     expect(state.castleHp).toBe(CONFIG.castleHp);

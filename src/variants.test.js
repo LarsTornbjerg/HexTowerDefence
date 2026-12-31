@@ -4,9 +4,10 @@ import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
 import { TILE, tileIndex } from './grid.js';
 import { createGameState, placeTower, moveTower, removeTower, towerRange } from './towers.js';
+import { richState } from './testkit.js';
 import { startWave, step } from './combat.js';
 import { tilesAround, damageMultiplier, slowAt } from './effects.js';
-import { drawTowerTypes, typeIds, sortTray } from './towertypes.js';
+import { typeIds } from './towertypes.js';
 import { distance } from './hex.js';
 
 // A plain 7 x 12 map: castle at (3,11), one spawn at (3,0). The tray holds plenty of every type.
@@ -15,8 +16,7 @@ function makeState(change, seed) {
   for (let row = 0; row < CONFIG.mapRows; row++) tiles.push(new Array(CONFIG.mapCols).fill(TILE.NORMAL));
   if (change) change(tiles);
   const map = { tiles, castle: { col: 3, row: 11 }, spawns: [{ col: 3, row: 0 }], seed };
-  const state = createGameState(map);
-  state.tray = sortTray(typeIds().flatMap((id) => new Array(10).fill(id)));
+  const state = richState(map);
   return state;
 }
 
@@ -48,31 +48,24 @@ function gruntAt(state, row, hp = 1000) {
   return enemy;
 }
 
-describe('the tray with tower types', () => {
-  it('starts with Arrow towers only', () => {
-    const state = createGameState(makeState().map);
-    expect(state.tray).toEqual(['arrow', 'arrow']);
-  });
-
-  it('places the type that was asked for, and refuses a type the tray does not have', () => {
+describe('buying tower types', () => {
+  it('places the type that was asked for, and refuses a type that is not unlocked', () => {
     const state = makeState();
-    state.tray = ['arrow', 'arrow', 'frost'];
+    state.unlocked = ['arrow', 'frost'];
     expect(placeTower(state, { col: 1, row: 4 }, 'frost').ok).toBe(true);
     expect(state.towers.get(tileIndex(1, 4))).toBe('frost');
-    expect(state.tray).toEqual(['arrow', 'arrow']);
-    expect(placeTower(state, { col: 2, row: 4 }, 'mortar')).toEqual({ ok: false, reason: 'empty' });
+    expect(placeTower(state, { col: 2, row: 4 }, 'mortar')).toEqual({ ok: false, reason: 'gold' });
   });
 
-  it('keeps the type when a tower is moved, and gives it back sorted when it is taken off', () => {
+  it('keeps the type when a tower is moved, and sells it for its own price', () => {
     const state = makeState();
-    state.tray = ['arrow', 'stun'];
     build(state, 'stun', 2, 4);
     expect(moveTower(state, { col: 2, row: 4 }, { col: 4, row: 4 }).ok).toBe(true);
     expect(state.towers.get(tileIndex(4, 4))).toBe('stun');
     expect(state.towers.has(tileIndex(2, 4))).toBe(false);
-    state.tray = ['frost'];
+    const gold = state.gold;
     removeTower(state, { col: 4, row: 4 });
-    expect(state.tray).toEqual(['frost', 'stun']); // tray order: arrow, mortar, buffing, frost, stun
+    expect(state.gold).toBe(gold + CONFIG.towerTypes.stun.cost);
   });
 });
 
@@ -277,47 +270,6 @@ describe('the Stun tower', () => {
     state.pulses.set(index, CONFIG.tick); // a second pulse while the stun still runs
     run(state, CONFIG.tick * 2);
     expect(grunt.stun).toBeLessThan(0.5); // still counting down, not back at 1
-  });
-});
-
-describe('the random draw (GDD: Random draw)', () => {
-  it('gives the same towers for the same seed and wave', () => {
-    expect(drawTowerTypes('ABC', 3, 2)).toEqual(drawTowerTypes('ABC', 3, 2));
-    const all = Array.from({ length: 30 }, (_, w) => drawTowerTypes('ABC', w, 2).join());
-    const other = Array.from({ length: 30 }, (_, w) => drawTowerTypes('XYZ', w, 2).join());
-    expect(all).not.toEqual(other);
-  });
-
-  it('follows the 35 / 20 / 15 / 0 / 10 / 10 / 10 mix (Frost is never drawn)', () => {
-    const counts = {};
-    const waves = 4000;
-    for (let wave = 1; wave <= waves; wave++) {
-      for (const id of drawTowerTypes('MIX', wave, 2)) counts[id] = (counts[id] || 0) + 1;
-    }
-    const share = (id) => (counts[id] || 0) / (waves * 2);
-    expect(share('arrow')).toBeCloseTo(0.35, 1);
-    expect(share('mortar')).toBeCloseTo(0.2, 1);
-    expect(share('buffing')).toBeCloseTo(0.15, 1);
-    expect(share('frost')).toBe(0);
-    expect(share('stun')).toBeCloseTo(0.1, 1);
-    expect(Math.abs(share('stun') - 0.1)).toBeLessThan(0.02);
-    expect(share('lure')).toBeCloseTo(0.1, 1);
-    expect(share('water')).toBeCloseTo(0.1, 1);
-  });
-
-  it('adds the drawn towers to the tray when a wave ends, and Restart draws the same ones', () => {
-    function playWaveOne() {
-      const state = makeState(null, 'DRAWSEED');
-      state.tray = ['arrow', 'arrow', 'arrow', 'arrow'];
-      startWave(state);
-      run(state, 30); // nobody shoots: every Grunt arrives and the wave ends
-      return state;
-    }
-    const first = playWaveOne();
-    expect(first.phase).toBe('build');
-    const drawn = drawTowerTypes('DRAWSEED', 1, CONFIG.towersPerWave);
-    expect(first.tray).toEqual(sortTray(['arrow', 'arrow', 'arrow', 'arrow', ...drawn]));
-    expect(playWaveOne().tray).toEqual(first.tray);
   });
 });
 

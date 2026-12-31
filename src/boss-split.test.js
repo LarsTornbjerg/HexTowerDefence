@@ -1,16 +1,17 @@
-// Tests for the boss wave and the bonus wave with several spawn points (roguelike mode): every spawn
+// Tests for the boss wave and the bonus wave with several spawn points: every spawn
 // points share the 4 bosses (a quarter of the health each), and every one sends a bonus enemy. Run them with:  npm test
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
-import { MODE, startRun } from './run.js';
+import { startRun } from './run.js';
+import { generateMap } from './generator.js';
 import { refreshRoutes, placeTower } from './towers.js';
 import { startWave, step, bossHealth, bossNotice } from './combat.js';
-import { pickAllSpawns, pickBonusSpawn } from './spawns.js';
+import { pickAllSpawns } from './spawns.js';
 
 // A roguelike stage 1 with `count` spawn points, at its boss wave (wave 5), with a castle that survives
 function atBossWave(count, seed = 'BS1') {
-  const state = startRun(MODE.ROGUELIKE, seed);
-  const spawns = startRun(MODE.ENDLESS, seed, 3).map.spawns.slice(0, count);
+  const state = startRun(seed);
+  const spawns = generateMap(seed).spawns.slice(0, count);
   state.map = { ...state.map, spawns };
   refreshRoutes(state);
   state.wave = CONFIG.roguelike.stageWaves;
@@ -29,7 +30,7 @@ function run(state, stopWhen = () => false) {
   }
 }
 
-describe('boss wave with several spawn points (roguelike)', () => {
+describe('boss wave with several spawn points', () => {
   it('the 4 bosses are shared between the spawn points', () => {
     const state = atBossWave(3);
     startWave(state);
@@ -53,17 +54,16 @@ describe('boss wave with several spawn points (roguelike)', () => {
   });
 
   it('the warning in the build phase says it', () => {
-    expect(bossNotice(5, 'roguelike', 3)).toContain('shared between the 3 spawn points');
-    expect(bossNotice(5, 'roguelike', 1)).toContain('4 bosses');
-    expect(bossNotice(4, 'roguelike', 3)).toBe('Next wave: a boss!');
+    expect(bossNotice(5, 3)).toContain('shared between the 3 spawn points');
+    expect(bossNotice(5, 1)).toContain('4 bosses');
+    expect(bossNotice(4, 3)).toBe('Next wave: a boss!');
   });
 });
 
-describe('bonus wave with several spawn points (roguelike)', () => {
+describe('bonus wave with several spawn points', () => {
   it('every spawn point sends one enemy that cannot be killed', () => {
     const map = { spawns: [{}, {}, {}], seed: 'X' };
-    expect(pickBonusSpawn(map, 6, 'roguelike')).toEqual([0, 1, 2]);
-    expect(pickBonusSpawn(map, 6)).toHaveLength(1); // endless mode: one
+    expect(pickAllSpawns(map)).toEqual([0, 1, 2]);
     const state = atBossWave(3);
     startWave(state);
     run(state, () => state.bonus && state.phase === 'enemy'); // the boss wave is over, the bonus wave has started

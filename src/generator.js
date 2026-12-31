@@ -114,7 +114,7 @@ function pathStepsOf(counts) {
 
 // Build one candidate map. Returns null if the terrain could not be placed.
 // `counts` (optional) = an exact number of tiles for some terrains, e.g. { buff: 1, water: 1, lava: 1 }
-// (roguelike mode). A terrain that is not in `counts` gets a random number inside its share.
+// (the game does this). A terrain that is not in `counts` gets a random number inside its share.
 // `counts.rockShare` (optional) = another share for rock than the one in the config.
 // `counts.rows` and `counts.pathSteps` (optional) = a taller map and the route length it needs.
 function buildCandidate(seed, attempt, counts = null) {

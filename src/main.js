@@ -2,18 +2,17 @@
 //   config.js (numbers)      rng.js (seeded random)   generator.js (the map)
 //   hex.js (maths)           pathing.js (routes)      towers.js (towers and rules)
 //   render.js (drawing)      controller.js (what touches mean)   input.js (raw touches)
-//   combat.js (waves, Grunts, shots)   run.js (main menu, modes, start and leave a run)
+//   combat.js (waves, Grunts, shots)   run.js (main menu, characters, start and leave a run)
 
 import { CONFIG } from './config.js';
 import { randomSeed } from './rng.js';
-import { createApp, beginRun, restartRun, leaveRun, choosePick, offersFor, stagesCleared, showsSpawnsButton, MODE } from './run.js';
+import { createApp, beginRun, restartRun, leaveRun, choosePick, offersFor, stagesCleared, chooseCharacter, isUnlocked } from './run.js';
 import { computeLayout, draw, setScroll } from './render.js';
 import { createReveal, revealScroll, revealDone } from './reveal.js';
 import { hexToPixel, mapRows } from './hex.js';
 import { loadSprites } from './sprites.js';
 import { createController } from './controller.js';
 import { startWave, toggleSpeed, advance, bossNotice, bossHealth } from './combat.js';
-import { spawnNotice } from './spawns.js';
 import { toggleCheckpointOrder } from './abilities.js';
 import { towerTypeAt, levelAt, canBuild, incomeOf } from './towers.js';
 import { typeOf, attacks, sortTray } from './towertypes.js';
@@ -25,11 +24,10 @@ const stage = document.getElementById('stage');
 const seedLabel = document.getElementById('seed-label');
 const menuEl = document.getElementById('menu');
 const playButton = document.getElementById('play-button');
-const endlessButton = document.getElementById('endless-button');
+const charactersEl = document.getElementById('characters');
 const menuButton = document.getElementById('menu-button');
 const speedButton = document.getElementById('speed-button');
 const newMapButton = document.getElementById('new-map-button');
-const spawnsButton = document.getElementById('spawns-button');
 const orderButton = document.getElementById('order-button');
 const messageEl = document.getElementById('message');
 const bottomBar = document.getElementById('bottom-bar');
@@ -40,8 +38,6 @@ const bonusFillEl = document.getElementById('bonus-fill');
 const bonusTextEl = document.getElementById('bonus-text');
 const hudWave = document.getElementById('hud-wave');
 const hudHp = document.getElementById('hud-hp');
-const hudTowers = document.getElementById('hud-towers');
-const goldPanelEl = document.getElementById('gold-panel');
 const goldValueEl = document.getElementById('gold-value');
 const goldIncomeEl = document.getElementById('gold-income');
 const actionButton = document.getElementById('action-button');
@@ -80,10 +76,6 @@ const view = {
 // same for new waves, stages and runs; only the speed button changes it. updateUi() copies it into
 // every new game state.
 let gameSpeed = CONFIG.defaultSpeed;
-
-// How many spawn points the map uses (1 up to CONFIG.generator.spread.count). The "Spawns" button
-// changes it, and New map keeps it.
-let spawnCount = CONFIG.generator.spread.count;
 
 // Canvas size in CSS pixels and the map layout. Set by resize().
 let width = 0;
@@ -192,34 +184,22 @@ function updateUi() {
   speedButton.textContent = 'Speed: ' + gameSpeed + '\u00d7';
 
   // HUD (plain text)
-  spawnsButton.hidden = !showsSpawnsButton(state.mode); // endless mode only (GDD)
-  const roguelike = state.mode === MODE.ROGUELIKE;
   // Debug: the order in which checkpoints are visited (it cannot change while enemies are out)
-  orderButton.hidden = !roguelike;
   orderButton.disabled = !building;
   orderButton.textContent = CONFIG.enemyAbilities.checkpoint.order === 'fixed' ? 'Order: 1-2-3' : 'Order: short';
   // A cleared stage already counts the wave after it, so show the wave that was last played
   const shownWave = state.phase === 'stagecleared' ? state.wavesSurvived : state.wave;
   // The bonus wave after a boss is not a numbered wave
-  const waveText = state.bonus && state.phase !== 'gameover' ? (roguelike ? 'Bonus' : 'Bonus wave') : 'Wave ' + shownWave;
-  hudWave.textContent = (roguelike ? 'Stage ' + state.stage + ' \u00b7 ' : '') + waveText;
+  const waveText = state.bonus && state.phase !== 'gameover' ? 'Bonus' : 'Wave ' + shownWave;
+  hudWave.textContent = 'Stage ' + state.stage + ' \u00b7 ' + waveText;
   hudHp.textContent = 'Castle ' + state.castleHp + '/' + CONFIG.castleHp;
-  // Roguelike mode: gold and income sit next to the shop. Endless mode: the towers in stock are
-  // counted in the top bar.
-  hudTowers.hidden = roguelike;
-  hudTowers.textContent = 'Towers ' + state.tray.length;
-  goldPanelEl.hidden = !roguelike;
-  bottomBar.classList.toggle('economy', roguelike);
-  if (roguelike) {
-    goldValueEl.textContent = state.gold;
-    goldIncomeEl.textContent = '+' + incomeOf(state) + ' / wave';
-  }
+  goldValueEl.textContent = state.gold;
+  goldIncomeEl.textContent = '+' + incomeOf(state) + ' / wave';
 
-  // Tray. Endless mode: one tile per tower in stock. Roguelike mode: a shop, one tile per unlocked
-  // type with its price. Only rebuilt when the towers change, greyed out and locked while the
-  // enemies are out.
-  const trayIds = roguelike ? sortTray([...state.unlocked]) : state.tray;
-  const trayKey = state.mode + ':' + trayIds.join(',');
+  // The shop: one tile per unlocked type with its price. Only rebuilt when the towers change, greyed
+  // out and locked while the enemies are out.
+  const trayIds = sortTray([...state.unlocked]);
+  const trayKey = trayIds.join(',');
   if (tray.dataset.key !== trayKey) {
     tray.dataset.key = trayKey;
     tray.replaceChildren();
@@ -228,19 +208,17 @@ function updateUi() {
       const tile = document.createElement('div');
       tile.className = 'tray-tower';
       tile.dataset.type = id; // the controller reads this to know which tower is dragged
-      tile.setAttribute('aria-label', type.name + ' tower' + (roguelike ? ', ' + type.cost + ' gold' : ''));
+      tile.setAttribute('aria-label', type.name + ' tower, ' + type.cost + ' gold');
       tile.appendChild(makeIcon(id));
-      if (roguelike) {
-        const price = document.createElement('span');
-        price.className = 'price';
-        price.textContent = type.cost;
-        tile.appendChild(price);
-      }
+      const price = document.createElement('span');
+      price.className = 'price';
+      price.textContent = type.cost;
+      tile.appendChild(price);
       tray.appendChild(tile);
     }
   }
   // A tower the player cannot pay for is faded (a tap still says what it does)
-  for (const tile of tray.children) tile.classList.toggle('poor', roguelike && !canBuild(state, tile.dataset.type));
+  for (const tile of tray.children) tile.classList.toggle('poor', !canBuild(state, tile.dataset.type));
   bottomBar.classList.toggle('locked', !building);
   bottomBar.classList.toggle('drop-target', !!(view.drag && view.drag.fromTile && view.drag.overTray));
   // The hint says what the tower being dragged, selected or tapped does. Otherwise, in the build
@@ -251,26 +229,22 @@ function updateUi() {
   if (shownType) {
     // A tower on the map (selected, or picked up) also says which level it is
     const levelTile = view.drag ? view.drag.fromTile : view.selectedTower;
-    trayHint.textContent = typeOf(shownType).description + (roguelike ? ' Costs ' + typeOf(shownType).cost + ' gold.' : '') + (levelTile ? ' ' + levelText(levelAt(state, levelTile), shownType) : '') +
+    trayHint.textContent = typeOf(shownType).description + ' Costs ' + typeOf(shownType).cost + ' gold.' + (levelTile ? ' ' + levelText(levelAt(state, levelTile), shownType) : '') +
       (state.damagePicks > 0 && attacks(shownType) ? ' Damage +' + state.damagePicks * CONFIG.roguelike.damageStep + '% from picks.' : '');
   } else if (view.infoTile) {
     // A tapped tile without a tower: what that kind of tile does (any phase)
     const kind = tileKind(state.map, view.infoTile.col, view.infoTile.row);
     trayHint.textContent = tileDescription(kind, state.map);
   } else if (building) {
-    // Endless mode warns when more spawn points will attack at once. In roguelike mode every
-    // spawn point of the stage attacks in every wave, so it says so once there is more than one.
+    // Every spawn point of the stage attacks in every wave, so say so once there is more than one
     const spawns = state.map.spawns.length;
-    const spawnLine = roguelike
-      ? (spawns > 1 ? 'Stage ' + state.stage + ': all ' + spawns + ' spawn points attack in every wave.' : null)
-      : spawnNotice(state.wave, spawns);
+    const spawnLine = spawns > 1 ? 'Stage ' + state.stage + ': all ' + spawns + ' spawn points attack in every wave.' : null;
     // What the last bonus wave scored stays in the hint until the next one
     const lastBonus = state.bonusDamage > 0 ? ' Last bonus wave: ' + Math.round(state.bonusDamage) + ' damage.' : '';
-    // What the enemy did when the last wave ended (roguelike mode, see abilities.js)
+    // What the enemy did when the last wave ended (see abilities.js)
     const ability = state.lastAbility ? state.lastAbility.text + ' ' : '';
-    trayHint.textContent = ability + (bossNotice(state.wave, state.mode, state.map.spawns.length) || spawnLine ||
-      (roguelike ? 'Drag a tower onto the map to buy it. Drag it back here to sell it.'
-        : 'Drag a tower onto the map. Drag it back here to take it off.')) + lastBonus;
+    trayHint.textContent = ability + (bossNotice(state.wave, spawns) || spawnLine ||
+      'Drag a tower onto the map to buy it. Drag it back here to sell it.') + lastBonus;
   }
   else if (state.phase === 'enemy' && state.bonus) {
     trayHint.textContent = 'Bonus wave: ' + (state.spawners.length > 1 ? 'enemies that cannot be killed' : 'an enemy that cannot be killed') + '. ' + Math.round(state.bonusDamage) + ' damage dealt.' + bonusGoalText();
@@ -288,10 +262,9 @@ function updateUi() {
   // Game over box
   gameOverEl.hidden = state.phase !== 'gameover';
   gameOverScore.textContent = 'Waves survived: ' + state.wavesSurvived;
-  gameOverStages.hidden = !roguelike; // stages are a roguelike idea
   gameOverStages.textContent = 'Stages cleared: ' + stagesCleared(state);
 
-  // The pick screen (roguelike mode): the stage is cleared and the player takes one option
+  // The pick screen: the stage is cleared and the player takes one option
   stageClearedEl.hidden = state.phase !== 'stagecleared';
   stageClearedTitle.textContent = 'Stage ' + state.stage + ' cleared!';
   stageClearedInfo.textContent = 'Castle ' + state.castleHp + '/' + CONFIG.castleHp +
@@ -310,26 +283,25 @@ function updateUi() {
 
 // What the bonus wave is aiming for, as text for the hint: the next number of picks and the damage it takes
 function bonusGoalText() {
-  if (state.mode !== MODE.ROGUELIKE) return '';
-  const progress = bonusProgress(state.bonusDamage, bossHealth(CONFIG.roguelike.stageWaves, state.stage, state.mode));
+  const progress = bonusProgress(state.bonusDamage, bossHealth(CONFIG.roguelike.stageWaves, state.stage));
   if (!progress.next) return ' ' + progress.picks + ' picks earned!';
   return ' ' + progress.next.picks + ' picks at ' + Math.round(progress.next.damage) + ' (' + progress.next.times + '\u00d7 the boss).';
 }
 
-// The progress bar of the bonus wave (roguelike mode). It fills up towards the next pick, stays
+// The progress bar of the bonus wave. It fills up towards the next pick, stays
 // full for a moment when that pick is earned, and then starts over.
 let barPicks = 1; // the picks the bar has celebrated so far (the first pick is free)
 let barFullUntil = 0; // until this time (ms) the bar is shown full
 
 function updateBonusBar() {
-  const shown = state.mode === MODE.ROGUELIKE && state.phase === 'enemy' && state.bonus;
+  const shown = state.phase === 'enemy' && state.bonus;
   bonusBarEl.hidden = !shown;
   if (!shown) {
     barPicks = 1;
     barFullUntil = 0;
     return;
   }
-  const progress = bonusProgress(state.bonusDamage, bossHealth(CONFIG.roguelike.stageWaves, state.stage, state.mode));
+  const progress = bonusProgress(state.bonusDamage, bossHealth(CONFIG.roguelike.stageWaves, state.stage));
   const now = performance.now();
   if (progress.picks > barPicks) {
     barPicks = progress.picks;
@@ -536,11 +508,10 @@ const controller = createController({
 
 // --- Starting a game -----------------------------------------------------------
 
-// Start a fresh run in `mode` on the map for `seed` with an empty maze. The seed (and, in endless
-// mode, the number of spawn points) go into the address bar, so the page can be reloaded or shared
-// and gives the same map.
-function startGame(mode, seed) {
-  beginRun(app, mode, seed, spawnCount);
+// Start a fresh run with the chosen character on the map for `seed` with an empty maze. The seed
+// goes into the address bar, so the page can be reloaded or shared and gives the same map.
+function startGame(seed) {
+  beginRun(app, seed);
   state = app.state;
   seed = state.map.seed; // the seed that was really used
   menuEl.hidden = true;
@@ -548,15 +519,41 @@ function startGame(mode, seed) {
   hideMessage();
   showNewMap();
   seedLabel.textContent = 'Seed: ' + seed;
-  spawnsButton.textContent = 'Spawns: ' + spawnCount;
 
   const url = new URL(window.location.href);
   url.searchParams.set('seed', seed);
-  if (showsSpawnsButton(mode)) url.searchParams.set('spawns', spawnCount);
-  else url.searchParams.delete('spawns');
   window.history.replaceState(null, '', url);
 
   refresh();
+}
+
+// The character cards of the main menu. Built again every time, because one may have been unlocked.
+function showCharacters() {
+  charactersEl.replaceChildren();
+  for (const [id, character] of Object.entries(CONFIG.characters)) {
+    const open = isUnlocked(app, id);
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'character';
+    card.classList.toggle('chosen', app.character === id);
+    card.setAttribute('aria-pressed', String(app.character === id));
+    card.disabled = !open;
+    // The icon is the tile the character starts with (Chuck: a checkpoint)
+    const terrain = ['lava', 'water', 'buff'].find((t) => character.tiles[t] > 0) || 'checkpoint';
+    card.appendChild(makeTileIcon(terrain));
+    const name = document.createElement('span');
+    name.className = 'character-name';
+    name.textContent = character.name;
+    const text = document.createElement('span');
+    text.className = 'character-text';
+    text.textContent = open ? character.description : 'Locked: take a checkpoint card in a run to unlock.';
+    card.append(name, text);
+    card.addEventListener('click', () => {
+      chooseCharacter(app, id);
+      showCharacters();
+    });
+    charactersEl.appendChild(card);
+  }
 }
 
 // The Menu button: end the run and show the main menu. Nothing is saved (GDD).
@@ -570,25 +567,20 @@ function showMenu() {
   view.reveal = null;
   controller.reset();
   hideMessage();
+  showCharacters();
   menuEl.hidden = false;
 
   // The address no longer describes a game
   const url = new URL(window.location.href);
   url.searchParams.delete('seed');
-  url.searchParams.delete('spawns');
   window.history.replaceState(null, '', url);
 }
 
 // A seed from the address (?seed=...) is used for the first run only; after that every run is new.
 let seedFromUrl = (new URLSearchParams(window.location.search).get('seed') || '').trim().slice(0, 20);
 
-// The two buttons of the main menu.
 playButton.addEventListener('click', () => {
-  startGame(MODE.ROGUELIKE, seedFromUrl || randomSeed());
-  seedFromUrl = '';
-});
-endlessButton.addEventListener('click', () => {
-  startGame(MODE.ENDLESS, seedFromUrl || randomSeed());
+  startGame(seedFromUrl || randomSeed());
   seedFromUrl = '';
 });
 menuButton.addEventListener('click', showMenu);
@@ -630,22 +622,11 @@ orderButton.addEventListener('click', () => {
   refresh();
 });
 
-newMapButton.addEventListener('click', () => startGame(state.mode, randomSeed()));
-
-// The Spawns button: 1 -> 2 -> 3 -> 1. It keeps the map and restarts from wave 1 with that many
-// spawn points.
-spawnsButton.addEventListener('click', () => {
-  spawnCount = (spawnCount % CONFIG.generator.spread.count) + 1;
-  startGame(state.mode, state.map.seed);
-});
+newMapButton.addEventListener('click', () => startGame(randomSeed()));
 
 // Redraw whenever the window changes size (or the phone is rotated).
 window.addEventListener('resize', resize);
 
-// ...and the number of spawn points from ?spawns=, if it is a number the game can use.
-const spawnsFromUrl = Number(new URLSearchParams(window.location.search).get('spawns'));
-if (Number.isInteger(spawnsFromUrl) && spawnsFromUrl >= 1 && spawnsFromUrl <= CONFIG.generator.spread.count) {
-  spawnCount = spawnsFromUrl;
-}
 // The game opens on the main menu (index.html); a run starts when a button is pressed.
+showCharacters();
 resize();

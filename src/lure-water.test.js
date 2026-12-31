@@ -6,8 +6,9 @@ import { TILE, tileIndex } from './grid.js';
 import { distance, neighbors } from './hex.js';
 import { slowAt } from './effects.js';
 import {
-  createGameState, placeTower, moveTower, checkPlacement, previewRoutes, towerRange, levelAt,
+  placeTower, moveTower, checkPlacement, previewRoutes, towerRange, levelAt,
 } from './towers.js';
+import { richState } from './testkit.js';
 import { startWave, step } from './combat.js';
 import { attacks, typeIds, sortTray } from './towertypes.js';
 
@@ -17,8 +18,7 @@ function makeState(change) {
   for (let row = 0; row < CONFIG.mapRows; row++) tiles.push(new Array(CONFIG.mapCols).fill(TILE.NORMAL));
   if (change) change(tiles);
   const map = { tiles, castle: { col: 3, row: 11 }, spawns: [{ col: 3, row: 0 }] };
-  const state = createGameState(map);
-  state.tray = sortTray(typeIds().flatMap((id) => new Array(10).fill(id)));
+  const state = richState(map);
   return state;
 }
 
@@ -102,8 +102,7 @@ describe('the Lure tower: the pull zone', () => {
     const tiles = [];
     for (let row = 0; row < CONFIG.mapRows; row++) tiles.push(new Array(CONFIG.mapCols).fill(TILE.NORMAL));
     const map = { tiles, castle: { col: 3, row: 11 }, spawns: [{ col: 3, row: 0 }, { col: 6, row: 5 }] };
-    const state = createGameState(map);
-    state.tray = ['lure'];
+    const state = richState(map);
     const plainFar = state.routes[1].route;
     build(state, 'lure', 0, 0);
     expect(passesNear({ routes: [state.routes[0]] }, at(0, 0), 1)).toBe(true); // pulled
@@ -262,10 +261,10 @@ describe('the Water tower', () => {
 
   it('is refused on any other tile, and the tray keeps it', () => {
     const state = makeWaterState();
-    const trayBefore = state.tray.length;
+    const goldBefore = state.gold;
     expect(placeTower(state, at(2, 5), 'water')).toEqual({ ok: false, reason: 'needwater' }); // next to water is not enough
     expect(placeTower(state, at(5, 3), 'water')).toEqual({ ok: false, reason: 'needwater' });
-    expect(state.tray.length).toBe(trayBefore);
+    expect(state.gold).toBe(goldBefore);
   });
 
   it('is the only tower that can be built on water', () => {

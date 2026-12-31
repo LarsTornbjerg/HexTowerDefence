@@ -49,18 +49,18 @@ export function tileKind(map, col, row) {
   return rowTiles[col];
 }
 
-// --- Terrain strength (roguelike terrain picks) ---------------------------------------
+// --- Terrain strength (terrain picks) ---------------------------------------
 // The three terrains that a pick can add more of or make stronger.
 export const PICK_TERRAINS = ['buff', 'water', 'lava'];
 
-// A map made in roguelike mode carries `map.terrain = { counts, boost }`: how many buff, water and
+// A map made for a run carries `map.terrain = { counts, boost }`: how many buff, water and
 // lava tiles the run asks for, and how many "stronger" picks each has had (0 = none). `rocks` is
-// the number of extra rock tiles from the "more rocks" picks. Endless mode
-// has no `terrain`, so everything below gives the plain config numbers there.
-// The terrain of a run before any pick.
-export function startTerrain() {
+// the number of extra rock tiles from the "more rocks" picks. A map without `terrain` (tests)
+// gets the plain config numbers from everything below.
+// The terrain of a run before any pick: the tiles of the chosen character (CONFIG.characters).
+export function startTerrain(character = 'lerry') {
   return {
-    counts: { ...CONFIG.roguelike.startTiles },
+    counts: { ...CONFIG.characters[character].tiles },
     boost: { buff: 0, water: 0, lava: 0 },
     rocks: 0,
   };
@@ -106,7 +106,8 @@ export function tileDescription(kind, map = {}) {
   }
   if (kind === TILE.BUFF) {
     const range = buffRangeBonus(map);
-    return 'Buff tile: a tower built here reaches ' + range + (range === 1 ? ' tile' : ' tiles') + ' further (not the Lure).';
+    const faster = Math.round(CONFIG.tower.buffSpeedBonus * 100);
+    return 'Buff tile: a tower built here reaches ' + range + (range === 1 ? ' tile' : ' tiles') + ' further (not the Lure) and attacks ' + faster + '% faster.';
   }
   if (kind === TILE.BURNT) {
     return 'Burnt ground: the enemy burnt this grass. No towers can be built here. Grunts cross it in ' + seconds('burnt') + ' second.';

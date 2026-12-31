@@ -1,7 +1,7 @@
-// Tests for the gold economy (roguelike mode): buying, upgrading and selling towers.
+// Tests for the gold economy: buying, upgrading and selling towers.
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
-import { startRun, MODE } from './run.js';
+import { startRun } from './run.js';
 import { placeTower, removeTower, moveTower, checkPlacement } from './towers.js';
 import { TILE, tileIndex } from './grid.js';
 
@@ -18,7 +18,7 @@ function spots(state) {
 
 describe('buying towers', () => {
   it('starts with 15 gold, an Arrow costs 5 and the others 10', () => {
-    const state = startRun(MODE.ROGUELIKE, 'GOLD1');
+    const state = startRun('GOLD1');
     expect(state.gold).toBe(15);
     expect(state.unlocked).toEqual(['arrow']);
     expect(CONFIG.towerTypes.arrow.cost).toBe(5);
@@ -26,7 +26,7 @@ describe('buying towers', () => {
   });
 
   it('pays for 3 Arrows, and then there is not enough gold', () => {
-    const state = startRun(MODE.ROGUELIKE, 'GOLD2');
+    const state = startRun('GOLD2');
     const [a, b, c, d] = spots(state);
     for (const tile of [a, b, c]) expect(placeTower(state, tile, 'arrow').ok).toBe(true);
     expect(state.gold).toBe(0);
@@ -35,7 +35,7 @@ describe('buying towers', () => {
   });
 
   it('refuses a locked type, and sells an unlocked one for 10 gold', () => {
-    const state = startRun(MODE.ROGUELIKE, 'GOLD3');
+    const state = startRun('GOLD3');
     const [tile] = spots(state);
     expect(placeTower(state, tile, 'mortar').reason).toBe('gold');
     state.unlocked = ['arrow', 'mortar'];
@@ -43,11 +43,10 @@ describe('buying towers', () => {
     expect(state.gold).toBe(5);
     expect(removeTower(state, tile)).toBe(true);
     expect(state.gold).toBe(15);
-    expect(state.tray).toEqual([]);
   });
 
   it('an upgrade costs a tower, moving is free, and an upgraded tower cannot be sold', () => {
-    const state = startRun(MODE.ROGUELIKE, 'GOLD4');
+    const state = startRun('GOLD4');
     const [a, b] = spots(state);
     placeTower(state, a, 'arrow');
     expect(moveTower(state, a, b).ok).toBe(true);
@@ -59,7 +58,4 @@ describe('buying towers', () => {
     expect(state.gold).toBe(5);
   });
 
-  it('endless mode has no gold', () => {
-    expect(startRun(MODE.ENDLESS, 'GOLD5', 3).gold).toBeNull();
-  });
 });

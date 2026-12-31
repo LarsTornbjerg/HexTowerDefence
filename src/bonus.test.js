@@ -4,19 +4,19 @@
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
 import { TILE } from './grid.js';
-import { createGameState, placeTower } from './towers.js';
-import { startWave, step, advance, waveSize, gameSpeedOf } from './combat.js';
-import { pickBonusSpawn } from './spawns.js';
+import { placeTower } from './towers.js';
+import { richState } from './testkit.js';
+import { startWave, step, advance, gameSpeedOf } from './combat.js';
 
 // A plain 7 x 12 map: castle at (3,11), one spawn at (3,0)
-function makeState(mode = 'endless', change) {
+function makeState(change) {
   const tiles = [];
   for (let row = 0; row < CONFIG.mapRows; row++) {
     tiles.push(new Array(CONFIG.mapCols).fill(TILE.NORMAL));
   }
   if (change) change(tiles);
   const map = { tiles, castle: { col: 3, row: 11 }, spawns: [{ col: 3, row: 0 }], seed: 'BONUS' };
-  const state = createGameState(map, mode);
+  const state = richState(map);
   state.castleHp = 1000; // with no towers the Grunts and bosses walk in: the castle must survive them
   return state;
 }
@@ -46,20 +46,19 @@ function finish(state) {
   }
 }
 
-// A state whose boss wave (wave 10) has just ended, so the bonus wave has just started by itself.
+// A state whose boss wave (wave 5) has just ended, so the bonus wave has just started by itself.
 // `before` can place towers first (they are there for the boss wave and the bonus wave).
-function atBonusStart(mode = 'endless', change, before) {
-  const state = makeState(mode, change);
+function atBonusStart(change, before) {
+  const state = makeState(change);
   if (before) before(state);
-  state.wave = 10;
-  state.wavesSurvived = 9;
+  state.wave = 5;
+  state.wavesSurvived = 4;
   playWave(state, true);
   return state;
 }
 
 // Two walls of Arrow towers beside the route: the enemy must walk past them all
 function withTowers(state) {
-  state.tray = new Array(40).fill('arrow');
   for (let row = 1; row <= 9; row++) {
     for (const col of [1, 2, 4, 5]) placeTower(state, { col, row }, 'arrow');
   }
@@ -71,8 +70,8 @@ describe('when the bonus wave comes', () => {
     expect(state.bonus).toBe(true);
     expect(state.phase).toBe('enemy');
     // The boss wave counts as survived; the bonus wave does not change the numbers
-    expect(state.wavesSurvived).toBe(10);
-    expect(state.wave).toBe(11);
+    expect(state.wavesSurvived).toBe(5);
+    expect(state.wave).toBe(6);
   });
 
   it('not after an ordinary wave', () => {
@@ -85,59 +84,35 @@ describe('when the bonus wave comes', () => {
     expect(state.wave).toBe(10);
   });
 
-  it('endless mode: the 2 towers of the boss wave are drawn when the bonus wave is over, not before', () => {
-    const state = makeState();
-    state.wave = 10;
-    state.tray = [];
-    startWave(state);
-    while (!state.bonus) step(state, CONFIG.tick); // the boss wave
-    expect(state.tray).toHaveLength(0);
-    finish(state); // the bonus wave
-    expect(state.phase).toBe('build');
-    expect(state.tray).toHaveLength(CONFIG.towersPerWave);
-  });
-
-  it('roguelike mode: the stage is cleared after the bonus wave, with no towers drawn', () => {
-    const state = atBonusStart('roguelike');
+  it('the stage is cleared after the bonus wave', () => {
+    const state = atBonusStart();
     expect(state.phase).toBe('enemy'); // not cleared yet
-    const tray = state.tray.length;
     finish(state);
     expect(state.phase).toBe('stagecleared');
     expect(state.bonus).toBe(false);
-    expect(state.wavesSurvived).toBe(10);
-    expect(state.tray).toHaveLength(tray);
-  });
-
-  it('endless mode: then comes ordinary wave 11, with all its Grunts', () => {
-    const state = atBonusStart();
-    finish(state);
-    expect(state.phase).toBe('build');
-    expect(state.bonus).toBe(false);
-    expect(state.wave).toBe(11);
-    expect(state.wavesSurvived).toBe(10);
-    startWave(state);
-    expect(state.spawners.reduce((sum, s) => sum + s.remaining, 0)).toBe(waveSize(11));
+    expect(state.wavesSurvived).toBe(5);
   });
 
   it('comes again after the next boss wave', () => {
     const state = atBonusStart();
     finish(state);
-    state.wave = 20;
-    state.wavesSurvived = 19;
+    state.phase = 'build';
+    state.wave = 10;
+    state.wavesSurvived = 9;
     playWave(state, true);
     expect(state.bonus).toBe(true);
-    expect(state.wave).toBe(21);
+    expect(state.wave).toBe(11);
   });
 
   it('does not start when the boss kills the castle: game over', () => {
     const state = makeState();
-    state.wave = 10;
-    state.wavesSurvived = 9;
+    state.wave = 5;
+    state.wavesSurvived = 4;
     state.castleHp = CONFIG.boss.castleDamage;
     playWave(state);
     expect(state.phase).toBe('gameover');
     expect(state.bonus).toBe(false);
-    expect(state.wavesSurvived).toBe(9);
+    expect(state.wavesSurvived).toBe(4);
   });
 });
 
@@ -146,7 +121,7 @@ describe('the speed of the bonus wave', () => {
     const state = makeState();
     state.speed = 1;
     expect(gameSpeedOf(state)).toBe(1);
-    state.wave = 10;
+    state.wave = 5;
     startWave(state);
     expect(gameSpeedOf(state)).toBe(1); // the boss wave runs at the chosen speed
     while (!state.bonus) step(state, CONFIG.tick);
@@ -184,28 +159,6 @@ describe('the bonus enemy', () => {
     expect(state.enemies.length + state.spawners[0].remaining).toBe(1); // and no more come
   });
 
-  it('only one spawn point sends it, even when several were active', () => {
-    const state = makeState();
-    state.map.spawns = [{ col: 3, row: 0 }, { col: 1, row: 0 }, { col: 5, row: 0 }];
-    state.routes = state.map.spawns.map((spawn) => ({
-      spawn,
-      route: Array.from({ length: 12 }, (_, row) => ({ col: spawn.col, row })),
-      cost: 11,
-    }));
-    state.activeSpawns = [0, 1, 2];
-    state.wave = 10;
-    playWave(state, true); // the boss wave, then the bonus wave starts
-    expect(state.spawners.map((s) => s.remaining).reduce((a, b) => a + b, 0)).toBe(1);
-  });
-
-  it('is sent from the spawn point the map seed picks, and the same one every time', () => {
-    const map = { spawns: [{}, {}, {}], seed: 'SEEDY' };
-    expect(pickBonusSpawn(map, 11)).toHaveLength(1);
-    expect(pickBonusSpawn(map, 11)).toEqual(pickBonusSpawn(map, 11));
-    const state = atBonusStart();
-    expect(state.activeSpawns).toEqual(pickBonusSpawn(state.map, 11));
-  });
-
   it('walks at the configured speed', () => {
     const state = atBonusStart();
     run(state, 4);
@@ -219,22 +172,22 @@ describe('the bonus enemy', () => {
     finish(state);
     expect(state.castleHp).toBe(hp);
     expect(state.castleFlash).toBe(0);
-    expect(state.phase).toBe('build');
+    expect(state.phase).toBe('stagecleared');
   });
 
   it('cannot kill the castle even when it has 1 HP left', () => {
     const state = makeState();
-    state.wave = 10;
+    state.wave = 5;
     state.castleHp = CONFIG.boss.parts * CONFIG.boss.castleDamage + 1; // the bosses leave 1
     playWave(state, true);
     expect(state.castleHp).toBe(1);
     finish(state);
     expect(state.castleHp).toBe(1);
-    expect(state.phase).toBe('build');
+    expect(state.phase).toBe('stagecleared');
   });
 
   it('is not hurt by lava, and the lava damage is not counted', () => {
-    const state = atBonusStart('endless', (t) => t[2].fill(TILE.LAVA));
+    const state = atBonusStart((t) => t[2].fill(TILE.LAVA));
     run(state, 8); // slow: 2 seconds per tile, so it has passed the lava
     const enemy = state.enemies[0];
     expect(enemy.hp).toBe(enemy.maxHp);
@@ -244,7 +197,7 @@ describe('the bonus enemy', () => {
 
 describe('the damage counter', () => {
   it('starts at 0 and counts every point of damage the towers deal', () => {
-    const state = atBonusStart('endless', null, withTowers);
+    const state = atBonusStart(null, withTowers);
     expect(state.bonusDamage).toBe(0);
     run(state, 30);
     expect(state.bonusDamage).toBeGreaterThan(0);
@@ -253,10 +206,10 @@ describe('the damage counter', () => {
   });
 
   it('towers can never kill it: it walks to the castle, however much damage it took', () => {
-    const state = atBonusStart('endless', null, withTowers);
+    const state = atBonusStart(null, withTowers);
     const hp = state.castleHp;
     finish(state);
-    expect(state.phase).toBe('build');
+    expect(state.phase).toBe('stagecleared');
     // Far more than a boss's health: 10 x Grunt health at wave 10 is about 1000
     expect(state.bonusDamage).toBeGreaterThan(1000);
     expect(state.bonus).toBe(false);
@@ -264,13 +217,14 @@ describe('the damage counter', () => {
   });
 
   it('starts again from 0 in the next bonus wave, and keeps the result in between', () => {
-    const state = atBonusStart('endless', null, withTowers);
+    const state = atBonusStart(null, withTowers);
     finish(state);
     const first = state.bonusDamage;
     expect(first).toBeGreaterThan(0);
     // The result stays until the next bonus wave starts
-    state.wave = 20;
-    state.wavesSurvived = 19;
+    state.phase = 'build';
+    state.wave = 10;
+    state.wavesSurvived = 9;
     startWave(state);
     expect(state.bonusDamage).toBe(first);
     while (!state.bonus) step(state, CONFIG.tick);
@@ -278,8 +232,7 @@ describe('the damage counter', () => {
   });
 
   it('a Mortar shell counts once, even though its splash could hit more than one enemy', () => {
-    const state = atBonusStart('endless', null, (s) => {
-      s.tray = ['mortar'];
+    const state = atBonusStart(null, (s) => {
       placeTower(s, { col: 2, row: 3 }, 'mortar');
     });
     run(state, 30);

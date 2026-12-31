@@ -1,5 +1,5 @@
 // Tests for the "income" pick and for the extra picks the bonus wave can earn
-// (roguelike mode). Run them with:  npm test
+//. Run them with:  npm test
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
 import { startTerrain } from './grid.js';
@@ -8,14 +8,14 @@ import {
   allowedIncomeOptions, applyIncomePick, applyTerrainPick, allowedTerrainOptions, pickOffers, isOffered,
   picksFor, bonusProgress,
 } from './picks.js';
-import { MODE, createApp, beginRun, choosePick, offersFor, restartRun } from './run.js';
+import { createApp, beginRun, choosePick, offersFor, restartRun } from './run.js';
 
 // A roguelike run that has just cleared its stage. `damage` = the damage the towers dealt to the bonus
 // enemy (set while the bonus wave runs, because every bonus wave starts counting from zero).
 
 function clearedStage(seed, damage = 0) {
   const app = createApp();
-  beginRun(app, MODE.ROGUELIKE, seed, 3);
+  beginRun(app, seed);
   const state = app.state;
   state.wave = CONFIG.roguelike.stageWaves; // the boss wave
   state.wavesSurvived = state.wave - 1;
@@ -35,7 +35,7 @@ function clearedStage(seed, damage = 0) {
 }
 
 // The boss's full health in stage 1
-const BOSS = bossHealth(CONFIG.roguelike.stageWaves, 1, 'roguelike');
+const BOSS = bossHealth(CONFIG.roguelike.stageWaves, 1);
 
 const isIncome = (option) => option.kind === 'income' && !option.rare;
 
@@ -91,7 +91,7 @@ describe('how many picks the bonus wave earns', () => {
   });
 
   it('the boss health it is measured against grows with the stage', () => {
-    expect(bossHealth(10, 2, 'roguelike')).toBeGreaterThan(bossHealth(10, 1, 'roguelike'));
+    expect(bossHealth(10, 2)).toBeGreaterThan(bossHealth(10, 1));
   });
 });
 

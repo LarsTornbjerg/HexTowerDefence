@@ -5,7 +5,7 @@ import { CONFIG } from './config.js';
 import { TILE, tileIndex, tileKind, tileDescription } from './grid.js';
 import { distance, neighbors } from './hex.js';
 import { findRoutes } from './pathing.js';
-import { MODE, startRun, createApp, beginRun, restartRun, nextStage } from './run.js';
+import { startRun, createApp, beginRun, restartRun, nextStage } from './run.js';
 import { checkPlacement, refreshRoutes } from './towers.js';
 import { startWave, step } from './combat.js';
 import { useEnemyAbility, usableAbilities, toggleCheckpointOrder } from './abilities.js';
@@ -28,7 +28,7 @@ afterEach(() => {
 
 // A map of plain grass with one spawn point at the top, the castle at the bottom and these checkpoints
 function openField(checkpoints, castle = { col: 4, row: CONFIG.mapRows - 1 }) {
-  const state = startRun(MODE.ROGUELIKE, 'CP1');
+  const state = startRun('CP1');
   const tiles = state.map.tiles.map((row) => row.map(() => TILE.NORMAL));
   for (const c of checkpoints) tiles[c.row][c.col] = TILE.CHECKPOINT;
   state.map = { ...state.map, tiles, checkpoints, castle, spawns: [{ col: 4, row: 0 }] };
@@ -68,7 +68,7 @@ function playWave(state) {
 
 describe('the checkpoint ability', () => {
   it('turns one free grass tile into a checkpoint after a wave, and they add up', () => {
-    const state = startRun(MODE.ROGUELIKE, 'CP1');
+    const state = startRun('CP1');
     for (let n = 1; n <= 4; n++) {
       const before = state.map.tiles;
       playWave(state);
@@ -79,7 +79,7 @@ describe('the checkpoint ability', () => {
       expect(before[row][col]).toBe(TILE.NORMAL);
       expect(tileKind(state.map, col, row)).toBe('checkpoint');
     }
-    expect(startRun(MODE.ROGUELIKE, 'CP1').map.checkpoints).toBeUndefined(); // a new map has none
+    expect(startRun('CP1').map.checkpoints).toBeUndefined(); // a new map has none
   });
 
   // How far a tile is from the nearest tile of any of these routes
@@ -89,7 +89,7 @@ describe('the checkpoint ability', () => {
     for (const min of [1, 2]) {
       CONFIG.enemyAbilities.checkpoint.minRouteDistance = min;
       for (const seed of ['CP1', 'CP2', 'CP3', 'CP4']) {
-        const state = startRun(MODE.ROGUELIKE, seed);
+        const state = startRun(seed);
         if (seed === 'CP4') { // two spawn points: the routes of both count
           const spawn = pickNewSpawn(state.map, state.towers, makeRng('x'));
           state.map = { ...state.map, spawns: [...state.map.spawns, spawn] };
@@ -132,7 +132,7 @@ describe('the checkpoint ability', () => {
 
   it('gives the same checkpoints for the same seed', () => {
     const play = () => {
-      const state = startRun(MODE.ROGUELIKE, 'CP2');
+      const state = startRun('CP2');
       for (let i = 0; i < 3; i++) useEnemyAbility(state);
       return state.map.checkpoints;
     };
@@ -163,7 +163,7 @@ describe('the checkpoint ability', () => {
   it('every enemy walks over all checkpoints: Grunts, bosses and bonus enemies', () => {
     for (const order of ['shortest', 'fixed']) {
       CONFIG.enemyAbilities.checkpoint.order = order;
-      const state = startRun(MODE.ROGUELIKE, 'CP3');
+      const state = startRun('CP3');
       for (let wave = 1; wave <= CONFIG.roguelike.stageWaves; wave++) {
         const points = (state.map.checkpoints || []).map((c) => tileIndex(c.col, c.row));
         const walked = playWave(state);
@@ -202,7 +202,7 @@ describe('the order of the checkpoints', () => {
 
   it('shortest is never longer than fixed, with towers, Lures and speed tiles too', () => {
     for (const seed of ['CP1', 'CP2', 'CP3', 'CP4']) {
-      const state = startRun(MODE.ROGUELIKE, seed);
+      const state = startRun(seed);
       for (let i = 0; i < 4; i++) {
         useEnemyAbility(state);
         state.wave += 1;
@@ -263,7 +263,7 @@ describe('building around a checkpoint', () => {
   });
 
   it('a new spawn point can always reach the checkpoints', () => {
-    const state = startRun(MODE.ROGUELIKE, 'CP1');
+    const state = startRun('CP1');
     useEnemyAbility(state);
     const spawn = pickNewSpawn(state.map, state.towers, makeRng('x'));
     const map = { ...state.map, spawns: [...state.map.spawns, spawn] };
@@ -282,7 +282,7 @@ describe('the checkpoint a map starts with', () => {
   it('every roguelike stage has one, the same one for the same seed', () => {
     CONFIG.enemyAbilities.checkpoint.atStart = 1;
     const app = createApp();
-    beginRun(app, MODE.ROGUELIKE, 'CPSTART');
+    beginRun(app, 'CPSTART');
     expect(count(app.state)).toBe(1);
     const first = app.state.map.checkpoints[0];
     for (const { route } of app.state.routes) expect(route).toContainEqual(first);
@@ -291,8 +291,6 @@ describe('the checkpoint a map starts with', () => {
     app.state.phase = 'stagecleared';
     nextStage(app);
     expect(count(app.state)).toBe(1);
-    beginRun(app, MODE.ENDLESS, 'CPSTART', 3);
-    expect(count(app.state)).toBe(0);
     CONFIG.enemyAbilities.checkpoint.atStart = 0;
   });
 });

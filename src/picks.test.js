@@ -1,4 +1,4 @@
-// Tests for the rare cards (roguelike mode): now and then the pick screen offers new tower types
+// Tests for the rare cards: now and then the pick screen offers new tower types
 // and checkpoints instead of the normal cards. Run them with:  npm test
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
@@ -8,12 +8,12 @@ import {
   applyIncomePick, applyDamagePick,
 } from './picks.js';
 import { startTerrain } from './grid.js';
-import { MODE, createApp, beginRun, choosePick, offersFor, restartRun } from './run.js';
+import { createApp, beginRun, choosePick, offersFor, restartRun } from './run.js';
 
 // A roguelike run that has just cleared its stage (see stages.test.js)
 function clearedStage(seed = 'PK1', stage = 1) {
   const app = createApp();
-  beginRun(app, MODE.ROGUELIKE, seed, 3);
+  beginRun(app, seed);
   const state = app.state;
   state.stage = stage; // pretend the run is already at this stage
   state.wave = CONFIG.roguelike.stageWaves; // the boss wave
@@ -151,10 +151,4 @@ describe('unlocking a tower in a run', () => {
     expect(offersFor(clearedStage(seed).state)).toEqual(first);
   });
 
-  it('is not there in endless mode', () => {
-    const app = createApp();
-    beginRun(app, MODE.ENDLESS, 'PK7', 3);
-    expect(app.state.unlocked).toBeNull();
-    expect(offersFor(app.state)).toEqual([]);
-  });
 });

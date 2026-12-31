@@ -3,7 +3,8 @@ import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
 import { TILE, tileIndex } from './grid.js';
 import { generateMap } from './generator.js';
-import { createGameState, placeTower, moveTower, removeTower, checkPlacement } from './towers.js';
+import { placeTower, moveTower, removeTower, checkPlacement } from './towers.js';
+import { richState } from './testkit.js';
 import {
   waveSize,
   gruntHealth,
@@ -22,7 +23,7 @@ function makeState(change) {
   }
   if (change) change(tiles);
   const map = { tiles, castle: { col: 3, row: 11 }, spawns: [{ col: 3, row: 0 }] };
-  return createGameState(map);
+  return richState(map);
 }
 
 // Run the game for `seconds` of game time, one tick at a time.
@@ -63,15 +64,14 @@ function column(from, to, col = 3) {
 }
 
 describe('wave numbers (GDD: Enemies and waves)', () => {
-  it('a wave has 4 + 2 x wave number Grunts', () => {
-    expect(waveSize(1)).toBe(6);
-    expect(waveSize(5)).toBe(14);
+  it('a wave has the Grunts of two steps of the curve, each 4 + 2 x step', () => {
+    expect(waveSize(1)).toBe(14); // 6 + 8
+    expect(waveSize(2)).toBe(22); // 10 + 12
   });
 
-  it('Grunt health is 30 at wave 1 and grows 14% per wave', () => {
-    expect(gruntHealth(1)).toBe(30);
-    expect(gruntHealth(2)).toBeCloseTo(34.2, 5);
-    expect(gruntHealth(3)).toBeCloseTo(30 * 1.14 * 1.14, 5);
+  it('Grunt health grows with every wave of a stage', () => {
+    expect(gruntHealth(2)).toBeGreaterThan(gruntHealth(1));
+    expect(gruntHealth(3)).toBeGreaterThan(gruntHealth(2));
   });
 });
 
@@ -87,20 +87,13 @@ describe('starting a wave', () => {
     const state = makeState();
     expect(startWave(state)).toBe(true);
     expect(state.phase).toBe('enemy');
-    expect(state.spawners[0].remaining).toBe(6);
+    expect(state.spawners[0].remaining).toBe(14);
   });
 
   it('cannot start a wave while one is running', () => {
     const state = makeState();
     startWave(state);
     expect(startWave(state)).toBe(false);
-  });
-
-  it('works with zero towers on the map and towers left in the tray', () => {
-    const state = makeState();
-    expect(state.towers.size).toBe(0);
-    expect(state.tray.length).toBe(CONFIG.startingTowers);
-    expect(startWave(state)).toBe(true);
   });
 
   // A state with 3 spawn points in the top row, each with its own straight route down.
@@ -111,18 +104,11 @@ describe('starting a wave', () => {
     return state;
   }
 
-  it('shares the Grunts evenly between the active spawn points', () => {
+  it('shares the Grunts evenly between the spawn points', () => {
     const state = threeSpawns();
-    state.wave = 13; // all 3 spawn points are active from wave 12 (see CONFIG.spawnSchedule)
     state.activeSpawns = [0, 1, 2];
-    startWave(state); // 30 Grunts (wave 13) over 3 spawn points
-    expect(state.spawners.map((s) => s.remaining)).toEqual([10, 10, 10]);
-
-    const odd = threeSpawns();
-    odd.wave = 5;
-    odd.activeSpawns = [0, 1, 2];
-    startWave(odd); // 14 Grunts over 3 spawn points: the first ones get the extra
-    expect(odd.spawners.map((s) => s.remaining)).toEqual([5, 5, 4]);
+    startWave(state); // 14 Grunts over 3 spawn points: the first ones get the extra
+    expect(state.spawners.map((s) => s.remaining)).toEqual([5, 5, 4]);
   });
 
   it('only the active spawn points send Grunts, along their own routes (balance pass)', () => {
@@ -130,7 +116,7 @@ describe('starting a wave', () => {
     state.activeSpawns = [2]; // wave 1, but the third spawn point is the active one
     startWave(state);
     expect(state.spawners).toHaveLength(1);
-    expect(state.spawners[0].remaining).toBe(6); // all of wave 1 comes from that one
+    expect(state.spawners[0].remaining).toBe(14); // all of wave 1 comes from that one
     step(state, CONFIG.tick);
     expect(state.enemies[0].route[0].col).toBe(5);
   });
@@ -345,13 +331,13 @@ describe('towers shooting', () => {
 
   it('a Grunt that dies is removed, and no reward is given', () => {
     const state = towerState();
-    const stock = state.tray.length;
+    const stock = state.gold;
     addGrunt(state, side(4, 11), 10); // one shot kills it
     addGrunt(state, side(0, 11)); // far away, so the wave goes on
     step(state, CONFIG.tick);
     expect(state.enemies.length).toBe(1);
     expect(state.phase).toBe('enemy');
-    expect(state.tray.length).toBe(stock);
+    expect(state.gold).toBe(stock);
   });
 
   it('draws each shot as a line that disappears after a moment', () => {
@@ -407,25 +393,15 @@ function threeSpawnsForRotation() {
 }
 
 describe('the end of a wave', () => {
-  it('ends when every Grunt has arrived: tower grant, next wave number, build phase', () => {
+  it('ends when every Grunt has arrived: income, next wave number, build phase', () => {
     const state = makeState();
     startWave(state);
     run(state, 30);
     expect(state.phase).toBe('build');
     expect(state.wave).toBe(2);
     expect(state.wavesSurvived).toBe(1);
-    expect(state.castleHp).toBe(14); // 6 Grunts arrived with nobody shooting
-    expect(state.tray.length).toBe(CONFIG.startingTowers + CONFIG.towersPerWave);
-  });
-
-  it('picks the spawn points for the next wave when the build phase starts', () => {
-    const state = threeSpawnsForRotation();
-    expect(state.activeSpawns).toEqual([0]); // wave 1: always the first spawn point
-    startWave(state);
-    run(state, 30);
-    expect(state.wave).toBe(2);
-    expect(state.activeSpawns).toHaveLength(1);
-    expect(state.activeSpawns).not.toEqual([0]); // it changes from wave to wave
+    expect(state.castleHp).toBe(6); // 14 Grunts arrived with nobody shooting
+    expect(state.gold).toBe(100000 + CONFIG.roguelike.income);
   });
 
   it('does not leave the castle flashing red in the build phase', () => {
@@ -500,8 +476,8 @@ describe('speed and real time', () => {
     oneSecond(fast);
 
     // After 1 game second 2 Grunts are out (at 0 and 0.8 s); after 2 game seconds, 3
-    expect(slow.spawners[0].remaining).toBe(4);
-    expect(fast.spawners[0].remaining).toBe(3);
+    expect(slow.spawners[0].remaining).toBe(12);
+    expect(fast.spawners[0].remaining).toBe(11);
   });
 
   it('toggles 1x -> 2x -> 4x -> 1x', () => {
@@ -516,7 +492,7 @@ describe('speed and real time', () => {
     startWave(state);
     advance(state, 100);
     // Only a quarter of a second of game time is played
-    expect(state.spawners[0].remaining).toBe(5);
+    expect(state.spawners[0].remaining).toBe(13);
     expect(state.phase).toBe('enemy');
   });
 
@@ -533,21 +509,21 @@ describe('a whole run (the M2 gate: no errors, no soft locks)', () => {
   function buildSomething(state) {
     const route = state.routes[0].route;
     for (const tile of route) {
-      for (let dRow = -1; dRow <= 1 && state.tray.length > 0; dRow++) {
-        for (let dCol = -1; dCol <= 1 && state.tray.length > 0; dCol++) {
+      for (let dRow = -1; dRow <= 1 && state.gold >= 5; dRow++) {
+        for (let dCol = -1; dCol <= 1 && state.gold >= 5; dCol++) {
           const spot = { col: tile.col + dCol, row: tile.row + dRow };
           if (spot.col < 0 || spot.row < 0 || spot.col >= CONFIG.mapCols || spot.row >= CONFIG.mapRows) continue;
           placeTower(state, spot); // refused tiles are simply skipped
         }
       }
-      if (state.tray.length <= 0) return;
+      if (state.gold < 5) return;
     }
   }
 
   // Play waves until game over (or `maxWaves`). Fails if one wave never ends.
   function playRun(state, maxWaves, build) {
     const maxTicksPerWave = 600 / CONFIG.tick; // a wave lasting 10 game minutes is a soft lock
-    while (state.phase !== 'gameover' && state.wave <= maxWaves) {
+    while (state.phase !== 'gameover' && state.phase !== 'stagecleared' && state.wave <= maxWaves) {
       if (build) build(state);
       expect(startWave(state)).toBe(true);
       let ticks = 0;
@@ -562,22 +538,22 @@ describe('a whole run (the M2 gate: no errors, no soft locks)', () => {
     }
   }
 
-  it('with no towers the castle falls in wave 3 and the game is over', () => {
+  it('with no towers the castle falls in wave 2 and the game is over', () => {
     const state = makeState();
     playRun(state, 50);
     expect(state.phase).toBe('gameover');
     expect(state.castleHp).toBe(0);
-    expect(state.wavesSurvived).toBe(2); // wave 1: 20 -> 12, wave 2: 12 -> 2, wave 3: falls
+    expect(state.wavesSurvived).toBe(1); // wave 1: 20 -> 6, wave 2: falls
   });
 
-  it('on generated maps, with towers, every wave ends and the run reaches game over or wave 15', () => {
+  it('on generated maps, with towers, every wave ends and the run reaches game over or the stage ends', () => {
     for (const seed of ['alpha', 'bravo', 'charlie', 'delta', 'echo']) {
-      const state = createGameState(generateMap(seed));
+      const state = richState(generateMap(seed));
       playRun(state, 15, buildSomething);
-      expect(['gameover', 'build']).toContain(state.phase);
+      expect(['gameover', 'stagecleared']).toContain(state.phase);
       expect(state.castleHp).toBeGreaterThanOrEqual(0);
       if (state.phase === 'gameover') expect(state.wavesSurvived).toBe(state.wave - 1);
-      else expect(state.wave).toBe(16);
+      else expect(state.wavesSurvived).toBe(CONFIG.roguelike.stageWaves);
     }
   });
 });

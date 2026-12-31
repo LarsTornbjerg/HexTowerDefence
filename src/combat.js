@@ -14,30 +14,28 @@ import { CONFIG } from './config.js';
 import { tileFromIndex, tileIndex, walkSeconds, lavaDamagePerSecond } from './grid.js';
 import { routeLeft } from './pathing.js';
 import { distance } from './hex.js';
-import { towerRange, addToTray, incomeOf, levelOfIndex } from './towers.js';
+import { towerRange, towerSpeed, incomeOf, levelOfIndex } from './towers.js';
 import { picksFor } from './picks.js';
-import { pickSpawnsFor, pickBonusSpawn, isBossWave } from './spawns.js';
+import { pickAllSpawns, isBossWave } from './spawns.js';
 import { useEnemyAbility } from './abilities.js';
-import { typeOf, attacks, drawTowerTypes, levelFactor } from './towertypes.js';
+import { typeOf, attacks, levelFactor } from './towertypes.js';
 import { damageMultiplier, slowAt } from './effects.js';
 import { damageBonusFactor } from './picks.js';
 
 // --- Numbers that depend on the wave -------------------------------------------
 
-// The wave number that sets the size and strength of the wave being fought. In endless mode it is
-// the wave number. In roguelike mode it starts again at 1 in every stage (GDD: Meta game), so
-// stage 2 begins with small, weak waves again; its Grunts start a little stronger and grow faster
-// instead (see gruntHealth).
+// The wave number that sets the size and strength of the wave being fought. It starts again at 1 in
+// every stage (GDD: Meta game), so stage 2 begins with small, weak waves again; its Grunts start a
+// little stronger and grow faster instead (see gruntHealth).
 export function waveInStage(state) {
-  if (state.mode !== 'roguelike') return state.wave;
   return ((state.wave - 1) % CONFIG.roguelike.stageWaves) + 1;
 }
 
-// The steps of the difficulty curve that wave number `wave` stands for. Endless mode: just the wave
-// itself. Roguelike mode: CONFIG.roguelike.wavesMerged of them (wave 2 of a stage = steps 3 and 4
-// when 2 are merged), so a stage of 5 waves covers the curve of the old 10-wave stage.
-function curveSteps(wave, mode) {
-  const merged = mode === 'roguelike' ? CONFIG.roguelike.wavesMerged : 1;
+// The steps of the difficulty curve that wave number `wave` stands for: CONFIG.roguelike.wavesMerged
+// of them (wave 2 of a stage = steps 3 and 4 when 2 are merged), so a stage of 5 waves covers the
+// curve of the old 10-wave stage.
+function curveSteps(wave) {
+  const merged = CONFIG.roguelike.wavesMerged;
   const steps = [];
   for (let i = (wave - 1) * merged + 1; i <= wave * merged; i++) steps.push(i);
   return steps;
@@ -48,65 +46,59 @@ function stepSize(step) {
   return CONFIG.wave.baseCount + CONFIG.wave.perWave * step;
 }
 
-// How many enemies the wave has: 4 + 2 x wave number Grunts (GDD) (in roguelike mode the sum over
-// the merged steps of the curve), or just the one boss in a boss wave (every 10th wave in Endless
-// mode, the last wave of a stage in roguelike mode). `wave` = the number from waveInStage.
-export function waveSize(wave, mode = 'endless') {
-  if (isBossWave(wave, mode)) return CONFIG.boss.parts;
-  return curveSteps(wave, mode).reduce((sum, step) => sum + stepSize(step), 0);
+// How many enemies the wave has: 4 + 2 x step number Grunts (GDD), summed over the merged steps of
+// the curve, or just the bosses in a boss wave (the last wave of a stage). `wave` = the number from
+// waveInStage.
+export function waveSize(wave) {
+  if (isBossWave(wave)) return CONFIG.boss.parts;
+  return curveSteps(wave).reduce((sum, step) => sum + stepSize(step), 0);
 }
 
 // The boss's full health in boss wave number `wave` (a waveInStage number) of stage `stage`: as
-// many Grunts' worth as CONFIG.boss says. In roguelike mode that is a Grunt of the LAST step of the
-// curve the boss wave stands for (step 10 with 5 waves of 2 steps), not an average with the one before.
-export function bossHealth(wave, stage = 1, mode = 'endless') {
-  const last = curveSteps(wave, mode).pop();
-  return curveHealth(last, stage, mode) * CONFIG.boss.hpMultiplier;
+// many Grunts' worth as CONFIG.boss says. That is a Grunt of the LAST step of the curve the boss
+// wave stands for (step 10 with 5 waves of 2 steps), not an average with the one before.
+export function bossHealth(wave, stage = 1) {
+  const last = curveSteps(wave).pop();
+  return curveHealth(last, stage) * CONFIG.boss.hpMultiplier;
 }
 
 // The warning in the build phase before a boss wave, or null.
-// `spawns` = how many spawn points send a boss (roguelike mode: all of them).
-export function bossNotice(wave, mode = 'endless', spawns = 1) {
-  if (isBossWave(wave, mode)) {
-    if (mode === 'roguelike' && spawns > 1) {
+// `spawns` = how many spawn points send a boss (all of them).
+export function bossNotice(wave, spawns = 1) {
+  if (isBossWave(wave)) {
+    if (spawns > 1) {
       return 'Boss wave! ' + CONFIG.boss.parts + ' bosses come, shared between the ' + spawns + ' spawn points.';
     }
     return 'Boss wave! ' + CONFIG.boss.parts + ' bosses come, one after another.';
   }
-  if (isBossWave(wave + 1, mode)) return 'Next wave: a boss!';
+  if (isBossWave(wave + 1)) return 'Next wave: a boss!';
   return null;
 }
 
-// A Grunt's full health in wave number `wave` (a waveInStage number) of stage `stage`.
-// Endless mode (the default): 30, growing 14% per wave, compounding (GDD).
-// Roguelike mode (`mode` = 'roguelike'): both numbers come from the stage (CONFIG.roguelike):
-//   the starting health is 12 in stage 1 and 1 more for every later stage (12, 13, 14 ...), and
-//   the growth per step is 22% in stage 1 and 2 points more for every later stage (22%, 24%, 26% ...).
-//   All of it is multiplied by CONFIG.roguelike.healthMultiplier (the boss follows, see bossHealth).
-// Roguelike mode: a wave stands for several steps of the curve (CONFIG.roguelike.wavesMerged). Its
-// Grunts have the average health of those steps, weighted by how many Grunts each step has, so the
-// total health of the wave is the sum of the steps' total health.
-export function gruntHealth(wave, stage = 1, mode = 'endless') {
-  const steps = curveSteps(wave, mode);
+// A Grunt's full health in wave number `wave` (a waveInStage number) of stage `stage`. Both numbers
+// of the curve come from the stage (CONFIG.roguelike): the starting health is 12 in stage 1 and 1
+// more for every later stage (12, 13, 14 ...), and the growth per step is 22% in stage 1 and 2 points
+// more for every later stage. All of it is multiplied by CONFIG.roguelike.healthMultiplier (the boss
+// follows, see bossHealth).
+// A wave stands for several steps of the curve (CONFIG.roguelike.wavesMerged). Its Grunts have the
+// average health of those steps, weighted by how many Grunts each step has, so the total health of
+// the wave is the sum of the steps' total health.
+export function gruntHealth(wave, stage = 1) {
   let grunts = 0;
   let total = 0;
-  for (const step of steps) {
-    const count = mode === 'roguelike' ? stepSize(step) : 1;
+  for (const step of curveSteps(wave)) {
+    const count = stepSize(step);
     grunts += count;
-    total += count * curveHealth(step, stage, mode);
+    total += count * curveHealth(step, stage);
   }
   return total / grunts;
 }
 
 // A Grunt's health at step `step` of the difficulty curve (see gruntHealth).
-function curveHealth(step, stage, mode) {
-  let start = CONFIG.grunt.hp;
-  let growth = CONFIG.grunt.hpGrowth;
-  if (mode === 'roguelike') {
-    const r = CONFIG.roguelike;
-    start = (r.gruntStartHp + r.gruntStartHpPerStage * (stage - 1)) * r.healthMultiplier;
-    growth = r.gruntWaveGrowth + r.gruntWaveGrowthPerStage * (stage - 1);
-  }
+function curveHealth(step, stage) {
+  const r = CONFIG.roguelike;
+  const start = (r.gruntStartHp + r.gruntStartHpPerStage * (stage - 1)) * r.healthMultiplier;
+  const growth = r.gruntWaveGrowth + r.gruntWaveGrowthPerStage * (stage - 1);
   return start * Math.pow(1 + growth, step - 1);
 }
 
@@ -125,12 +117,11 @@ export function startWave(state) {
   // Only the spawn points that are active in this wave send Grunts (see spawns.js), and the
   // Grunts of the wave are shared out evenly between them (GDD). The first ones get the
   // extra Grunt when the count does not divide evenly. All active spawn points send at once.
-  // (A boss wave is CONFIG.boss.parts bosses in all, shared out the same way. The bonus wave is ONE
-  // enemy in endless mode, and one from EACH spawn point in roguelike mode.)
+  // (A boss wave is CONFIG.boss.parts bosses in all, shared out the same way. The bonus wave is one
+  // enemy from EACH spawn point.)
   const active = state.activeSpawns.filter((index) => index < state.map.spawns.length);
   const count = active.length;
-  const bonusCount = state.mode === 'roguelike' ? count : 1;
-  const total = state.bonus ? bonusCount : waveSize(waveInStage(state), state.mode);
+  const total = state.bonus ? count : waveSize(waveInStage(state));
   state.spawners = [];
   for (let i = 0; i < count; i++) {
     state.spawners.push({
@@ -146,10 +137,10 @@ export function startWave(state) {
   state.shots = [];
   state.effects = [];
   state.cooldowns = new Map();
-  // A Stun tower sends its first pulse `every` seconds after the wave starts
+  // A Stun tower sends its first pulse one interval after the wave starts
   state.pulses = new Map();
   for (const [index, id] of state.towers) {
-    if (typeOf(id).pulse) state.pulses.set(index, typeOf(id).pulse.every);
+    if (typeOf(id).pulse) state.pulses.set(index, pulseInterval(state, index, typeOf(id).pulse));
   }
   state.timeBank = 0;
   if (state.bonus) state.bonusDamage = 0; // count the damage of this bonus wave from zero
@@ -232,11 +223,11 @@ export function step(state, dt) {
 // New Grunts leave each spawn point one after another (GDD: one every 0.8 seconds).
 function spawnGrunts(state, dt) {
   const bonus = state.bonus; // the bonus wave after a boss: one enemy that cannot die
-  const boss = !bonus && isBossWave(state.wave, state.mode);
+  const boss = !bonus && isBossWave(state.wave);
   // Each of the bosses has its share of the full health
   const health = bonus ? 1 : boss
-    ? bossHealth(waveInStage(state), state.stage, state.mode) / CONFIG.boss.parts
-    : gruntHealth(waveInStage(state), state.stage, state.mode);
+    ? bossHealth(waveInStage(state), state.stage) / CONFIG.boss.parts
+    : gruntHealth(waveInStage(state), state.stage);
   for (const spawner of state.spawners) {
     if (spawner.remaining <= 0) continue;
     spawner.timer -= dt;
@@ -341,18 +332,25 @@ function boostOnSpeedTiles(state) {
   }
 }
 
+// Seconds between two pulses of the Stun tower on tile `index` (shorter on a buff tile).
+function pulseInterval(state, index, pulse) {
+  const tile = tileFromIndex(index);
+  return pulse.every / towerSpeed(state.map, tile.col, tile.row);
+}
+
 // Stun towers (GDD): every few seconds, every Grunt within the pulse radius is stopped for a
 // moment. A stun never extends a stun that is already running.
 function pulseStunTowers(state, dt) {
   for (const [index, id] of state.towers) {
     const pulse = typeOf(id).pulse;
     if (!pulse) continue;
-    const left = (state.pulses.get(index) ?? pulse.every) - dt;
+    const interval = pulseInterval(state, index, pulse);
+    const left = (state.pulses.get(index) ?? interval) - dt;
     if (left > 0) {
       state.pulses.set(index, left);
       continue;
     }
-    state.pulses.set(index, left + pulse.every);
+    state.pulses.set(index, left + interval);
     const tile = tileFromIndex(index);
     const radius = towerRange(state.map, tile.col, tile.row, id); // 1 more on a buff tile
     // A higher level stuns for longer (1 s -> 1.5 s -> 2 s)
@@ -432,13 +430,13 @@ function fireTowers(state, dt) {
       }
       if (enemy.hp <= 0) enemy.gone = true;
     }
-    state.cooldowns.set(index, 1 / type.shotsPerSecond);
+    state.cooldowns.set(index, 1 / (type.shotsPerSecond * towerSpeed(state.map, tile.col, tile.row)));
   }
 }
 
-// Has the stage just been cleared? Only in roguelike mode, after the last wave of a stage (the boss wave) is survived.
+// Has the stage just been cleared? After the last wave of a stage (the boss wave) is survived.
 export function stageEnded(state) {
-  return state.mode === 'roguelike' && state.wavesSurvived > 0 &&
+  return state.wavesSurvived > 0 &&
     state.wavesSurvived % CONFIG.roguelike.stageWaves === 0;
 }
 
@@ -454,45 +452,42 @@ function checkWaveEnd(state) {
   const comingLater = state.spawners.some((s) => s.remaining > 0);
   if (comingLater || state.enemies.length > 0) return;
 
-  // The bonus wave is over. It was not a numbered wave: on to the next wave (or, in roguelike mode,
-  // the end of the stage)
+  // The bonus wave is over. It was not a numbered wave: the stage is cleared (it follows the boss)
   if (state.bonus) {
     state.bonus = false;
-    state.activeSpawns = pickSpawnsFor(state.mode, state.map, state.wave, state.activeSpawns);
-    // Endless mode draws the towers of the boss wave now. In roguelike mode the stage is over.
-    endRound(state, state.mode !== 'roguelike');
+    state.activeSpawns = pickAllSpawns(state.map);
+    endRound(state);
     return;
   }
 
   // Every Grunt is dead or has arrived: the build phase starts, with new towers
   state.wavesSurvived = state.wave;
   state.wave += 1;
-  // After a boss wave the bonus wave starts at once, by itself: one enemy from one spawn point (roguelike mode: one from each spawn point),
-  // before anything else (no build phase, no towers yet: endRound draws them when it is over)
-  if (isBossWave(state.wavesSurvived, state.mode)) {
+  // After a boss wave the bonus wave starts at once, by itself: one enemy from each spawn point,
+  // before anything else (no build phase yet)
+  if (isBossWave(state.wavesSurvived)) {
     state.bonus = true;
-    state.activeSpawns = pickBonusSpawn(state.map, state.wave, state.mode);
+    state.activeSpawns = pickAllSpawns(state.map);
     state.phase = 'build'; // startWave only starts from the build phase
     state.castleFlash = 0;
     startWave(state);
     return;
   }
-  // The enemy uses an ability (roguelike mode: it may add a spawn point, so it comes before the
-  // choice of who attacks next)
+  // The enemy uses an ability (it may add a spawn point, so it comes before the choice of who
+  // attacks next)
   useEnemyAbility(state);
-  state.activeSpawns = pickSpawnsFor(state.mode, state.map, state.wave, state.activeSpawns); // who attacks next
-  endRound(state, true);
+  state.activeSpawns = pickAllSpawns(state.map);
+  endRound(state);
 }
 
-// A wave (or the bonus wave) is over and the castle stands. Roguelike mode: when the last wave of a
-// stage is over (the boss wave, and the bonus wave after it), the stage is cleared, whether the
-// boss was killed or reached the castle. run.js starts the next one. Otherwise the build phase
-// starts, with new gold (roguelike) or, if `drawTowers`, new towers (endless, GDD).
-function endRound(state, drawTowers) {
+// A wave (or the bonus wave) is over and the castle stands. When the last wave of a stage is over
+// (the boss wave, and the bonus wave after it), the stage is cleared, whether the boss was killed or
+// reached the castle. run.js starts the next one. Otherwise the build phase starts, with new gold.
+function endRound(state) {
   if (!state.bonus && stageEnded(state)) {
     state.phase = 'stagecleared';
     // The bonus wave decides how many picks the stage gives: its damage against the boss's full health
-    state.bossHealth = bossHealth(CONFIG.roguelike.stageWaves, state.stage, state.mode);
+    state.bossHealth = bossHealth(CONFIG.roguelike.stageWaves, state.stage);
     state.picksTotal = picksFor(state.bonusDamage, state.bossHealth);
     state.picksTaken = 0;
     state.shots = [];
@@ -500,14 +495,7 @@ function endRound(state, drawTowers) {
     state.castleFlash = 0;
     return;
   }
-  if (state.gold !== null) {
-    state.gold += incomeOf(state); // roguelike mode: the gold for the next build phase
-  } else if (drawTowers) {
-    // Endless mode: the towers for the next build phase are drawn at random from the map's seed (GDD)
-    for (const id of drawTowerTypes(state.map.seed || '', state.wavesSurvived, CONFIG.towersPerWave)) {
-      addToTray(state, id);
-    }
-  }
+  state.gold += incomeOf(state); // the gold for the next build phase
   state.phase = 'build';
   state.shots = [];
   state.effects = [];

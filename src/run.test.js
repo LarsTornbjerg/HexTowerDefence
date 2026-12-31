@@ -1,159 +1,140 @@
-// Tests for the main menu logic: the mode setting and leaving a run. Run them with:  npm test
+// Tests for the main menu: characters, starting, restarting and leaving a run. Run them with:  npm test
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
-import { createGameState, placeTower } from './towers.js';
-import { MODE, createApp, spawnCountFor, showsSpawnsButton, startRun, beginRun, restartRun, leaveRun } from './run.js';
-import { withFarthestCastle } from './generator.js';
+import { TILE } from './grid.js';
+import {
+  createApp, chooseCharacter, isUnlocked, startRun, beginRun, restartRun, leaveRun, choosePick, offersFor, nextStage,
+} from './run.js';
 
-describe('the app starts on the main menu', () => {
-  it('shows the menu and has no run going', () => {
+const count = (map, type) => map.tiles.flat().filter((t) => t === type).length;
+
+// A run whose stage is cleared and whose offers include a checkpoint card
+function runOfferingCheckpoint(character = 'lerry') {
+  const app = createApp();
+  app.character = character;
+  for (let i = 0; i < 2000; i++) {
+    beginRun(app, 'CHAR' + i);
+    app.state.phase = 'stagecleared';
+    const card = offersFor(app.state).find((o) => o.kind === 'checkpoint');
+    if (card) return { app, card };
+  }
+  throw new Error('no checkpoint card in any run');
+}
+
+describe('characters', () => {
+  it('there are three to start with, and Chuck Checkpoint is locked', () => {
     const app = createApp();
-    expect(app.screen).toBe('menu');
-    expect(app.state).toBeNull();
-  });
-});
-
-describe('the mode setting', () => {
-  it('the Endless button starts endless mode and Play starts roguelike mode', () => {
-    expect(startRun(MODE.ENDLESS, 'MENU1', 3).mode).toBe('endless');
-    expect(startRun(MODE.ROGUELIKE, 'MENU1', 3).mode).toBe('roguelike');
+    expect(Object.keys(CONFIG.characters)).toEqual(['lerry', 'waldo', 'bambi', 'chuck']);
+    expect(['lerry', 'waldo', 'bambi'].every((id) => isUnlocked(app, id))).toBe(true);
+    expect(isUnlocked(app, 'chuck')).toBe(false);
+    expect(chooseCharacter(app, 'chuck')).toBe(false);
+    expect(app.character).toBe('lerry');
   });
 
-  it('a game made without a mode is an endless game (the old way)', () => {
-    const state = startRun(MODE.ENDLESS, 'MENU1', 3);
-    expect(createGameState(state.map).mode).toBe('endless');
+  it('each one starts with its own tiles and checkpoints, and the rocks', () => {
+    for (const [id, character] of Object.entries(CONFIG.characters)) {
+      const state = startRun('START', id);
+      expect(state.character).toBe(id);
+      for (const tile of [TILE.LAVA, TILE.WATER, TILE.BUFF]) expect(count(state.map, tile)).toBe(character.tiles[tile]);
+      expect(count(state.map, TILE.CHECKPOINT)).toBe(character.checkpoints);
+      expect(count(state.map, TILE.ROCK)).toBeGreaterThanOrEqual(12);
+    }
   });
 
-  it('endless mode starts exactly as before: same map, wave 1, full castle, starting towers', () => {
-    const state = startRun(MODE.ENDLESS, 'MENU1', 3);
-    expect(state.map.seed).toBe('MENU1');
-    expect(state.phase).toBe('build');
-    expect(state.wave).toBe(1);
-    expect(state.castleHp).toBe(CONFIG.castleHp);
-    expect(state.tray).toEqual(new Array(CONFIG.startingTowers).fill('arrow'));
-    expect(state.map.spawns.length).toBe(3);
-  });
-
-  it('roguelike mode starts on stage 1: its own map (1 buff, 1 water, 1 lava) with 1 spawn point', () => {
-    const roguelike = startRun(MODE.ROGUELIKE, 'MENU2', 3);
-    expect(roguelike.map.seed).toBe('MENU2');
-    expect(roguelike.map.castle).toEqual(withFarthestCastle(roguelike.map).castle);
-    expect(roguelike.map.spawns).toHaveLength(1);
-    expect(roguelike.stage).toBe(1);
-    // (the terrain counts are tested in terrain-picks.test.js)
-    expect(roguelike.map.terrain.counts).toEqual({ buff: 1, water: 1, lava: 1 });
-  });
-
-  it('endless mode uses the number of spawn points the Spawns button chose', () => {
-    expect(startRun(MODE.ENDLESS, 'MENU3', 1).map.spawns.length).toBe(1);
-    expect(startRun(MODE.ENDLESS, 'MENU3', 2).map.spawns.length).toBe(2);
-    expect(spawnCountFor(MODE.ENDLESS, 2)).toBe(2);
-  });
-
-  it('roguelike mode ignores the Spawns button number and sets the spawn points by stage', () => {
-    expect(spawnCountFor(MODE.ROGUELIKE, 3)).toBe(1);
-    expect(spawnCountFor(MODE.ROGUELIKE, 3, 2)).toBe(1);
-    expect(spawnCountFor(MODE.ROGUELIKE, 3, 6)).toBe(2);
-    expect(spawnCountFor(MODE.ROGUELIKE, 3, 11)).toBe(3);
-    expect(startRun(MODE.ROGUELIKE, 'MENU3', 3).map.spawns.length).toBe(1);
-  });
-
-  it('the Spawns button is shown in endless mode only', () => {
-    expect(showsSpawnsButton(MODE.ENDLESS)).toBe(true);
-    expect(showsSpawnsButton(MODE.ROGUELIKE)).toBe(false);
-  });
-});
-
-describe('starting a run from the menu', () => {
-  it('leaves the menu and puts the run in the app', () => {
-    const app = createApp();
-    beginRun(app, MODE.ENDLESS, 'MENU4', 3);
-    expect(app.screen).toBe('game');
-    expect(app.state.mode).toBe('endless');
-    expect(app.state.map.seed).toBe('MENU4');
-  });
-
-  it('every start is a fresh run, even from the same seed', () => {
-    const app = createApp();
-    beginRun(app, MODE.ENDLESS, 'MENU4', 3);
-    const first = app.state;
-    first.wave = 7;
-    leaveRun(app);
-    beginRun(app, MODE.ENDLESS, 'MENU4', 3);
-    expect(app.state).not.toBe(first);
-    expect(app.state.wave).toBe(1);
-  });
-});
-
-describe('Restart', () => {
-  it('replays the same map from wave 1 in the same mode, with a full castle and the starting towers', () => {
-    for (const mode of [MODE.ENDLESS, MODE.ROGUELIKE]) {
+  it('every character can get a card for a tile it does not start with', () => {
+    for (const id of Object.keys(CONFIG.characters)) {
       const app = createApp();
-      beginRun(app, mode, 'MENU5', 3);
-      const before = app.state;
-      // Play a little: move the wave on, hurt the castle, build a tower
-      before.wave = 5;
-      before.castleHp = 3;
-      before.wavesSurvived = 4;
-      let built = false;
-      for (let row = 1; row < CONFIG.mapRows - 1 && !built; row++) {
-        for (let col = 0; col < CONFIG.mapCols && !built; col++) {
-          built = placeTower(before, { col, row }, 'arrow').ok;
+      app.unlocked.add('chuck');
+      chooseCharacter(app, id);
+      const wanted = new Set([TILE.LAVA, TILE.WATER, TILE.BUFF].filter((tile) => CONFIG.characters[id].tiles[tile] === 0));
+      for (let i = 0; i < 300 && wanted.size > 0; i++) {
+        beginRun(app, 'MORE' + i);
+        app.state.phase = 'stagecleared';
+        for (const o of offersFor(app.state)) {
+          if (o.kind === 'tiles' && !o.rare) wanted.delete(o.terrain);
+          // no "stronger" card for a tile the map does not have
+          if (o.kind === 'boost') expect(CONFIG.characters[id].tiles[o.terrain]).toBeGreaterThan(0);
         }
       }
-      expect(built).toBe(true);
-
-      restartRun(app);
-
-      expect(app.screen).toBe('game');
-      expect(app.state).not.toBe(before);
-      expect(app.state.mode).toBe(mode);
-      expect(app.state.map.tiles).toEqual(before.map.tiles);
-      expect(app.state.map.seed).toBe(before.map.seed);
-      expect(app.state.wave).toBe(1);
-      expect(app.state.wavesSurvived).toBe(0);
-      expect(app.state.castleHp).toBe(CONFIG.castleHp);
-      expect(app.state.towers.size).toBe(0);
-      if (mode === MODE.ROGUELIKE) expect(app.state.gold).toBe(CONFIG.roguelike.income);
-      else expect(app.state.tray.length).toBe(CONFIG.startingTowers);
+      expect([...wanted]).toEqual([]);
     }
+  });
+
+  it('the character and its checkpoint stay in the next stage and after Restart', () => {
+    const app = createApp();
+    app.unlocked.add('chuck');
+    chooseCharacter(app, 'chuck');
+    beginRun(app, 'CHUCK');
+    app.state.phase = 'stagecleared';
+    nextStage(app);
+    expect(app.state.character).toBe('chuck');
+    expect(count(app.state.map, TILE.CHECKPOINT)).toBe(1);
+    restartRun(app);
+    expect(app.state.character).toBe('chuck');
+    expect(count(app.state.map, TILE.CHECKPOINT)).toBe(1);
   });
 });
 
-describe('leaving a run with the Menu button', () => {
-  it('goes back to the main menu and drops the run', () => {
-    const app = createApp();
-    beginRun(app, MODE.ENDLESS, 'MENU6', 3);
+describe('unlocking Chuck Checkpoint', () => {
+  it('happens when a checkpoint card is taken, and lasts after leaving the run', () => {
+    const { app, card } = runOfferingCheckpoint();
+    expect(isUnlocked(app, 'chuck')).toBe(false); // being offered is not enough
+    expect(choosePick(app, card)).toBe(true);
     leaveRun(app);
-    expect(app.screen).toBe('menu');
-    expect(app.state).toBeNull();
+    expect(isUnlocked(app, 'chuck')).toBe(true);
+    expect(chooseCharacter(app, 'chuck')).toBe(true);
   });
 
-  it('works in the middle of a wave, and in roguelike mode too', () => {
-    for (const mode of [MODE.ENDLESS, MODE.ROGUELIKE]) {
-      const app = createApp();
-      beginRun(app, mode, 'MENU6', 3);
-      app.state.phase = 'enemy';
-      leaveRun(app);
-      expect(app.screen).toBe('menu');
-      expect(app.state).toBeNull();
+  it('is not saved: a new visit starts locked again', () => {
+    expect(isUnlocked(createApp(), 'chuck')).toBe(false);
+  });
+
+  it('a checkpoint card counts Chuck\'s own checkpoint', () => {
+    const app = createApp();
+    app.unlocked.add('chuck');
+    for (let i = 0; i < 2000; i++) {
+      chooseCharacter(app, 'chuck');
+      beginRun(app, 'CC' + i);
+      app.state.phase = 'stagecleared';
+      const card = offersFor(app.state).find((o) => o.kind === 'checkpoint');
+      if (!card) continue;
+      expect(card).toMatchObject({ from: 1, to: 2 });
+      choosePick(app, card);
+      expect(count(app.state.map, TILE.CHECKPOINT)).toBe(2);
+      return;
     }
+    throw new Error('no checkpoint card in any run');
+  });
+});
+
+describe('the menu', () => {
+  it('opens with no run, and Play starts one', () => {
+    const app = createApp();
+    expect(app.screen).toBe('menu');
+    expect(app.state).toBe(null);
+    beginRun(app, 'MENU1');
+    expect(app.screen).toBe('game');
+    expect(app.state.stage).toBe(1);
+    expect(app.state.map.spawns).toHaveLength(1);
   });
 
-  it('works after game over', () => {
+  it('Restart replays the same run from stage 1', () => {
     const app = createApp();
-    beginRun(app, MODE.ENDLESS, 'MENU6', 3);
-    app.state.phase = 'gameover';
+    beginRun(app, 'MENU2');
+    const first = app.state.map.tiles;
+    app.state.castleHp = 3;
+    app.state.wave = 4;
+    restartRun(app);
+    expect(app.state.map.tiles).toEqual(first);
+    expect(app.state.wave).toBe(1);
+    expect(app.state.castleHp).toBe(CONFIG.castleHp);
+  });
+
+  it('the Menu button drops the run', () => {
+    const app = createApp();
+    beginRun(app, 'MENU3');
     leaveRun(app);
     expect(app.screen).toBe('menu');
-  });
-
-  it('lets the player pick the other mode afterwards', () => {
-    const app = createApp();
-    beginRun(app, MODE.ENDLESS, 'MENU7', 3);
-    leaveRun(app);
-    beginRun(app, MODE.ROGUELIKE, 'MENU8', 3);
-    expect(app.screen).toBe('game');
-    expect(app.state.mode).toBe('roguelike');
+    expect(app.state).toBe(null);
   });
 });

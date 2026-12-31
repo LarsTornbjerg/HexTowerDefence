@@ -5,7 +5,7 @@ import { TILE, tileIndex, tileKind } from './grid.js';
 import { neighbors } from './hex.js';
 import { generateMap, withSpawnCount, withFarthestCastle } from './generator.js';
 import { computeFlowField } from './pathing.js';
-import { MODE, createApp, beginRun, restartRun, nextStage, startRun } from './run.js';
+import { createApp, beginRun, restartRun, nextStage, startRun } from './run.js';
 
 // The length of the way from the nearest spawn point to a castle on `tile`
 const nearestWay = (map, tile) => {
@@ -39,18 +39,16 @@ describe('the castle is as far from the spawn points as possible', () => {
     }
   });
 
-  it('in both modes, with the routes leading to it', () => {
-    for (const mode of [MODE.ROGUELIKE, MODE.ENDLESS]) {
-      const state = startRun(mode, 'CASTLE1', 3);
-      expect(state.map.castle).toEqual(withFarthestCastle(state.map).castle);
-      expect(tileKind(state.map, state.map.castle.col, state.map.castle.row)).toBe('castle');
-      for (const { route } of state.routes) expect(route.at(-1)).toEqual(state.map.castle);
-    }
+  it('has the routes leading to it in a run', () => {
+    const state = startRun('CASTLE1');
+    expect(state.map.castle).toEqual(withFarthestCastle(state.map).castle);
+    expect(tileKind(state.map, state.map.castle.col, state.map.castle.row)).toBe('castle');
+    for (const { route } of state.routes) expect(route.at(-1)).toEqual(state.map.castle);
   });
 
   it('also after Restart and on a new stage', () => {
     const app = createApp();
-    beginRun(app, MODE.ROGUELIKE, 'CASTLE2');
+    beginRun(app, 'CASTLE2');
     const first = app.state.map.castle;
     restartRun(app);
     expect(app.state.map.castle).toEqual(first);

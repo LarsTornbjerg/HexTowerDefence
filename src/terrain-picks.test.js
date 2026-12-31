@@ -1,17 +1,18 @@
-// Tests for the terrain picks (roguelike mode): the maps start with 1 buff, 1 water and 1 lava
+// Tests for the terrain picks: the pick cards change the buff, water and lava tiles
 // tile, the pick screen can add one more tile of each, and can make each terrain stronger.
 // Run them with:  npm test
 import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
 import { TILE, startTerrain, boostOf, buffRangeBonus, walkSeconds, lavaDamagePerSecond, tileDescription } from './grid.js';
 import { generateMap, validateMap } from './generator.js';
-import { createGameState, towerRange } from './towers.js';
+import { towerRange } from './towers.js';
+import { richState } from './testkit.js';
 import { startWave, step } from './combat.js';
 import {
   allowedTerrainOptions, allowedDamageOptions, applyTerrainPick, pickOffers, isOffered,
   isTerrainOption, describeTerrainOption,
 } from './picks.js';
-import { MODE, createApp, beginRun, choosePick, offersFor, restartRun, nextStage } from './run.js';
+import { createApp, beginRun, choosePick, offersFor, restartRun, nextStage } from './run.js';
 
 // How many tiles of one terrain a map has
 
@@ -22,7 +23,7 @@ function count(map, type) {
 // A roguelike run that has just cleared its stage (the last wave and the bonus wave are over)
 function clearedStage(seed) {
   const app = createApp();
-  beginRun(app, MODE.ROGUELIKE, seed, 3);
+  beginRun(app, seed);
   const state = app.state;
   state.wave = CONFIG.roguelike.stageWaves;
   state.wavesSurvived = state.wave - 1;
@@ -54,24 +55,15 @@ function playStages(seed, stages, chooser) {
 }
 
 describe('maps with an exact number of tiles', () => {
-  it('a roguelike run starts with exactly 1 buff, 1 water and 1 lava tile', () => {
-    expect(CONFIG.roguelike.startTiles).toEqual({ buff: 1, water: 1, lava: 1 });
-    for (let i = 0; i < 25; i++) {
-      const app = createApp();
-      beginRun(app, MODE.ROGUELIKE, 'TP' + i);
-      const map = app.state.map;
-      expect(count(map, TILE.BUFF)).toBe(1);
-      expect(count(map, TILE.WATER)).toBe(1);
-      expect(count(map, TILE.LAVA)).toBe(1);
+  it("a run starts with exactly its character's tiles", () => {
+    for (const [id, character] of Object.entries(CONFIG.characters)) {
+      for (let i = 0; i < 8; i++) {
+        const app = createApp();
+        app.character = id;
+        beginRun(app, 'TP' + i);
+        for (const tile of [TILE.BUFF, TILE.WATER, TILE.LAVA]) expect(count(app.state.map, tile)).toBe(character.tiles[tile]);
+      }
     }
-  });
-
-  it('endless mode keeps its random share of terrain, and no terrain strength', () => {
-    const app = createApp();
-    beginRun(app, MODE.ENDLESS, 'TPE', 3);
-    expect(app.state.map.terrain).toBeUndefined();
-    expect(count(app.state.map, TILE.WATER)).toBeGreaterThan(1);
-    expect(buffRangeBonus(app.state.map)).toBe(CONFIG.tower.buffRangeBonus);
   });
 
   it('works for any number from 1 up to the most allowed, and the map is still valid', () => {
@@ -102,9 +94,14 @@ describe('maps with an exact number of tiles', () => {
   });
 });
 
+// One buff, one water and one lava tile: every terrain card is possible
+function oneOfEach() {
+  return { ...startTerrain(), counts: { buff: 1, water: 1, lava: 1 } };
+}
+
 describe('the terrain options', () => {
   it('at the start there is "one more tile" and "stronger" for each of buff, water and lava', () => {
-    const options = allowedTerrainOptions(startTerrain());
+    const options = allowedTerrainOptions(oneOfEach());
     expect(options).toHaveLength(7); // the six below, and more rocks;
     expect(options).toContainEqual({ kind: 'tiles', terrain: 'water', from: 1, to: 2 });
     expect(options).toContainEqual({ kind: 'boost', terrain: 'lava', from: 0, to: 1 });
@@ -112,7 +109,7 @@ describe('the terrain options', () => {
   });
 
   it('a terrain at the most tiles, or at the highest strength, is no longer offered', () => {
-    const terrain = startTerrain();
+    const terrain = oneOfEach();
     terrain.counts.buff = CONFIG.roguelike.maxTiles;
     terrain.boost.lava = CONFIG.roguelike.maxBoost;
     const options = allowedTerrainOptions(terrain);
@@ -122,25 +119,25 @@ describe('the terrain options', () => {
   });
 
   it('taking one changes only that count or level, and never the terrain you gave', () => {
-    const terrain = startTerrain();
+    const terrain = oneOfEach();
     const more = applyTerrainPick(terrain, { kind: 'tiles', terrain: 'water', from: 1, to: 2 });
     expect(more.counts).toEqual({ buff: 1, water: 2, lava: 1 });
     expect(more.boost).toEqual({ buff: 0, water: 0, lava: 0 });
     const stronger = applyTerrainPick(more, { kind: 'boost', terrain: 'lava', from: 0, to: 1 });
     expect(stronger.counts).toEqual({ buff: 1, water: 2, lava: 1 });
     expect(stronger.boost).toEqual({ buff: 0, water: 0, lava: 1 });
-    expect(terrain).toEqual(startTerrain());
+    expect(terrain).toEqual(oneOfEach());
   });
 
   it('a card that is not about terrain leaves the terrain alone', () => {
-    expect(applyTerrainPick(startTerrain(), allowedDamageOptions(0)[0])).toEqual(startTerrain());
+    expect(applyTerrainPick(oneOfEach(), allowedDamageOptions(0)[0])).toEqual(oneOfEach());
   });
 
   it('they are mixed in with the other cards: 3 offers, both kinds show up', () => {
     let others = 0;
     let terrain = 0;
     for (let run = 0; run < 60; run++) {
-      const offers = pickOffers('MIX' + run, 1, startTerrain());
+      const offers = pickOffers('MIX' + run, 1, oneOfEach());
       expect(offers).toHaveLength(3);
       for (const o of offers) (isTerrainOption(o) ? terrain++ : others++);
     }
@@ -149,9 +146,9 @@ describe('the terrain options', () => {
   });
 
   it('is offered only when it is among the offers', () => {
-    const offers = pickOffers('OFF', 1, startTerrain());
+    const offers = pickOffers('OFF', 1, oneOfEach());
     expect(offers.every((o) => isOffered(offers, o))).toBe(true);
-    const notOffered = allowedTerrainOptions(startTerrain()).find((o) => !isOffered(offers, o));
+    const notOffered = allowedTerrainOptions(oneOfEach()).find((o) => !isOffered(offers, o));
     expect(notOffered).toBeDefined();
     expect(isOffered(offers, { kind: 'tiles', terrain: 'water', from: 1, to: 9 })).toBe(false);
   });
@@ -179,8 +176,8 @@ describe('taking a terrain pick in a run', () => {
     expect(choosePick(app, pick)).toBe(true);
     expect(app.state.stage).toBe(2);
     expect(app.state.unlocked).toEqual(['arrow']);
-    const wanted = { buff: 1, water: 1, lava: 1 };
-    wanted[pick.terrain] = 2;
+    const wanted = { buff: 0, water: 0, lava: 3 };
+    wanted[pick.terrain] += 1;
     for (const id of ['buff', 'water', 'lava']) expect(count(app.state.map, id)).toBe(wanted[id]);
     expect(app.state.map.terrain.counts).toEqual(wanted);
   });
@@ -194,7 +191,7 @@ describe('taking a terrain pick in a run', () => {
     }
     expect(pick).toBeTruthy();
     expect(choosePick(app, pick)).toBe(true);
-    expect(app.state.map.terrain.counts).toEqual({ buff: 1, water: 1, lava: 1 });
+    expect(app.state.map.terrain.counts).toEqual({ buff: 0, water: 0, lava: 3 });
     expect(boostOf(app.state.map, pick.terrain)).toBe(1);
     for (const id of ['buff', 'water', 'lava']) if (id !== pick.terrain) expect(boostOf(app.state.map, id)).toBe(0);
   });
@@ -205,7 +202,7 @@ describe('taking a terrain pick in a run', () => {
     for (let i = 0; i < 6; i++) {
       const app = playStages('ADD' + i, 4, (offers) => tilePick(offers) || offers[0]);
       const t = app.state.map.terrain;
-      const taken = Object.values(t.counts).reduce((a, b) => a + b, 0) - 3 + Object.values(t.boost).reduce((a, b) => a + b, 0);
+      const taken = Object.values(t.counts).reduce((a, b) => a + b, 0) - 3 +  Object.values(t.boost).reduce((a, b) => a + b, 0);
       best = Math.max(best, taken);
       // every tile on the map is what the run asks for
       for (const id of ['buff', 'water', 'lava']) expect(count(app.state.map, id)).toBe(t.counts[id]);
@@ -213,13 +210,13 @@ describe('taking a terrain pick in a run', () => {
     expect(best).toBeGreaterThanOrEqual(3);
   });
 
-  it('Restart goes back to 1 buff, 1 water, 1 lava and no strength', () => {
+  it("Restart goes back to the character's tiles and no strength", () => {
     const app = clearedStage('RST1');
     const pick = offersFor(app.state).find(isTerrainOption);
     if (pick) choosePick(app, pick);
     restartRun(app);
     expect(app.state.map.terrain).toEqual(startTerrain());
-    expect(count(app.state.map, TILE.WATER)).toBe(1);
+    expect(count(app.state.map, TILE.LAVA)).toBe(3);
   });
 
   it('the same run and the same picks always give the same maps', () => {
@@ -243,7 +240,7 @@ function makeState(boost, change) {
     spawns: [{ col: 3, row: 0 }],
     terrain: { counts: { buff: 1, water: 1, lava: 1 }, boost: { buff: 0, water: 0, lava: 0, ...boost } },
   };
-  return createGameState(map);
+  return richState(map);
 }
 
 function run(state, seconds) {
@@ -277,7 +274,8 @@ describe('what the strength levels do', () => {
   it('lava hurts more', () => {
     const damage = (boost) => {
       const state = makeState(boost, (t) => t[2].fill(TILE.LAVA)); // the route cannot go around
-      state.wave = 8; // a Grunt with enough health to survive 36 damage
+      state.stage = 10;
+      state.wave = 4; // a Grunt with enough health to survive 36 damage
       startWave(state);
       run(state, 5);
       const grunt = state.enemies[0];
@@ -320,7 +318,7 @@ describe('the "more rocks" pick', () => {
   const rocksOption = (terrain) => allowedTerrainOptions(terrain).find((o) => o.kind === 'rocks');
 
   it('adds 3 rocks each time, up to 9 extra', () => {
-    let terrain = startTerrain();
+    let terrain = oneOfEach();
     for (const extra of [3, 6, 9]) {
       terrain = applyTerrainPick(terrain, rocksOption(terrain));
       expect(terrain.rocks).toBe(extra);
@@ -332,9 +330,9 @@ describe('the "more rocks" pick', () => {
     for (const extra of [3, 6, 9]) {
       for (let i = 0; i < 10; i++) {
         const app = createApp();
-        beginRun(app, MODE.ROGUELIKE, 'ROCKS' + i);
+        beginRun(app, 'ROCKS' + i);
         app.state.phase = 'stagecleared';
-        nextStage(app, { ...startTerrain(), rocks: extra });
+        nextStage(app, { ...oneOfEach(), rocks: extra });
         const count = app.state.map.tiles.flat().filter((t) => t === 'rock').length;
         expect(count).toBeGreaterThanOrEqual(12 + extra);
         expect(count).toBeLessThanOrEqual(14 + extra);

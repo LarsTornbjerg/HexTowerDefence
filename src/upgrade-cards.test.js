@@ -7,13 +7,13 @@ import {
   allowedDamageOptions, allowedCheckpointOptions, damageBonusFactor,
 } from './picks.js';
 import { tileIndex } from './grid.js';
-import { MODE, createApp, beginRun, choosePick, offersFor, restartRun, nextStage } from './run.js';
+import { createApp, beginRun, choosePick, offersFor, restartRun, nextStage } from './run.js';
 
 // A roguelike run whose stage counts as cleared, with an offer of this kind on the pick screen
 function offering(kind) {
   for (let i = 0; i < 300; i++) {
     const app = createApp();
-    beginRun(app, MODE.ROGUELIKE, 'UP' + i);
+    beginRun(app, 'UP' + i);
     app.state.phase = 'stagecleared';
     const card = offersFor(app.state).find((o) => o.kind === kind && !o.rare);
     if (card) return { app, card };
@@ -24,7 +24,7 @@ function offering(kind) {
 // The damage the first shot of one Arrow tower does in the first wave
 function firstShot(damagePicks) {
   const app = createApp();
-  beginRun(app, MODE.ROGUELIKE, 'DMG');
+  beginRun(app, 'DMG');
   const state = app.state;
   state.damagePicks = damagePicks;
   startWave(state);
@@ -90,7 +90,7 @@ describe('the checkpoint card', () => {
 
   it('works with the most checkpoints', () => {
     const app = createApp();
-    beginRun(app, MODE.ROGUELIKE, 'CPMAX');
+    beginRun(app, 'CPMAX');
     for (let i = 0; i < 10; i++) {
       app.state.extraCheckpoints = CONFIG.roguelike.maxExtraCheckpoints;
       app.state.phase = 'stagecleared';

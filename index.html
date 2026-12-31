@@ -12,29 +12,27 @@
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
-    <!-- The main menu (GDD: Main menu). It covers the game until a button is pressed.
-         Play = roguelike mode, Endless = endless mode. main.js shows and hides it. -->
+    <!-- The main menu (GDD: Main menu). It covers the game until Play is pressed. main.js puts one
+         card per character in #characters, and shows and hides the menu. -->
     <div id="menu">
       <div id="menu-title">A Mazing<br />Tower Defence</div>
+      <div id="characters" aria-label="Choose a character"></div>
       <button id="play-button" class="menu-button" type="button">Play</button>
-      <button id="endless-button" class="menu-button" type="button">Endless</button>
     </div>
 
-    <!-- Top bar. First line: the plain-text HUD (GDD: wave number, castle HP, towers in stock).
-         Second line: the seed and two debug buttons. -->
+    <!-- Top bar. First line: the plain-text HUD (GDD: wave number, castle HP).
+         Second line: the seed and the debug buttons. -->
     <div id="toolbar">
       <div id="hud">
         <span id="hud-wave">Wave 1</span>
         <span id="hud-hp">Castle 20/20</span>
-        <span id="hud-towers">Towers 4</span>
       </div>
       <div id="toolbar-row">
         <button id="menu-button" type="button">Menu</button>
         <span id="seed-label">Seed: -</span>
         <!-- Shows the current game speed; tapping it switches between 2x and 1x -->
         <button id="speed-button" type="button">Speed: 2&times;</button>
-        <button id="spawns-button" type="button">Spawns: 3</button>
-        <!-- Debug, roguelike mode: the order in which enemies visit the checkpoints -->
+        <!-- Debug: the order in which enemies visit the checkpoints -->
         <button id="order-button" type="button">Order: short</button>
         <button id="new-map-button" type="button">New map</button>
       </div>
@@ -50,12 +48,11 @@
         <div id="game-over-box">
           <div id="game-over-title">Game over</div>
           <div id="game-over-score">Waves survived: 0</div>
-          <!-- Roguelike mode only -->
-          <div id="game-over-stages" hidden>Stages cleared: 0</div>
+          <div id="game-over-stages">Stages cleared: 0</div>
           <button id="restart-button" type="button">Restart</button>
         </div>
       </div>
-      <!-- Roguelike mode: the pick screen, shown when the last wave of a stage is over (GDD: Tower
+      <!-- The pick screen, shown when the last wave of a stage is over (GDD: Tower
            draw upgrades). main.js fills #pick-options with one card per option, #tower-list
            with the unlocked towers and #terrain-list with the buff, water and lava tiles of the later maps. Tapping a card takes that option and starts the next stage. -->
       <div id="stage-cleared" hidden>
@@ -77,23 +74,23 @@
          anywhere on this bar puts it back in the tray. -->
     <div id="bottom-bar">
       <div id="bottom-row">
-        <!-- Roguelike mode: the gold and the income, next to the shop -->
-        <div id="gold-panel" hidden>
+        <!-- The gold and the income, next to the shop -->
+        <div id="gold-panel">
           <div id="gold-amount"><span class="coin"></span><span id="gold-value">15</span></div>
           <div id="gold-income">+15 / wave</div>
         </div>
-        <!-- The tray: main.js puts one tile in here for every tower in stock (Endless), or for
-             every tower that can be bought, with its price (roguelike) -->
-        <div id="tray" aria-label="Towers in stock"></div>
+        <!-- The tray (shop): main.js puts one tile in here for every tower that can be bought, with
+             its price -->
+        <div id="tray" aria-label="Tower shop"></div>
         <!-- "Start" (build phase only; hidden during a wave) -->
         <button id="action-button" type="button">Start</button>
-        <!-- Bonus wave (roguelike mode): progress towards the next pick. It lies over the locked tray. -->
+        <!-- Bonus wave: progress towards the next pick. It lies over the locked tray. -->
         <div id="bonus-bar" hidden>
           <div id="bonus-fill"></div>
           <span id="bonus-text"></span>
         </div>
       </div>
-      <div id="tray-hint">Drag a tower onto the map. Drag it back here to take it off.</div>
+      <div id="tray-hint">Drag a tower onto the map. Drag it back here to sell it.</div>
     </div>
 
     <script type="module" src="./src/main.js"></script>

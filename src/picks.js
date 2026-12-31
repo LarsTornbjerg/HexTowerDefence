@@ -1,4 +1,4 @@
-// picks.js - the picks after a stage in roguelike mode (GDD: Tower draw upgrades).
+// picks.js - the picks after a stage (GDD: Tower draw upgrades).
 // Nothing here draws anything or touches the page, so it can be tested on its own.
 //
 // After every stage the player picks one of the offered cards (or more than one pick, see picksFor).
@@ -72,8 +72,8 @@ export function applyTerrainPick(terrain, option) {
 }
 
 // The terrain options that are allowed with this terrain: one more tile of each terrain that is
-// below the most tiles allowed, one level stronger for each terrain below the highest level, and
-// more rocks while that is allowed.
+// below the most tiles allowed (also one the map has none of yet), one level stronger for each
+// terrain the map has that is below the highest level, and more rocks while that is allowed.
 export function allowedTerrainOptions(terrain) {
   const r = CONFIG.roguelike;
   const options = [];
@@ -83,7 +83,8 @@ export function allowedTerrainOptions(terrain) {
   }
   for (const id of PICK_TERRAINS) {
     const level = terrain.boost[id];
-    if (level < r.maxBoost) options.push({ kind: 'boost', terrain: id, from: level, to: level + 1 });
+    // A stronger tile is only worth a card when the map has such a tile
+    if (terrain.counts[id] > 0 && level < r.maxBoost) options.push({ kind: 'boost', terrain: id, from: level, to: level + 1 });
   }
   const rocks = terrain.rocks || 0;
   if (rocks < r.maxExtraRocks) options.push({ kind: 'rocks', terrain: 'rock', from: rocks, to: rocks + r.rockStep });
@@ -115,10 +116,11 @@ export function damageBonusFactor(picks) {
   return 1 + (picks * CONFIG.roguelike.damageStep) / 100;
 }
 
-// The checkpoint option, if another one is allowed: `extra` = the checkpoints picked so far.
-export function allowedCheckpointOptions(extra) {
+// The checkpoint option, if another one is allowed: `extra` = the checkpoints picked so far,
+// `base` = the checkpoints every map has without picks (the character's).
+export function allowedCheckpointOptions(extra, base = 0) {
   if (extra >= CONFIG.roguelike.maxExtraCheckpoints) return [];
-  const from = CONFIG.enemyAbilities.checkpoint.atStart + extra;
+  const from = base + extra;
   return [{ kind: 'checkpoint', from, to: from + 1 }];
 }
 
@@ -203,7 +205,7 @@ function draw(options, seed, count) {
 // different ones. With a chance of `rareChance` they come from the rare bucket, otherwise from the
 // normal one. The same run, stage and picks always give the same cards (so Restart replays them),
 // and there is no skip or reroll.
-// `run` = { unlocked, incomePicks, damagePicks, extraCheckpoints, pick }: what was taken before, and
+// `run` = { unlocked, incomePicks, damagePicks, extraCheckpoints, baseCheckpoints, pick }: what was taken before, and
 // `pick` (0 = the first pick of the stage, 1 = the second ...) gives each pick its own cards.
 export function pickOffers(runSeed, stage, terrain, run = {}) {
   const { offers, rareChance, startTowers } = CONFIG.roguelike;
@@ -214,7 +216,7 @@ export function pickOffers(runSeed, stage, terrain, run = {}) {
   ];
   const rare = [
     ...lockedTypes(run.unlocked || startTowers).map((type) => ({ kind: 'unlock', type })),
-    ...allowedCheckpointOptions(run.extraCheckpoints || 0),
+    ...allowedCheckpointOptions(run.extraCheckpoints || 0, run.baseCheckpoints || 0),
     ...doubleOptions(normal),
   ];
   const seed = runSeed + '#picks#' + stage + (run.pick > 0 ? '#' + run.pick : '');

@@ -118,7 +118,7 @@ export function createController({ canvas, trayEl, bottomBarEl, getState, getLay
     if (text) ui.showMessage(text);
     else if (overTray && fromTile && state.gold !== null) ui.showMessage('Sell for ' + typeOf(type).cost + ' gold', true);
     else if (check && check.upgrade) ui.showMessage('Upgrade to level ' + upgradedLevel(state, target, fromTile), true);
-    else if (trayRefused) ui.showMessage(state.gold !== null ? "Upgraded towers can't be sold" : "Upgraded towers can't go back in the tray");
+    else if (trayRefused) ui.showMessage("Upgraded towers can't be sold");
     else ui.hideMessage();
     ui.refresh();
   }

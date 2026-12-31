@@ -1,4 +1,4 @@
-// Tests for the enemy abilities (roguelike mode): burnt tiles, a new spawn point and speed tiles.
+// Tests for the enemy abilities: burnt tiles, a new spawn point and speed tiles.
 // Run them with:  npm test
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { CONFIG } from './config.js';
@@ -6,7 +6,7 @@ import { TILE, tileIndex, tileKind, tileDescription, isBuildableTerrain } from '
 import { distance, neighbors } from './hex.js';
 import { boostedCost, findRoutes } from './pathing.js';
 import { makeRng } from './rng.js';
-import { MODE, startRun } from './run.js';
+import { startRun } from './run.js';
 import { checkPlacement, placeTower, refreshRoutes } from './towers.js';
 import { startWave, step, advance } from './combat.js';
 import { useEnemyAbility, usableAbilities } from './abilities.js';
@@ -28,7 +28,7 @@ afterEach(() => {
 // A roguelike stage 1 in the build phase, where only `ability` can be used.
 function stageWith(ability, seed = 'AB1') {
   CONFIG.enemyAbilities.pool = [ability];
-  return startRun(MODE.ROGUELIKE, seed);
+  return startRun(seed);
 }
 
 // Every tile of one terrain type, as "col,row" strings
@@ -399,7 +399,7 @@ describe('spawn', () => {
 
   it('is left out of the draw when there is no room, and the others are used', () => {
     CONFIG.enemyAbilities.pool = ['spawn', 'burn'];
-    const state = startRun(MODE.ROGUELIKE, 'AB1');
+    const state = startRun('AB1');
     // Open spawn points until there is no room
     CONFIG.enemyAbilities.pool = ['spawn'];
     let guard = 0;
@@ -429,7 +429,7 @@ describe('spawn', () => {
 describe('when the enemy uses an ability', () => {
   it('after every wave of a roguelike stage except the boss wave', () => {
     CONFIG.enemyAbilities.pool = ['burn'];
-    const state = startRun(MODE.ROGUELIKE, 'AB1');
+    const state = startRun('AB1');
     playWave(state);
     expect(state.wave).toBe(2);
     expect(state.lastAbility).toMatchObject({ id: 'burn', wave: 2 });
@@ -444,17 +444,9 @@ describe('when the enemy uses an ability', () => {
     expect(state.lastAbility.text).toContain('burnt 5');
   });
 
-  it('not in endless mode', () => {
-    const state = startRun(MODE.ENDLESS, 'AB1', 1);
-    playWave(state);
-    expect(state.lastAbility).toBeNull();
-    expect(tilesOf(state, TILE.BURNT)).toHaveLength(0);
-    expect(tilesOf(state, TILE.SPEED)).toHaveLength(0);
-  });
-
   it('is the same for the same seed, and picks from the whole pool over a stage', () => {
     const play = (seed) => {
-      const state = startRun(MODE.ROGUELIKE, seed);
+      const state = startRun(seed);
       const used = [];
       for (let i = 0; i < 4; i++) {
         playWave(state);
@@ -466,7 +458,7 @@ describe('when the enemy uses an ability', () => {
     // Over many seeds all three abilities show up
     const seen = new Set();
     for (const seed of ['AB1', 'AB2', 'AB3', 'AB4', 'AB5', 'AB6', 'AB7', 'AB8']) {
-      const state = startRun(MODE.ROGUELIKE, seed);
+      const state = startRun(seed);
       playWave(state);
       seen.add(state.lastAbility.id);
     }
@@ -475,7 +467,7 @@ describe('when the enemy uses an ability', () => {
 
   it('the boss wave ends the stage without a new ability', () => {
     CONFIG.enemyAbilities.pool = ['burn'];
-    const state = startRun(MODE.ROGUELIKE, 'AB1');
+    const state = startRun('AB1');
     state.wave = CONFIG.roguelike.stageWaves; // the boss wave
     state.wavesSurvived = state.wave - 1;
     playWave(state); // the boss wave and the bonus wave after it
@@ -485,10 +477,10 @@ describe('when the enemy uses an ability', () => {
 
   it('the next stage starts on a clean map', () => {
     CONFIG.enemyAbilities.pool = ['burn'];
-    const state = startRun(MODE.ROGUELIKE, 'AB1');
+    const state = startRun('AB1');
     playWave(state);
     expect(tilesOf(state, TILE.BURNT).length).toBeGreaterThan(0);
-    const fresh = startRun(MODE.ROGUELIKE, 'AB1');
+    const fresh = startRun('AB1');
     expect(tilesOf(fresh, TILE.BURNT)).toHaveLength(0);
     expect(fresh.lastAbility).toBeNull();
   });
