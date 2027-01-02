@@ -544,6 +544,12 @@ canvas {
   border-color: #ffd21f;
 }
 
+/* A legendary card has a glowing purple edge */
+.pick-card.legendary {
+  border-color: #d58bff;
+  box-shadow: 0 0 12px #b04cff;
+}
+
 .pick-card:active {
   background: #35425a;
 }

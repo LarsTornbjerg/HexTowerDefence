@@ -28,9 +28,10 @@ export function drawCastle(ctx, x, y, size) {
 
 // A spawn portal: an upright oval gate with a swirl in it. `active` = it sends Grunts this wave
 // (bright, with a glow); otherwise it is small and dim.
-export function drawPortal(ctx, x, y, size, active) {
+// `booster` = the booster boss comes out of it (green instead of red).
+export function drawPortal(ctx, x, y, size, active, booster = false) {
   const colors = CONFIG.colors;
-  const color = active ? colors.spawn : colors.spawnIdle;
+  const color = booster ? colors.boosterPortal : active ? colors.spawn : colors.spawnIdle;
   const rx = size * (active ? 0.5 : 0.4);
   const ry = size * (active ? 0.68 : 0.54);
   const oval = (grow) => {
@@ -38,7 +39,7 @@ export function drawPortal(ctx, x, y, size, active) {
     ctx.ellipse(x, y, rx + grow, ry + grow, 0, 0, Math.PI * 2);
   };
 
-  if (active) {
+  if (active && !booster) {
     oval(size * 0.16);
     ctx.fillStyle = colors.spawnGlow;
     ctx.fill();

@@ -169,6 +169,15 @@ function buildCandidate(seed, attempt, counts = null) {
     return true;
   }
 
+  // Is every rock, water and lava tile at least `apart` tiles from `tile`?
+  function farFromHazards(tile, apart) {
+    return apart <= 1 || everyTile.every((t) => {
+      const type = tiles[t.row][t.col];
+      const hazard = type === TILE.ROCK || type === TILE.WATER || type === TILE.LAVA;
+      return !hazard || distance(tile.col, tile.row, t.col, t.row) >= apart;
+    });
+  }
+
   // Place ONE cluster of `size` tiles. The first tile is picked from `startOptions`
   // (any free tile if that is null), the others grow outwards from it.
   function placeCluster(type, size, startOptions) {
@@ -217,16 +226,22 @@ function buildCandidate(seed, attempt, counts = null) {
       : planClusterSizes(total, ...settings.clusterSize[type], rng);
     for (const size of sizes) {
       const onTheLine = lineTiles && rng.next() < settings.lineBias;
-      // Buff tiles mostly keep off the edge of the map
-      const inner = type === TILE.BUFF && rng.next() >= settings.buffEdgeChance
-        ? (startOptions || everyTile).filter((t) => !isEdge(t))
-        : null;
-      let placed = placeCluster(type, size, inner || (onTheLine ? lineTiles : startOptions));
-      // No room away from the edge: anywhere it is allowed
-      if (!placed && inner) placed = placeCluster(type, size, startOptions);
-      // If the line was too crowded, try again anywhere
-      if (!placed && onTheLine) placed = placeCluster(type, size, startOptions);
-      if (!placed) return false;
+      // Special tiles mostly keep off the edge of the map
+      const offEdge = rng.next() >= settings.edgeChance;
+      const wanted = (t) => !offEdge || !isEdge(t);
+      const anywhere = startOptions || everyTile;
+      // Rock, water and lava also keep their distance from each other (buff tiles do not: they
+      // are placed close to the route)
+      const spacing = type === TILE.BUFF ? 0 : settings.spacing;
+      // The places to try, the best ones first. Each later list asks for less.
+      const tries = [];
+      for (let apart = spacing; apart >= 0; apart--) {
+        const roomy = (t) => wanted(t) && farFromHazards(t, apart);
+        if (onTheLine) tries.push(lineTiles.filter(roomy));
+        tries.push(anywhere.filter(roomy));
+      }
+      tries.push(anywhere);
+      if (!tries.some((options) => placeCluster(type, size, options))) return false;
     }
     return true;
   }

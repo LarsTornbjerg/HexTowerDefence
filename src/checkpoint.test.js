@@ -160,7 +160,7 @@ describe('the checkpoint ability', () => {
     expect(usableAbilities(full)).toEqual([]);
   });
 
-  it('every enemy walks over all checkpoints: Grunts, bosses and bonus enemies', () => {
+  it('every enemy walks over all checkpoints: Grunts and bonus enemies', () => {
     for (const order of ['shortest', 'fixed']) {
       CONFIG.enemyAbilities.checkpoint.order = order;
       const state = startRun('CP3');
@@ -171,7 +171,6 @@ describe('the checkpoint ability', () => {
         for (const tiles of walked.values()) for (const p of points) expect(tiles.has(p)).toBe(true);
         if (wave === CONFIG.roguelike.stageWaves) {
           expect(points).toHaveLength(4);
-          expect([...walked.keys()].some((k) => k.startsWith('boss'))).toBe(true);
           expect([...walked.keys()].some((k) => k.startsWith('bonus'))).toBe(true);
         }
       }

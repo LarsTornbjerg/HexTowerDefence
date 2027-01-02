@@ -2,11 +2,12 @@
 // Nothing here draws anything or touches the page, so it can be tested on its own.
 //
 // After every stage the player picks one of the offered cards (or more than one pick, see picksFor).
-// The cards come from two buckets: now and then (CONFIG.roguelike.rareChance) the offer is a rare
-// one. The rare cards are a new tower type that can be bought from now on,
+// The cards come from three buckets: very rarely (CONFIG.roguelike.legendaryChance) the offer is a
+// legendary one (normal cards going `legendarySteps` steps, marked `legendary: true`), now and then
+// (rareChance) a rare one. The rare cards are a new tower type that can be bought from now on,
 //     { kind: 'unlock', type: 'mortar' }
-// and one more checkpoint. The bucket also holds a double version of every normal card (marked
-// `rare: true`): the same kind of card, going two steps from `from` to `to`.
+// and one more checkpoint. The bucket also holds a double version of the tiles, income and damage
+// cards (marked `rare: true`): the same kind of card, going two steps from `from` to `to`.
 //
 // Terrain options change the maps of the later stages:
 //   { kind: 'tiles', terrain: 'water', from: 1, to: 2 }   one more water tile on every later map
@@ -33,22 +34,42 @@ export function isTerrainOption(option) {
   return option.kind === 'tiles' || option.kind === 'boost' || option.kind === 'rocks';
 }
 
+// Is this a card from the legendary bucket?
+export function isLegendaryOption(option) {
+  return Boolean(option.legendary);
+}
+
 // Is this a card from the rare bucket?
 export function isRareOption(option) {
   return Boolean(option.rare) || option.kind === 'unlock' || option.kind === 'checkpoint';
 }
 
-// The double version of each normal card, for the rare bucket: two steps at once. A card is left
-// out when both steps do not fit under the limit of its kind.
-export function doubleOptions(normal) {
-  const { maxTiles, maxBoost, maxExtraRocks, income, incomeStep, maxIncomePicks } = CONFIG.roguelike;
-  const limit = {
-    tiles: maxTiles, boost: maxBoost, rocks: maxExtraRocks,
-    income: income + maxIncomePicks * incomeStep, damage: Infinity,
-  };
+// The highest value `to` may reach for a card. Income, tower damage and stronger lava have no limit.
+function limitOf(option) {
+  const { maxTiles, maxBoost, maxExtraRocks } = CONFIG.roguelike;
+  if (option.kind === 'tiles') return maxTiles;
+  if (option.kind === 'boost') return option.terrain === 'lava' ? Infinity : maxBoost;
+  if (option.kind === 'rocks') return maxExtraRocks;
+  return Infinity;
+}
+
+// Each card of `normal` going `steps` steps at once. A card is left out when not all of the steps
+// fit under the limit of its kind.
+function multiplied(normal, steps) {
   return normal
-    .map((o) => ({ ...o, to: o.to + (o.to - o.from), rare: true }))
-    .filter((o) => o.to <= limit[o.kind]);
+    .map((o) => ({ ...o, to: o.from + (o.to - o.from) * steps }))
+    .filter((o) => o.to <= limitOf(o));
+}
+
+// The double cards of the rare bucket: tiles, income and tower damage only.
+export function doubleOptions(normal) {
+  const kinds = ['tiles', 'income', 'damage'];
+  return multiplied(normal.filter((o) => kinds.includes(o.kind)), 2).map((o) => ({ ...o, rare: true }));
+}
+
+// The legendary cards: any normal card, CONFIG.roguelike.legendarySteps steps at once.
+export function legendaryOptions(normal) {
+  return multiplied(normal, CONFIG.roguelike.legendarySteps).map((o) => ({ ...o, legendary: true }));
 }
 
 // The tower types that can still be unlocked.
@@ -84,24 +105,23 @@ export function allowedTerrainOptions(terrain) {
   for (const id of PICK_TERRAINS) {
     const level = terrain.boost[id];
     // A stronger tile is only worth a card when the map has such a tile
-    if (terrain.counts[id] > 0 && level < r.maxBoost) options.push({ kind: 'boost', terrain: id, from: level, to: level + 1 });
+    if (terrain.counts[id] > 0 && (id === 'lava' || level < r.maxBoost)) options.push({ kind: 'boost', terrain: id, from: level, to: level + 1 });
   }
   const rocks = terrain.rocks || 0;
   if (rocks < r.maxExtraRocks) options.push({ kind: 'rocks', terrain: 'rock', from: rocks, to: rocks + r.rockStep });
   return options;
 }
 
-// The income option, if it can be taken again: `picks` = how often it was taken so far.
+// The income option (no limit): `picks` = how often it was taken so far.
 export function allowedIncomeOptions(picks) {
-  const { income, incomeStep, maxIncomePicks } = CONFIG.roguelike;
-  if (picks >= maxIncomePicks) return [];
+  const { income, incomeStep } = CONFIG.roguelike;
   const from = income + picks * incomeStep;
   return [{ kind: 'income', from, to: from + incomeStep }];
 }
 
 // The number of income picks after taking `option` (unchanged for any other option).
 export function applyIncomePick(picks, option) {
-  // A double card counts as two picks
+  // A double card counts as two picks, a legendary one as five
   return option.kind === 'income' ? picks + (option.to - option.from) / CONFIG.roguelike.incomeStep : picks;
 }
 
@@ -202,13 +222,13 @@ function draw(options, seed, count) {
 }
 
 // The cards offered after stage `stage` of the run with seed `runSeed`: `CONFIG.roguelike.offers`
-// different ones. With a chance of `rareChance` they come from the rare bucket, otherwise from the
-// normal one. The same run, stage and picks always give the same cards (so Restart replays them),
+// different ones. With a chance of `legendaryChance` they come from the legendary bucket, with a
+// chance of `rareChance` from the rare one, otherwise from the normal one. The same run, stage and picks always give the same cards (so Restart replays them),
 // and there is no skip or reroll.
 // `run` = { unlocked, incomePicks, damagePicks, extraCheckpoints, baseCheckpoints, pick }: what was taken before, and
 // `pick` (0 = the first pick of the stage, 1 = the second ...) gives each pick its own cards.
 export function pickOffers(runSeed, stage, terrain, run = {}) {
-  const { offers, rareChance, startTowers } = CONFIG.roguelike;
+  const { offers, rareChance, legendaryChance, startTowers } = CONFIG.roguelike;
   const normal = [
     ...allowedTerrainOptions(terrain),
     ...allowedIncomeOptions(run.incomePicks || 0),
@@ -220,9 +240,11 @@ export function pickOffers(runSeed, stage, terrain, run = {}) {
     ...doubleOptions(normal),
   ];
   const seed = runSeed + '#picks#' + stage + (run.pick > 0 ? '#' + run.pick : '');
-  const isRare = makeRng(seed + '#rare').next() < rareChance;
-  const cards = isRare ? draw(rare, seed + '#rarecards', offers) : [];
-  // Normal cards: all of them, or the spots the rare bucket could not fill
+  const roll = makeRng(seed + '#rare').next();
+  let cards = [];
+  if (roll < legendaryChance) cards = draw(legendaryOptions(normal), seed + '#legendarycards', offers);
+  else if (roll < legendaryChance + rareChance) cards = draw(rare, seed + '#rarecards', offers);
+  // Normal cards: all of them, or the spots the other bucket could not fill
   return [...cards, ...draw(normal, seed, offers - cards.length)];
 }
 

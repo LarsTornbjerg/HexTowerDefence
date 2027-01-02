@@ -412,17 +412,14 @@ describe('spawn', () => {
     expect(useEnemyAbility(state).id).toBe('burn');
   });
 
-  it('the new spawn point attacks in the next wave, and the Grunts are shared out evenly', () => {
+  it('the new spawn point is for the booster: quiet before wave 16, and the Grunts still come from the first', () => {
     const state = stageWith('spawn');
     playWave(state); // wave 1: the enemy uses its ability when it ends
     expect(state.lastAbility.id).toBe('spawn');
     expect(state.map.spawns).toHaveLength(2);
-    expect(state.activeSpawns).toEqual([0, 1]);
+    expect(state.activeSpawns).toEqual([0]);
     startWave(state);
-    expect(state.spawners).toHaveLength(2);
-    const [a, b] = state.spawners.map((s) => s.remaining);
-    expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
-    expect(a + b).toBeGreaterThan(0);
+    expect(state.spawners.map((s) => s.remaining)).toEqual([18]);
   });
 });
 

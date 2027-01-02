@@ -67,7 +67,7 @@ export function createGameState(map, carry = {}) {
     wave,
     bonus: false, // true while the bonus wave (which starts by itself after a boss wave) is running
     bonusDamage: 0, // the damage the towers dealt to the bonus enemy in the latest bonus wave
-    activeSpawns: pickAllSpawns(map),
+    activeSpawns: pickAllSpawns(map, wave),
     wavesSurvived: carry.wavesSurvived ?? 0,
     castleHp: carry.castleHp ?? CONFIG.castleHp,
     speed: 1,

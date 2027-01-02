@@ -6,7 +6,7 @@ import { TILE, tileIndex } from './grid.js';
 import { createGameState, placeTower, moveTower, removeTower, towerRange } from './towers.js';
 import { richState } from './testkit.js';
 import { startWave, step } from './combat.js';
-import { tilesAround, damageMultiplier, slowAt } from './effects.js';
+import { tilesAround, speedMultiplier, slowAt } from './effects.js';
 import { typeIds } from './towertypes.js';
 import { distance } from './hex.js';
 
@@ -91,8 +91,8 @@ describe('range and aura tiles', () => {
       t[8][2] = TILE.BUFF;
     });
     build(state, 'buffing', 2, 5); // on a buff tile: reaches 2 tiles
-    expect(damageMultiplier(state, { col: 3, row: 7 })).toBe(1.25); // 2 tiles away
-    expect(damageMultiplier(state, { col: 3, row: 8 })).toBe(1); // 3 tiles away
+    expect(speedMultiplier(state, { col: 3, row: 7 })).toBe(2); // 2 tiles away
+    expect(speedMultiplier(state, { col: 3, row: 8 })).toBe(1); // 3 tiles away
     build(state, 'frost', 4, 5); // on a buff tile: reaches 3 tiles
     expect(slowAt(state, { col: 4, row: 8 })).toBe(0.4); // 3 tiles away
     expect(slowAt(state, { col: 4, row: 9 })).toBe(0); // 4 tiles away
@@ -134,39 +134,50 @@ describe('the Mortar', () => {
 });
 
 describe('the Buffing tower', () => {
-  it('makes Arrow shots 25% stronger on the 6 tiles around it', () => {
+  it('makes an Arrow next to it shoot twice as often, with the same damage', () => {
     const state = makeState();
     build(state, 'arrow', 3, 5);
     build(state, 'buffing', 3, 4);
     startEmptyWave(state);
     const grunt = gruntAt(state, 6);
     step(state, CONFIG.tick);
-    expect(grunt.hp).toBeCloseTo(1000 - 12.5, 5);
+    expect(grunt.hp).toBeCloseTo(1000 - 10, 5);
+    run(state, 0.55); // a second shot after half a second
+    expect(grunt.hp).toBeCloseTo(1000 - 20, 5);
   });
 
   it('does nothing for a tower further away, and not for the Buffing tower itself', () => {
     const state = makeState();
     build(state, 'buffing', 3, 4);
-    expect(damageMultiplier(state, { col: 3, row: 5 })).toBe(1.25);
-    expect(damageMultiplier(state, { col: 3, row: 6 })).toBe(1); // 2 tiles away
-    expect(damageMultiplier(state, { col: 3, row: 4 })).toBe(1); // itself
+    expect(speedMultiplier(state, { col: 3, row: 5 })).toBe(2);
+    expect(speedMultiplier(state, { col: 3, row: 6 })).toBe(1); // 2 tiles away
+    expect(speedMultiplier(state, { col: 3, row: 4 })).toBe(1); // itself
   });
 
-  it('does not stack: two Buffing towers still give +25%', () => {
+  it('does not stack: two Buffing towers still give +100%', () => {
     const state = makeState();
     build(state, 'buffing', 3, 4);
     build(state, 'buffing', 2, 5);
-    expect(damageMultiplier(state, { col: 3, row: 5 })).toBe(1.25);
+    expect(speedMultiplier(state, { col: 3, row: 5 })).toBe(2);
   });
 
-  it('buffs the Mortar too', () => {
+  it('speeds up the Mortar too', () => {
     const state = makeState();
     build(state, 'mortar', 3, 5);
     build(state, 'buffing', 3, 4);
     startEmptyWave(state);
     const grunt = gruntAt(state, 6);
     step(state, CONFIG.tick);
-    expect(grunt.hp).toBeCloseTo(1000 - 20 * 1.25, 5);
+    expect(grunt.hp).toBeCloseTo(1000 - 20, 5); // the same damage ...
+    expect([...state.cooldowns.values()]).toEqual([1]); // ... every second instead of every 2
+  });
+
+  it('shortens the time between two Stun pulses', () => {
+    const state = makeState();
+    build(state, 'stun', 3, 5);
+    build(state, 'buffing', 3, 4);
+    startWave(state);
+    expect([...state.pulses.values()]).toEqual([2.5]);
   });
 });
 

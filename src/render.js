@@ -6,13 +6,14 @@ import { hexToPixel, hexCorners, hexWidth, mapPixelSize, rangeRadius, mapRows } 
 import { tileFromIndex } from './grid.js';
 import { towerRange, towerTypeAt, levelAt, levelOfIndex, upgradedLevel } from './towers.js';
 import { enemyPosition } from './combat.js';
-import { attacks } from './towertypes.js';
-import { tilesAround, damageMultiplier } from './effects.js';
+import { attacks, typeOf } from './towertypes.js';
+import { tilesAround, speedMultiplier } from './effects.js';
 import { drawTile } from './terrain.js';
 import { twoWaySteps, linePoints, drawDashedRoutes } from './route.js';
 import { hasArt, aimTurrets, drawTurretTower } from './towerart.js';
 import { drawCastle, drawPortal, drawCheckpointNumber } from './markers.js';
 import { tileProgress } from './reveal.js';
+import { boosterSpawnIndex } from './spawns.js';
 
 // Work out how big to draw the map so it fits the space we have.
 // `width` and `height` are the canvas size in CSS pixels.
@@ -227,6 +228,23 @@ function drawFace(ctx, x, y, radius, fill, boss) {
   ctx.stroke();
 }
 
+// The booster's badge: a white double arrow on a dark green dot
+function drawArrows(ctx, x, y, radius) {
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fillStyle = '#1f8f4e';
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = radius * 0.28;
+  for (const dx of [-0.35, 0.2]) {
+    ctx.beginPath();
+    ctx.moveTo(x + (dx - 0.1) * radius, y - radius * 0.5);
+    ctx.lineTo(x + (dx + 0.35) * radius, y);
+    ctx.lineTo(x + (dx - 0.1) * radius, y + radius * 0.5);
+    ctx.stroke();
+  }
+}
+
 // Draw the whole scene.
 //   ctx    = the canvas drawing context
 //   width/height = canvas size in CSS pixels
@@ -403,7 +421,7 @@ export function draw(ctx, width, height, layout, state, view) {
   map.spawns.forEach((spawn, i) => {
     if (shownPart(spawn) < 1) return;
     const c = centerOf(spawn.col, spawn.row);
-    drawPortal(ctx, c.x, c.y, size, state.activeSpawns.includes(i));
+    drawPortal(ctx, c.x, c.y, size, state.activeSpawns.includes(i), i === boosterSpawnIndex(map, state.stage));
   });
 
   // The badge sits near the middle of the route and shows its length in time units.
@@ -474,8 +492,8 @@ export function draw(ctx, width, height, layout, state, view) {
         ctx.strokeStyle = colors.towerOutline;
         ctx.stroke();
       }
-      // A small gold "+" shows that a Buffing tower makes this tower's shots stronger
-      if (attacks(typeId) && damageMultiplier(state, tile) > 1) {
+      // A small gold "+" shows that a Buffing tower makes this tower attack (or pulse) faster
+      if ((attacks(typeId) || typeOf(typeId).pulse) && speedMultiplier(state, tile) > 1) {
         const bx = c.x + size * 0.45;
         const by = c.y - size * 0.45;
         ctx.beginPath();
@@ -511,12 +529,22 @@ export function draw(ctx, width, height, layout, state, view) {
   for (const effect of state.effects) {
     const p = pointOnRoute(effect.at);
     const k = Math.min(1, effect.age / CONFIG.ringDuration);
+    // The booster's wave also lights up every tile it reaches
+    if (effect.kind === 'rally') {
+      ctx.globalAlpha = 0.45 * (1 - k);
+      ctx.fillStyle = colors.boostWave;
+      for (const tile of [effect.tile, ...tilesAround(effect.tile.col, effect.tile.row, effect.radius)]) {
+        const c = centerOf(tile.col, tile.row);
+        hexPath(ctx, c.x, c.y, size);
+        ctx.fill();
+      }
+    }
     ctx.beginPath();
     ctx.arc(p.x, p.y, rangeRadius(effect.radius) * hexWidth(size) * (0.5 + 0.5 * k), 0, Math.PI * 2);
     ctx.globalAlpha = 1 - k;
     ctx.lineWidth = 4;
     ctx.strokeStyle = effect.kind === 'blast' ? (effect.type === 'water' ? colors.waterBlast : colors.blast)
-      : effect.kind === 'boost' ? colors.boosted : colors.pulse;
+      : effect.kind === 'boost' ? colors.boosted : effect.kind === 'rally' ? colors.boostWave : colors.pulse;
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
@@ -530,7 +558,7 @@ export function draw(ctx, width, height, layout, state, view) {
     }
     // The boss is twice as big as a Grunt and has an angry face
     const radius = size * (enemy.boss ? 0.62 : 0.4);
-    const skin = enemy.boss ? colors.boss : colors.grunt;
+    const skin = enemy.booster ? colors.booster : enemy.boss ? colors.boss : colors.grunt;
     drawFace(ctx, p.x, p.y, radius, enemy.flash > 0 ? colors.flash : skin, enemy.boss);
     // drawFace leaves the mouth as the current path: trace the face again for the outline below
     ctx.beginPath();
@@ -541,6 +569,8 @@ export function draw(ctx, width, height, layout, state, view) {
     ctx.lineWidth = enemy.stun > 0 || slowed || boosted ? 4 : 2;
     ctx.strokeStyle = enemy.stun > 0 ? colors.stunned : slowed ? colors.slowed : boosted ? colors.boosted : colors.gruntOutline;
     ctx.stroke();
+    // The booster wears a double arrow on a green dot
+    if (enemy.booster) drawArrows(ctx, p.x + radius * 0.8, p.y + radius * 0.6, radius * 0.45);
 
     const barW = size * (enemy.boss ? 1.3 : 0.8);
     const barH = Math.max(3, size * 0.1);

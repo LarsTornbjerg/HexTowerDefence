@@ -8,7 +8,7 @@ import {
 } from './towers.js';
 import { richState } from './testkit.js';
 import { startWave, step } from './combat.js';
-import { damageMultiplier, slowAt } from './effects.js';
+import { speedMultiplier, slowAt } from './effects.js';
 import { typeIds, sortTray, levelFactor } from './towertypes.js';
 
 // A plain 7 x 12 map: castle at (3,11), one spawn at (3,0). The tray holds plenty of every type.
@@ -261,23 +261,12 @@ describe('what a level does', () => {
     expect(grunt.hp).toBeCloseTo(1000 - 40, 5);
   });
 
-  it('the level and a Buffing tower multiply: level 2 Arrow next to Buffing does 10 x 1.25 x 1.5', () => {
-    const state = makeState();
-    build(state, 'arrow', 3, 5);
-    upgrade(state, 'arrow', 3, 5);
-    build(state, 'buffing', 3, 4);
-    startEmptyWave(state);
-    const grunt = gruntAt(state, 6);
-    step(state, CONFIG.tick);
-    expect(grunt.hp).toBeCloseTo(1000 - 10 * 1.25 * 1.5, 5);
-  });
-
-  it('Buffing: 25% at level 1, 37.5% at level 2, 50% at level 3', () => {
-    for (const [level, bonus] of [[1, 1.25], [2, 1.375], [3, 1.5]]) {
+  it('Buffing: +100% speed at level 1, +200% at level 2, +300% at level 3', () => {
+    for (const [level, times] of [[1, 2], [2, 3], [3, 4]]) {
       const state = makeState();
       build(state, 'buffing', 3, 4);
       upgrade(state, 'buffing', 3, 4, level - 1);
-      expect(damageMultiplier(state, at(3, 5))).toBeCloseTo(bonus, 5);
+      expect(speedMultiplier(state, at(3, 5))).toBeCloseTo(times, 5);
     }
   });
 

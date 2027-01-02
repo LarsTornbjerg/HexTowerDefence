@@ -57,7 +57,7 @@ export const CONFIG = {
     // Without help, random rocks rarely make the route long enough. So each rock, water and
     // lava cluster starts near the direct line from spawn to castle with this chance (0 to 1),
     // and "near" means within `lineWidth` tiles of that line.
-    lineBias: 0.9,
+    lineBias: 0.5,
     lineWidth: 1,
     // The cheapest route from the first spawn must take this many steps: [fewest, most].
     // The other starting spawn points need at least the fewest too.
@@ -66,9 +66,12 @@ export const CONFIG = {
     minBuildable: 40,
     // At least `count` buff tiles must lie within `distance` tiles of the starting route
     buffNearPath: { count: 3, distance: 3 },
-    // A Buffing tile on the edge of the map reaches fewer tiles, so a buff tile is normally placed
-    // away from the edge. With this chance (0 to 1) it may go anywhere, the edge included.
-    buffEdgeChance: 0.2,
+    // Special tiles (rock, water, lava, buff) are normally placed away from the edge of the map.
+    // With this chance (0 to 1) one may go anywhere, the edge included.
+    edgeChance: 0.1,
+    // Rock, water and lava are spread out: each one is placed at least this many tiles from the
+    // others when there is room (3 = two other tiles in between), else as far as there is room for.
+    spacing: 3,
     // (Rock, water and lava are never placed on a tile that touches the castle or a spawn point: see generator.js)
     // The map has `count` spawn points in total (the first one included). Those the map starts
     // with may be anywhere in the top `startRows` rows, at least `startDistance` tiles from each
@@ -99,12 +102,12 @@ export const CONFIG = {
 
   // --- The run (GDD: Meta game) ---
   // A run is a chain of stages. A stage is `stageWaves` waves long and ends when its last wave
-  // (the boss wave) ends with the castle still standing.
+  // ends with the castle still standing.
   // There is a gold economy: the player starts a stage with `income` gold, gets `income` more when
   // a wave ends, and pays a tower's `cost` (towerTypes below) to build it. 15 gold = 3 Arrow towers.
-  // `spawnStages` = the first stage that uses 1, 2 and 3 spawn points: [1, 6, 11] means 1 spawn
-  // point in stages 1 to 5, 2 in stages 6 to 10 and 3 from stage 11 (a new one appears after stage
-  // 5 and after stage 10). All of them attack in every wave.
+  // `spawnStages` = the first stage that uses 1, 2 and 3 spawn points: [1, 4, 11] means 1 spawn
+  // point in stages 1 to 3, 2 from stage 4 and 3 from stage 11. The second one is the booster's
+  // (see booster below).
   // Difficulty: the wave number that sets a wave's size and a Grunt's health starts again at 1 in
   // every stage. A Grunt's health in wave w of stage s is
   //   (gruntStartHp + gruntStartHpPerStage x (s - 1)) x (1 + growth) ^ (w - 1)
@@ -127,31 +130,35 @@ export const CONFIG = {
     // is their average, so the total health is the same as before. With 2, waves 1 to 4 are the old
     // waves 1+2, 3+4, 5+6 and 7+8, and the boss (wave 5) has the health of the old wave 10.
     wavesMerged: 2,
-    spawnStages: [1, 6, 11],
+    spawnStages: [1, 4, 11],
     // All enemy health in this mode (Grunts and bosses) is multiplied by this: the difficulty
     // dial. 1 = the numbers below as they are, 2 = twice as strong.
-    healthMultiplier: 0.6,
+    healthMultiplier: 0.72,
     gruntStartHp: 12,
     gruntStartHpPerStage: 1,
     gruntWaveGrowth: 0.22,
     gruntWaveGrowthPerStage: 0.02,
     // The pick after each stage: `offers` different cards are shown and the player takes one.
     offers: 3,
-    // The cards come from two buckets. Every time cards are offered there is a `rareChance` (0 to 1)
-    // that they come from the RARE bucket instead of the normal one: a new tower type to unlock
-    // (the still locked `unlockTypes`), one more checkpoint, or a normal card with DOUBLE the effect
-    // (two steps at once, offered only while both steps fit under the limit). All rare cards have the
+    // The cards come from three buckets. Every time cards are offered there is a `legendaryChance`
+    // (0 to 1) that they come from the LEGENDARY bucket: a normal card with `legendarySteps` times
+    // the effect, offered only when all those steps fit under the limit. Otherwise there is a
+    // `rareChance` that they come from the RARE bucket instead of the normal one: a new tower type to unlock
+    // (the still locked `unlockTypes`), one more checkpoint, or a DOUBLE card
+    // (two steps at once: tiles, income or tower damage only, and only while both steps fit). All rare cards have the
     // same chance. When the rare bucket has fewer than `offers` cards left, normal cards fill the other spots. A run starts with `startTowers`
     // unlocked. (Lure, Water and Frost cannot be unlocked, so they are not in the game at the moment.)
     startTowers: ['arrow'],
     rareChance: 0.25,
+    legendaryChance: 0.01,
+    legendarySteps: 5,
     unlockTypes: ['mortar', 'buffing', 'stun'],
     // Terrain picks (the pick screen also offers these, mixed in with the towers above).
     // Each character says how many buff, water and lava tiles a run starts with (see characters
     // above; rock has its own share, rockShare). A "more tiles" pick adds `tileStep`
     // to one of the three counts for all later stages, up to `maxTiles` (so the map generator
     // always has room). A "stronger" pick raises the strength of one terrain by one level, up to
-    // `maxBoost` levels, and adds `boostStep` of that terrain for every level:
+    // `maxBoost` levels (lava has no limit), and adds `boostStep` of that terrain for every level:
     //   buff  = extra tiles of range for a tower on a buff tile (on top of tower.buffRangeBonus)
     //   water = extra seconds a Grunt needs to cross a water tile (on top of walkTime.water)
     //   lava  = extra damage per second on a lava tile (on top of lava.damagePerSecond)
@@ -164,9 +171,8 @@ export const CONFIG = {
     maxBoost: 3,
     boostStep: { buff: 1, water: 1, lava: 12 },
     // The "income" pick: `incomeStep` more gold at the start of a stage and after every wave, for
-    // the rest of the run. It can be taken up to `maxIncomePicks` times.
+    // the rest of the run, with no limit.
     incomeStep: 2,
-    maxIncomePicks: 4,
     // The "tower damage" pick: every tower does `damageStep` per cent more damage for the rest of
     // the run. The picks add up (10%, 20%, 30% ...), with no limit.
     damageStep: 10,
@@ -219,7 +225,8 @@ export const CONFIG = {
     // Upgrades: drop a tower on another of the same type to raise its level by 1.
     maxLevel: 3, // every tower has levels 1, 2 and 3
     // Each level above 1 makes a tower this much stronger (0.5: level 2 = x1.5, level 3 = x2).
-    // It applies to damage, aura strength (Buffing bonus, Frost slow) and Stun time.
+    // It applies to damage, the Frost slow and Stun time. (The Buffing tower's speed grows by its
+    // full speedBonus per level instead.)
     // Range and radius do NOT grow with the level (the Lure tower is the exception, see below).
     levelBonus: 0.5,
     // A Grunt is never slowed by more than this (0.9 = 90%), however high the level. Without it
@@ -231,7 +238,8 @@ export const CONFIG = {
   //   damage + shotsPerSecond + range   it ATTACKS: it shoots the Grunt furthest along its route.
   //                                     splash = also hurts Grunts within that many tiles of the target.
   //   aura                              it never attacks, it changes things within `radius` tiles:
-  //                                       damageBonus = extra damage for the towers there (0.25 = +25%)
+  //                                       speedBonus  = the towers there attack (and pulse) this much faster
+  //                                                     (1 = +100%); level 2 gives 2x this, level 3 3x
   //                                       slow        = Grunts there walk this much slower (0.4 = 40%)
   //   lure                              it never attacks. `radius` is its PULL ZONE: a route that
   //                                     comes within that many tiles of it must first walk up to a
@@ -261,8 +269,8 @@ export const CONFIG = {
     },
     buffing: {
       name: 'Buffing', letter: 'B', shape: 'hexagon', cost: 10,
-      aura: { radius: 1, damageBonus: 0.25 },
-      description: 'Buffing: Arrow and Mortar towers on the 6 tiles around it do 25% more damage.',
+      aura: { radius: 1, speedBonus: 1 }, // 1 = 100% faster at level 1, 200% at level 2, 300% at level 3
+      description: 'Buffing: towers on the 6 tiles around it attack 100% faster (Stun towers pulse 100% more often).',
     },
     frost: {
       name: 'Frost', letter: 'F', shape: 'diamond', cost: 10,
@@ -312,9 +320,15 @@ export const CONFIG = {
     checkpoint: 1,
   },
   wave: {
-    baseCount: 4, // Grunts in a wave: baseCount + perWave * wave number
+    // How many Grunts a wave has: firstWaveGrunts in wave 1 of a stage, and perWaveGrunts more in
+    // every later wave of the stage (14, 18, 22, 26, 30).
+    firstWaveGrunts: 14,
+    perWaveGrunts: 4,
+    // The difficulty curve: a step of it is worth baseCount + perWave * step number Grunts. This
+    // only sets the TOTAL health of a wave, which is then shared between the Grunts above.
+    baseCount: 4,
     perWave: 2,
-    spawnInterval: 0.8, // seconds between Grunts from one spawn point
+    spawnInterval: 0.5, // seconds between Grunts from one spawn point
   },
   // Lava: every enemy standing on a lava tile (Grunt or boss, but not the bonus enemy) takes this
   // much damage for every second it stands there at a Grunt's speed, so a lava tile deals the same
@@ -324,18 +338,21 @@ export const CONFIG = {
   lava: {
     damagePerSecond: 12,
   },
-  // The boss: the last wave of every stage (roguelike.stageWaves) is the boss and nothing else. The
-  // boss is split into `parts` smaller bosses, each with the full boss health divided by `parts`,
-  // shared between the spawn points.
-  // Each one takes the same route as a Grunt would, and towers, stuns,
-  // slows and lava work on it as on a Grunt.
+  // The boss: a big enemy that comes with the booster spawn (below). It takes the same kind of route
+  // as a Grunt, and towers, stuns, slows and lava work on it as on a Grunt. Its health is also the
+  // yardstick for the bonus picks (roguelike.bonusPicks).
   boss: {
     hpMultiplier: 10, // its health = this many Grunts' health at that wave
-    speed: 1, // its walking speed as a share of a Grunt's (1 = as fast, 0.5 = half as fast)
-    parts: 4, // how many bosses a boss wave has
-    castleDamage: 3, // castle HP lost for each of them that arrives (a Grunt costs 1)
+    castleDamage: 3, // castle HP lost when it arrives (a Grunt costs 1)
   },
-  // The bonus wave: right after every boss wave, before the stage is cleared, one extra enemy per
+  // The booster: the spawn point number `spawnIndex` (1 = the second, there from stage 4, see
+  // roguelike.spawnStages) sends no Grunts. From wave `fromWave` of the run it sends ONE boss in every
+  // wave. That boss walks at `speed` of a Grunt's speed, and every `every` game seconds it boosts every
+  // Grunt on its own tile and the tiles within `radius`: they walk `boost` faster (0.5 = 50%) for
+  // `duration` game seconds. Boosts do not add up, and a stunned boss does not boost. Its health is
+  // `gruntsWorth` times a Grunt's health in the same wave.
+  booster: { fromWave: 16, spawnIndex: 1, speed: 0.75, every: 1, radius: 1, boost: 0.5, duration: 2, gruntsWorth: 5 },
+  // The bonus wave: right after the last wave of every stage, before the stage is cleared, one extra enemy per
   // spawn point comes that cannot be killed and never hurts the castle. It starts by
   // itself, with no build phase in between, and walks the route until it disappears at the castle.
   // The game only counts the damage the towers deal to it. It is not a numbered wave (the wave
@@ -445,6 +462,9 @@ export const CONFIG = {
     bonusRing: '#f4fffd', // the rings of its target
     bonusText: '#ffffff', // the damage number above it
     boss: '#ffd21f', // the boss: a big angry smiley, a brighter yellow than a Grunt
+    booster: '#b6f25c', // the booster boss: a light lime smiley with a white double arrow
+    boosterPortal: '#b6f25c', // the portal it comes from
+    boostWave: '#7dffb0', // the ring of its speed boost
     bossBrow: '#b3141c', // its slanted angry eyebrows
     bossFace: '#2b2b30', // its eyes and mouth
     gruntHpBack: 'rgba(11, 14, 19, 0.85)', // health bar background

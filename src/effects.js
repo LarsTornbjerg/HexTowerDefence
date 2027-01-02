@@ -2,7 +2,7 @@
 // towers and Grunts standing there (GDD: Tower variants). Nothing here draws anything.
 //
 // Radius is measured in hex distance from the tower's tile and ignores rocks and other
-// towers, like range. Effects do not stack: a tower gets only the strongest damage buff in
+// towers, like range. Effects do not stack: a tower gets only the strongest speed buff in
 // reach, and a Grunt gets only the strongest slow.
 
 import { CONFIG } from './config.js';
@@ -22,7 +22,7 @@ export function tilesAround(col, row, radius) {
   return result;
 }
 
-// The biggest value of `key` ('damageBonus' or 'slow') among the aura towers that reach `tile`.
+// The biggest value of `key` ('speedBonus' or 'slow') among the aura towers that reach `tile`.
 // 0 if no tower reaches it. A tower never reaches its own tile (nothing buffs itself).
 // An aura tower on a buff tile reaches 1 tile further (see towerRange).
 function strongestAura(state, tile, key) {
@@ -33,16 +33,19 @@ function strongestAura(state, tile, key) {
     const at = tileFromIndex(index);
     const near = distance(at.col, at.row, tile.col, tile.row) <= towerRange(state.map, at.col, at.row, id);
     const sameTile = at.col === tile.col && at.row === tile.row;
-    // A higher level makes the aura stronger (Buffing 25% -> 37.5% -> 50%, Frost 40% -> 60% -> 80%)
-    if (near && !sameTile) best = Math.max(best, aura[key] * levelFactor(levelOfIndex(state, index)));
+    // A higher level makes the aura stronger (Buffing 100% -> 200% -> 300%, Frost 40% -> 60% -> 80%)
+    const level = levelOfIndex(state, index);
+    const factor = key === 'speedBonus' ? level : levelFactor(level);
+    if (near && !sameTile) best = Math.max(best, aura[key] * factor);
   }
   // A Grunt is never slowed completely
   return key === 'slow' ? Math.min(best, CONFIG.tower.maxSlow) : best;
 }
 
-// How much stronger a tower's shots are on `tile`: 1 = normal, 1.25 = +25% (Buffing tower).
-export function damageMultiplier(state, tile) {
-  return 1 + strongestAura(state, tile, 'damageBonus');
+// How many times as often a tower on `tile` attacks or pulses because of a Buffing tower:
+// 1 = normal, 2 = +100%. A buff tile multiplies with this (see combat.js attackSpeed).
+export function speedMultiplier(state, tile) {
+  return 1 + strongestAura(state, tile, 'speedBonus');
 }
 
 // How much slower a Grunt on `tile` walks: 0 = normal, 0.4 = 40% slower (Frost tower).

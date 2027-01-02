@@ -4,8 +4,8 @@ import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
 import { createGameState } from './towers.js';
 import { richState } from './testkit.js';
-import { startWave, step, stageEnded, waveInStage, waveSize, gruntHealth, bossHealth, bossNotice } from './combat.js';
-import { pickAllSpawns, isBossWave } from './spawns.js';
+import { startWave, step, stageEnded, waveInStage, waveSize, gruntHealth, bossHealth, lastWaveNotice } from './combat.js';
+import { pickAllSpawns, isLastWave } from './spawns.js';
 import { createApp, startRun, beginRun, nextStage, restartRun, stageSeed, spawnsForStage, stagesCleared } from './run.js';
 
 // Play wave `state.wave` to its end with no towers, so every Grunt walks to the castle.
@@ -28,7 +28,7 @@ function clearedStage(seed = 'ST1', stage = 1) {
   state.stage = stage; // pretend the run is already at this stage (the map stays the stage 1 map)
   state.wave = CONFIG.roguelike.stageWaves; // the boss wave
   state.wavesSurvived = state.wave - 1;
-  state.castleHp = 15;
+  state.castleHp = 1000;
   playWave(state); // the boss wave, and the bonus wave after it (it starts by itself)
   return app;
 }
@@ -47,8 +47,8 @@ describe('stage seeds', () => {
 });
 
 describe('spawn points per stage', () => {
-  it('1 spawn point up to stage 5, a second after stage 5 and a third after stage 10', () => {
-    expect([1, 2, 5, 6, 10, 11, 12, 30].map(spawnsForStage)).toEqual([1, 1, 1, 2, 2, 3, 3, 3]);
+  it('1 spawn point up to stage 5, a second (for the booster) from stage 4 and a third after stage 10', () => {
+    expect([1, 2, 3, 6, 10, 11, 12, 30].map(spawnsForStage)).toEqual([1, 1, 1, 2, 2, 3, 3, 3]);
   });
 
   it('every stage map is made with 3 and uses the first ones (same terrain as the run seed map)', () => {
@@ -75,12 +75,12 @@ describe('spawn points per stage', () => {
     expect(new Set(seeds).size).toBe(6);
   });
 
-  it('stages 2 to 5 still have a single spawn point', () => {
+  it('stages 2 and 3 have a single spawn point, stages 4 and 5 have two', () => {
     const app = clearedStage('ST3');
     for (let stage = 2; stage <= 5; stage++) {
       nextStage(app);
       expect(app.state.stage).toBe(stage);
-      expect(app.state.map.spawns).toHaveLength(1);
+      expect(app.state.map.spawns).toHaveLength(stage < 4 ? 1 : 2);
       app.state.phase = 'stagecleared';
     }
   });
@@ -88,15 +88,16 @@ describe('spawn points per stage', () => {
 
 describe('every spawn point attacks in every wave', () => {
   it('all of them attack together', () => {
-    expect(pickAllSpawns({ spawns: [{}, {}, {}] })).toEqual([0, 1, 2]);
+    expect(pickAllSpawns({ spawns: [{}, {}, {}] }, 99)).toEqual([0, 1, 2]);
   });
 
   it('a new run of a stage with one spawn point sends everything from it', () => {
-    expect(pickAllSpawns(startRun('ST5').map)).toEqual([0]);
+    expect(pickAllSpawns(startRun('ST5').map, 1)).toEqual([0]);
   });
 
-  it('stage 6 sends Grunts from both spawn points in a wave, split evenly', () => {
-    const app = clearedStage('ST7', 5);
+  it('from wave 16 on, all Grunts come from the first spawn point and one booster from the second', () => {
+    const app = clearedStage('ST7', 3);
+    app.state.wave = 16; // stage 4 starts at wave 16
     nextStage(app);
     const state = app.state;
     expect(state.activeSpawns).toEqual([0, 1]);
@@ -104,7 +105,9 @@ describe('every spawn point attacks in every wave', () => {
     expect(state.spawners).toHaveLength(2);
     const a = state.spawners[0].remaining;
     const b = state.spawners[1].remaining;
-    expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
+    expect(a).toBe(14);
+    expect(b).toBe(1);
+    expect(state.spawners[1].booster).toBe(true);
   });
 });
 
@@ -121,12 +124,12 @@ describe('the end of a stage', () => {
     expect(stageEnded(state)).toBe(false);
   });
 
-  it('wave 5 ends the stage when the castle stands, even if the boss reached it', () => {
+  it('wave 5 ends the stage when the castle stands, even if Grunts reached it', () => {
     const app = clearedStage('ST9');
     expect(app.state.phase).toBe('stagecleared');
     expect(app.state.wavesSurvived).toBe(5);
-    // no towers: all 4 bosses walked to the castle and hurt it, yet the stage is cleared
-    expect(app.state.castleHp).toBe(15 - CONFIG.boss.parts * CONFIG.boss.castleDamage);
+    // no towers: all 30 Grunts walked to the castle and hurt it, yet the stage is cleared
+    expect(app.state.castleHp).toBe(1000 - 30 * CONFIG.grunt.castleDamage);
     expect(stagesCleared(app.state)).toBe(1);
   });
 
@@ -228,25 +231,23 @@ describe('difficulty per stage', () => {
     expect(r.wavesMerged).toBe(2);
     // Every wave stands for 2 steps of the old curve: health(step) = start x (1 + growth) ^ (step - 1)
     const health = (step, stage) => CONFIG.roguelike.healthMultiplier * (12 + (stage - 1)) * Math.pow(1.22 + 0.02 * (stage - 1), step - 1);
-    // Stage 1 wave 1 = old waves 1 and 2 (6 and 8 Grunts): the average health, weighted by Grunt count
-    expect(gruntHealth(1, 1)).toBeCloseTo((6 * health(1, 1) + 8 * health(2, 1)) / 14, 5);
-    // Stage 3 wave 4 = old waves 7 and 8 (18 and 20 Grunts)
-    expect(gruntHealth(4, 3)).toBeCloseTo((18 * health(7, 3) + 20 * health(8, 3)) / 38, 5);
+    // Stage 1 wave 1 = the health of old waves 1 and 2 (6 and 8 Grunts), shared by 14, rounded
+    expect(gruntHealth(1, 1)).toBe(Math.round((6 * health(1, 1) + 8 * health(2, 1)) / 14));
+    // Stage 3 wave 4 = old waves 7 and 8 (18 and 20 Grunts), shared by 26
+    expect(gruntHealth(4, 3)).toBe(Math.round((18 * health(7, 3) + 20 * health(8, 3)) / 26));
   });
 
-  it('the waves of a stage have the same Grunts and the same total health as the old pairs of waves', () => {
+  it('the waves of a stage have 4 more Grunts each, and the total health of the old pairs of waves', () => {
     const health = (step, stage) => CONFIG.roguelike.healthMultiplier * (12 + (stage - 1)) * Math.pow(1.22 + 0.02 * (stage - 1), step - 1);
     for (const stage of [1, 2, 5]) {
       for (let wave = 1; wave <= 4; wave++) {
         const a = 2 * wave - 1;
         const b = 2 * wave;
-        const grunts = (4 + 2 * a) + (4 + 2 * b);
         const totalHp = (4 + 2 * a) * health(a, stage) + (4 + 2 * b) * health(b, stage);
-        expect(waveSize(wave)).toBe(grunts);
-        expect(waveSize(wave) * gruntHealth(wave, stage)).toBeCloseTo(totalHp, 5);
+        expect(Math.abs(waveSize(wave) * gruntHealth(wave, stage) - totalHp)).toBeLessThanOrEqual(waveSize(wave) / 2); // rounding
       }
     }
-    expect([1, 2, 3, 4].map((w) => waveSize(w))).toEqual([14, 22, 30, 38]);
+    expect([1, 2, 3, 4].map((w) => waveSize(w))).toEqual([14, 18, 22, 26]);
   });
 
   it('the boss has exactly the health of the old wave 10 boss', () => {
@@ -255,14 +256,14 @@ describe('difficulty per stage', () => {
 
   it('the health multiplier scales Grunts and bosses', () => {
     const r = CONFIG.roguelike;
-    expect(r.healthMultiplier).toBe(0.6);
+    expect(r.healthMultiplier).toBe(0.72);
     const all = () => [gruntHealth(1, 1), gruntHealth(4, 3), bossHealth(5, 1)];
     r.healthMultiplier = 2;
     const strong = all();
     r.healthMultiplier = 1;
     const normal = all();
-    r.healthMultiplier = 0.6; // put it back
-    strong.forEach((hp, i) => expect(hp).toBeCloseTo(2 * normal[i], 5));
+    r.healthMultiplier = 0.72; // put it back
+    strong.forEach((hp, i) => expect(Math.abs(hp - 2 * normal[i])).toBeLessThanOrEqual(1)); // Grunt health is rounded
   });
 
   it('the first Grunt of stage 2 really has the stage 2 starting health', () => {
@@ -273,28 +274,18 @@ describe('difficulty per stage', () => {
     expect(app.state.enemies[0].maxHp).toBeCloseTo(gruntHealth(1, 2), 5);
   });
 
-  it('the boss follows: 10 x a Grunt of the same wave and stage', () => {
-    // (a boss has the health of the LAST old wave of its stage, wave 10: 13 x 1.24^9 for stage 2)
+  it('a boss has 10 x a Grunt of the last step of the wave', () => {
+    // (13 x 1.24^9 for stage 2)
     expect(bossHealth(5, 2)).toBeCloseTo(CONFIG.roguelike.healthMultiplier * 13 * Math.pow(1.24, 9) * CONFIG.boss.hpMultiplier, 5);
     expect(bossHealth(5, 2)).toBeGreaterThan(bossHealth(5, 1));
-    // the boss of stage 2 (wave 10) is the 5th wave of its stage
-    const state = startRun('ST23');
-    state.stage = 2;
-    state.wave = 10;
-    startWave(state);
-    step(state, CONFIG.tick);
-    expect(state.enemies[0].boss).toBe(true);
-    expect(state.enemies[0].maxHp).toBeCloseTo(bossHealth(5, 2) / CONFIG.boss.parts, 5);
   });
 
-  it('a boss wave is wave 5, 10, 15 ... of the whole run, with the split boss', () => {
+  it('wave 5 of a stage is an ordinary wave, and the biggest', () => {
     const state = startRun('ST24');
-    for (const wave of [5, 10, 20]) {
-      state.wave = wave;
-      expect(waveSize(waveInStage(state))).toBe(CONFIG.boss.parts);
-    }
+    state.wave = 5;
+    expect(waveSize(waveInStage(state))).toBe(30);
     state.wave = 4;
-    expect(waveSize(waveInStage(state))).toBeGreaterThan(1);
+    expect(waveSize(waveInStage(state))).toBe(26);
   });
 });
 
@@ -304,17 +295,16 @@ describe('a stage is 5 waves, and a wave gives 15 gold', () => {
     expect(CONFIG.roguelike.income).toBe(15);
   });
 
-  it('has a boss every 5th wave', () => {
+  it('has a last wave every 5th wave', () => {
     const waves = [];
-    for (let wave = 1; wave <= 20; wave++) if (isBossWave(wave)) waves.push(wave);
+    for (let wave = 1; wave <= 20; wave++) if (isLastWave(wave)) waves.push(wave);
     expect(waves).toEqual([5, 10, 15, 20]);
   });
 
-  it('the boss warning comes in the build phase of wave 4', () => {
-    expect(bossNotice(3)).toBe(null);
-    expect(bossNotice(4)).toBe('Next wave: a boss!');
-    expect(bossNotice(5)).toMatch(/Boss wave/);
-    expect(bossNotice(6)).toBe(null);
+  it('the warning comes in the build phase of wave 5', () => {
+    expect(lastWaveNotice(4)).toBe(null);
+    expect(lastWaveNotice(5)).toMatch(/hardest/);
+    expect(lastWaveNotice(6)).toBe(null);
   });
 
   it('a wave that is over pays the income', () => {

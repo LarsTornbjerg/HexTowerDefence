@@ -19,7 +19,7 @@ function clearedStage(seed, damage = 0) {
   const state = app.state;
   state.wave = CONFIG.roguelike.stageWaves; // the boss wave
   state.wavesSurvived = state.wave - 1;
-  state.castleHp = 15;
+  state.castleHp = 1000;
   startWave(state);
   let injected = false;
   let ticks = 0;
@@ -166,13 +166,13 @@ describe('taking several picks in a row', () => {
 });
 
 describe('the "income" pick', () => {
-  const { income, incomeStep, maxIncomePicks } = CONFIG.roguelike;
+  const { income, incomeStep } = CONFIG.roguelike;
 
-  it('takes the income from 15 to 17 and on, and stops after the most allowed', () => {
+  it('takes the income from 15 to 17 and on, with no limit', () => {
     expect([income, incomeStep]).toEqual([15, 2]);
     expect(allowedIncomeOptions(0)).toEqual([{ kind: 'income', from: 15, to: 17 }]);
     expect(allowedIncomeOptions(1)).toEqual([{ kind: 'income', from: 17, to: 19 }]);
-    expect(allowedIncomeOptions(maxIncomePicks)).toEqual([]);
+    expect(allowedIncomeOptions(20)).toEqual([{ kind: 'income', from: 55, to: 57 }]);
   });
 
   it('counts one pick, and changes no terrain', () => {
@@ -182,11 +182,10 @@ describe('the "income" pick', () => {
     expect(applyTerrainPick(startTerrain(), option)).toEqual(startTerrain());
   });
 
-  it('is offered now and then, and not at the most', () => {
+  it('is offered now and then', () => {
     let seen = 0;
     for (let i = 0; i < 80; i++) {
       if (pickOffers('SX' + i, 1, startTerrain(), {}).some(isIncome)) seen++;
-      expect(pickOffers('SX' + i, 1, startTerrain(), { incomePicks: maxIncomePicks }).some(isIncome)).toBe(false);
     }
     expect(seen).toBeGreaterThan(5);
   });

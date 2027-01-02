@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { CONFIG } from './config.js';
 import { startWave, step } from './combat.js';
 import {
-  pickOffers, lockedTypes, applyUnlockPick, isRareOption, doubleOptions, allowedIncomeOptions, allowedDamageOptions,
+  pickOffers, lockedTypes, applyUnlockPick, isRareOption, doubleOptions, legendaryOptions, allowedIncomeOptions, allowedDamageOptions,
   applyIncomePick, applyDamagePick,
 } from './picks.js';
 import { startTerrain } from './grid.js';
@@ -18,7 +18,7 @@ function clearedStage(seed = 'PK1', stage = 1) {
   state.stage = stage; // pretend the run is already at this stage
   state.wave = CONFIG.roguelike.stageWaves; // the boss wave
   state.wavesSurvived = state.wave - 1;
-  state.castleHp = 15;
+  state.castleHp = 1000;
   // The boss wave and the bonus wave after it, which starts by itself (the stage is cleared after both)
   startWave(state);
   let ticks = 0;
@@ -62,23 +62,24 @@ describe('the rare bucket', () => {
       for (const o of cardsFor(i).filter(isRareOption)) seen.add(o.rare ? 'double ' + o.kind : o.type || o.kind);
     }
     expect([...seen].sort()).toEqual([
-      'buffing', 'checkpoint', 'double boost', 'double damage', 'double income', 'double rocks', 'double tiles', 'mortar', 'stun',
+      'buffing', 'checkpoint', 'double damage', 'double income', 'double tiles', 'mortar', 'stun',
     ]);
   });
 
   it('fills with normal cards when fewer than 3 rare ones are left', () => {
-    // Everything at its limit except tower damage, which has none: only one rare card is left
-    const { maxTiles, maxBoost, maxExtraRocks, maxIncomePicks, maxExtraCheckpoints } = CONFIG.roguelike;
+    // Everything at its limit: only the double income and damage cards are left (they have none)
+    const { maxTiles, maxBoost, maxExtraRocks, maxExtraCheckpoints } = CONFIG.roguelike;
     const full = {
       counts: { buff: maxTiles, water: maxTiles, lava: maxTiles },
       boost: { buff: maxBoost, water: maxBoost, lava: maxBoost },
       rocks: maxExtraRocks,
     };
-    const run = { unlocked: ['arrow', ...ALL], incomePicks: maxIncomePicks, extraCheckpoints: maxExtraCheckpoints };
+    const run = { unlocked: ['arrow', ...ALL], extraCheckpoints: maxExtraCheckpoints };
     let rare = 0;
     for (let i = 0; i < 100; i++) {
       const cards = pickOffers('FULL' + i, 1, full, run);
-      expect(cards.filter((o) => !o.rare).map((o) => o.kind)).toEqual(['damage']);
+      expect(cards.filter((o) => !o.rare && !o.legendary).map((o) => o.kind)).not.toContain('tiles');
+      expect(cards).toHaveLength(3);
       if (cards.some(isRareOption)) rare++;
     }
     expect(rare).toBeGreaterThan(0);
@@ -86,13 +87,14 @@ describe('the rare bucket', () => {
 });
 
 describe('the double cards', () => {
-  it('go two steps, and only while both fit under the limit', () => {
-    const { maxTiles, maxIncomePicks } = CONFIG.roguelike;
+  it('are tiles, income and damage only, and only while both steps fit', () => {
+    const { maxTiles } = CONFIG.roguelike;
     const normal = [
       { kind: 'tiles', terrain: 'water', from: 1, to: 2 },
       { kind: 'tiles', terrain: 'lava', from: maxTiles - 1, to: maxTiles },
       ...allowedIncomeOptions(0),
-      ...allowedIncomeOptions(maxIncomePicks - 1),
+      { kind: 'boost', terrain: 'lava', from: 0, to: 1 },
+      { kind: 'rocks', terrain: 'rock', from: 0, to: 3 },
       ...allowedDamageOptions(1),
     ];
     expect(doubleOptions(normal)).toEqual([
@@ -118,6 +120,39 @@ describe('the double cards', () => {
       done = true;
     }
     expect(done).toBe(true);
+  });
+});
+
+describe('the legendary cards', () => {
+  it('go five steps, and only when all of them fit under the limit', () => {
+    const normal = [
+      { kind: 'tiles', terrain: 'water', from: 3, to: 4 },
+      { kind: 'tiles', terrain: 'lava', from: 4, to: 5 },
+      { kind: 'boost', terrain: 'buff', from: 0, to: 1 },
+      { kind: 'boost', terrain: 'water', from: 0, to: 1 },
+      { kind: 'boost', terrain: 'lava', from: 2, to: 3 },
+      { kind: 'rocks', terrain: 'rock', from: 0, to: 3 },
+      { kind: 'income', from: 35, to: 37 },
+      { kind: 'damage', from: 10, to: 20 },
+    ];
+    expect(legendaryOptions(normal)).toEqual([
+      { kind: 'tiles', terrain: 'water', from: 3, to: 8, legendary: true },
+      { kind: 'boost', terrain: 'lava', from: 2, to: 7, legendary: true },
+      { kind: 'income', from: 35, to: 45, legendary: true },
+      { kind: 'damage', from: 10, to: 60, legendary: true },
+    ]);
+  });
+
+  it('are offered about 1 time in 100, three at a time', () => {
+    let seen = 0;
+    for (let i = 0; i < 3000; i++) {
+      const cards = pickOffers('LEG' + i, 1, startTerrain());
+      if (!cards.some((o) => o.legendary)) continue;
+      seen++;
+      expect(cards.every((o) => o.legendary)).toBe(true);
+    }
+    expect(seen).toBeGreaterThan(10);
+    expect(seen).toBeLessThan(60);
   });
 });
 

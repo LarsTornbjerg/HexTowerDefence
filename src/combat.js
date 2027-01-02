@@ -16,10 +16,10 @@ import { routeLeft } from './pathing.js';
 import { distance } from './hex.js';
 import { towerRange, towerSpeed, incomeOf, levelOfIndex } from './towers.js';
 import { picksFor } from './picks.js';
-import { pickAllSpawns, isBossWave } from './spawns.js';
+import { pickAllSpawns, isLastWave, boosterSpawnIndex } from './spawns.js';
 import { useEnemyAbility } from './abilities.js';
 import { typeOf, attacks, levelFactor } from './towertypes.js';
-import { damageMultiplier, slowAt } from './effects.js';
+import { speedMultiplier, slowAt } from './effects.js';
 import { damageBonusFactor } from './picks.js';
 
 // --- Numbers that depend on the wave -------------------------------------------
@@ -46,33 +46,28 @@ function stepSize(step) {
   return CONFIG.wave.baseCount + CONFIG.wave.perWave * step;
 }
 
-// How many enemies the wave has: 4 + 2 x step number Grunts (GDD), summed over the merged steps of
-// the curve, or just the bosses in a boss wave (the last wave of a stage). `wave` = the number from
-// waveInStage.
+// How many Grunts the wave has (14, 18, 22 ...). `wave` = the number from waveInStage. The booster
+// boss comes on top of these.
 export function waveSize(wave) {
-  if (isBossWave(wave)) return CONFIG.boss.parts;
-  return curveSteps(wave).reduce((sum, step) => sum + stepSize(step), 0);
+  return CONFIG.wave.firstWaveGrunts + CONFIG.wave.perWaveGrunts * (wave - 1);
 }
 
-// The boss's full health in boss wave number `wave` (a waveInStage number) of stage `stage`: as
-// many Grunts' worth as CONFIG.boss says. That is a Grunt of the LAST step of the curve the boss
-// wave stands for (step 10 with 5 waves of 2 steps), not an average with the one before.
+// A boss's full health in wave number `wave` (a waveInStage number) of stage `stage`: as many
+// Grunts' worth as CONFIG.boss says. That is a Grunt of the LAST step of the curve the wave stands
+// for (step 10 for wave 5, with 2 steps per wave), not an average with the one before.
 export function bossHealth(wave, stage = 1) {
   const last = curveSteps(wave).pop();
   return curveHealth(last, stage) * CONFIG.boss.hpMultiplier;
 }
 
-// The warning in the build phase before a boss wave, or null.
-// `spawns` = how many spawn points send a boss (all of them).
-export function bossNotice(wave, spawns = 1) {
-  if (isBossWave(wave)) {
-    if (spawns > 1) {
-      return 'Boss wave! ' + CONFIG.boss.parts + ' bosses come, shared between the ' + spawns + ' spawn points.';
-    }
-    return 'Boss wave! ' + CONFIG.boss.parts + ' bosses come, one after another.';
-  }
-  if (isBossWave(wave + 1)) return 'Next wave: a boss!';
-  return null;
+// The warning in the build phase before the last wave of a stage, or null.
+export function lastWaveNotice(wave) {
+  return isLastWave(wave) ? 'Last wave of the stage: the hardest one!' : null;
+}
+
+// The booster boss's full health: as many Grunts' worth (config) as a Grunt of the same wave.
+export function boosterHealth(wave, stage = 1) {
+  return gruntHealth(wave, stage) * CONFIG.booster.gruntsWorth;
 }
 
 // A Grunt's full health in wave number `wave` (a waveInStage number) of stage `stage`. Both numbers
@@ -80,18 +75,12 @@ export function bossNotice(wave, spawns = 1) {
 // more for every later stage (12, 13, 14 ...), and the growth per step is 22% in stage 1 and 2 points
 // more for every later stage. All of it is multiplied by CONFIG.roguelike.healthMultiplier (the boss
 // follows, see bossHealth).
-// A wave stands for several steps of the curve (CONFIG.roguelike.wavesMerged). Its Grunts have the
-// average health of those steps, weighted by how many Grunts each step has, so the total health of
-// the wave is the sum of the steps' total health.
+// A wave stands for several steps of the curve (CONFIG.roguelike.wavesMerged). Its total health is
+// the sum of those steps' total health, shared between its Grunts and rounded to a whole number.
 export function gruntHealth(wave, stage = 1) {
-  let grunts = 0;
   let total = 0;
-  for (const step of curveSteps(wave)) {
-    const count = stepSize(step);
-    grunts += count;
-    total += count * curveHealth(step, stage);
-  }
-  return total / grunts;
+  for (const step of curveSteps(wave)) total += stepSize(step) * curveHealth(step, stage);
+  return Math.round(total / waveSize(wave));
 }
 
 // A Grunt's health at step `step` of the difficulty curve (see gruntHealth).
@@ -117,17 +106,21 @@ export function startWave(state) {
   // Only the spawn points that are active in this wave send Grunts (see spawns.js), and the
   // Grunts of the wave are shared out evenly between them (GDD). The first ones get the
   // extra Grunt when the count does not divide evenly. All active spawn points send at once.
-  // (A boss wave is CONFIG.boss.parts bosses in all, shared out the same way. The bonus wave is one
-  // enemy from EACH spawn point.)
+  // The booster's spawn point sends no Grunts, only its one boss. (The bonus wave is one enemy from
+  // EACH spawn point, the booster's too.)
   const active = state.activeSpawns.filter((index) => index < state.map.spawns.length);
-  const count = active.length;
+  const booster = state.bonus ? -1 : boosterSpawnIndex(state.map);
+  const count = active.filter((index) => index !== booster).length; // the ones that send Grunts
   const total = state.bonus ? count : waveSize(waveInStage(state));
   state.spawners = [];
-  for (let i = 0; i < count; i++) {
+  let i = 0;
+  for (const index of active) {
+    const isBooster = index === booster;
     state.spawners.push({
-      route: state.routes[active[i]].route, // fixed for the whole wave: towers cannot move now
-      left: routeLeft(state.map.tiles, state.routes[active[i]].route), // route cost still ahead, per tile
-      remaining: Math.floor(total / count) + (i < total % count ? 1 : 0),
+      route: state.routes[index].route, // fixed for the whole wave: towers cannot move now
+      left: routeLeft(state.map.tiles, state.routes[index].route), // route cost still ahead, per tile
+      booster: isBooster,
+      remaining: isBooster ? (state.wave >= CONFIG.booster.fromWave ? 1 : 0) : Math.floor(total / count) + (i++ < total % count ? 1 : 0),
       timer: 0, // seconds until the next Grunt (0 = right away, so the first one appears at once)
     });
   }
@@ -200,9 +193,10 @@ export function step(state, dt) {
     // moment ago, walks slower (the strongest slow counts).
     const hitSlow = enemy.slowTime > 0 ? enemy.slow : 0;
     let speed = enemy.stun > 0 ? 0 : 1 - Math.max(slowAt(state, enemyTile(enemy)), hitSlow);
-    if (enemy.boostTime > 0) speed *= 1 + CONFIG.enemyAbilities.speed.boost; // a speed tile made it faster
+    if (enemy.boostTime > 0) speed *= 1 + (enemy.boost ?? CONFIG.enemyAbilities.speed.boost); // boosted
     walk(state, enemy, dt * speed);
   }
+  boostNearby(state, dt);
   burnOnLava(state, dt);
   boostOnSpeedTiles(state);
   state.enemies = state.enemies.filter((e) => !e.gone);
@@ -222,16 +216,15 @@ export function step(state, dt) {
 
 // New Grunts leave each spawn point one after another (GDD: one every 0.8 seconds).
 function spawnGrunts(state, dt) {
-  const bonus = state.bonus; // the bonus wave after a boss: one enemy that cannot die
-  const boss = !bonus && isBossWave(state.wave);
-  // Each of the bosses has its share of the full health
-  const health = bonus ? 1 : boss
-    ? bossHealth(waveInStage(state), state.stage) / CONFIG.boss.parts
-    : gruntHealth(waveInStage(state), state.stage);
+  const bonus = state.bonus; // the bonus wave: one enemy that cannot die
   for (const spawner of state.spawners) {
     if (spawner.remaining <= 0) continue;
     spawner.timer -= dt;
     if (spawner.timer > 0) continue;
+    const boss = Boolean(spawner.booster); // the booster spawn sends a boss
+    const health = bonus ? 1 : boss
+      ? boosterHealth(waveInStage(state), state.stage)
+      : gruntHealth(waveInStage(state), state.stage);
     state.enemies.push({
       id: state.nextEnemyId++,
       route: spawner.route,
@@ -246,9 +239,11 @@ function spawnGrunts(state, dt) {
       slowTime: 0, // seconds of that slow left
       boostTime: 0, // seconds of speed boost left (a speed tile gives one, see boostOnSpeedTiles)
       boostedOn: -1, // the index of the speed tile that last boosted it (-1 = none), so one tile boosts it once
-      boss, // true for the boss of a boss wave (it is drawn as an angry smiley)
+      boss, // true for a boss (it is drawn as an angry smiley)
+      booster: boss, // true for the booster boss (see boostNearby)
+      boostTimer: CONFIG.booster.every, // seconds until its next speed boost
       bonus, // true for the enemy of the bonus wave: no damage kills it and it does not hurt the castle
-      speed: bonus ? CONFIG.bonus.speed : boss ? CONFIG.boss.speed : 1, // walking speed, as a share of a Grunt's
+      speed: bonus ? CONFIG.bonus.speed : boss ? CONFIG.booster.speed : 1, // walking speed, as a share of a Grunt's
       castleDamage: bonus ? 0 : boss ? CONFIG.boss.castleDamage : CONFIG.grunt.castleDamage,
       gone: false,
     });
@@ -300,6 +295,26 @@ function walk(state, enemy, dt) {
   }
 }
 
+// The booster boss: every CONFIG.booster.every game seconds it speeds up every Grunt on its tile and
+// the tiles around it. While it is stunned its timer stands still.
+function boostNearby(state, dt) {
+  const { every, radius, boost, duration } = CONFIG.booster;
+  for (const booster of state.enemies) {
+    if (!booster.booster || booster.gone || booster.stun > 0) continue;
+    booster.boostTimer -= dt;
+    if (booster.boostTimer > 0) continue;
+    booster.boostTimer += every;
+    const center = enemyTile(booster);
+    for (const enemy of state.enemies) {
+      if (enemy === booster || enemy.gone || enemy.bonus) continue;
+      const at = enemyTile(enemy);
+      if (distance(center.col, center.row, at.col, at.row) <= radius) giveBoost(enemy, boost, duration);
+    }
+    // The wave: drawn over the tiles it reaches (see render.js)
+    state.effects.push({ kind: 'rally', at: enemyPosition(booster), tile: center, radius, age: 0 });
+  }
+}
+
 // Lava: an enemy standing on a lava tile takes lavaDamagePerSecond (config, plus the "stronger lava" picks) for every second it
 // stands there, scaled by its walking speed so a lava tile does the same damage at any speed. It stands on the tile it left until it is halfway across the next one (enemyTile).
 // The bonus enemy cannot be hurt.
@@ -327,15 +342,29 @@ function boostOnSpeedTiles(state) {
     const index = tileIndex(at.col, at.row);
     if (enemy.boostedOn === index) continue; // already boosted on this tile
     enemy.boostedOn = index;
-    enemy.boostTime = CONFIG.enemyAbilities.speed.duration;
+    giveBoost(enemy, CONFIG.enemyAbilities.speed.boost, CONFIG.enemyAbilities.speed.duration);
     state.effects.push({ kind: 'boost', at: enemyPosition(enemy), radius: 0.5, age: 0 });
   }
 }
 
-// Seconds between two pulses of the Stun tower on tile `index` (shorter on a buff tile).
+// How many times as often the tower on `tile` attacks or pulses: its buff tile times the Buffing
+// tower next to it.
+export function attackSpeed(state, tile) {
+  return towerSpeed(state.map, tile.col, tile.row) * speedMultiplier(state, tile);
+}
+
+// Make `enemy` walk `amount` faster for `duration` seconds. Boosts do not add up: the stronger one
+// counts, for the longer of the two times.
+function giveBoost(enemy, amount, duration) {
+  enemy.boost = enemy.boostTime > 0 ? Math.max(enemy.boost ?? 0, amount) : amount;
+  enemy.boostTime = Math.max(enemy.boostTime || 0, duration);
+}
+
+// Seconds between two pulses of the Stun tower on tile `index` (shorter on a buff tile or next to
+// a Buffing tower).
 function pulseInterval(state, index, pulse) {
   const tile = tileFromIndex(index);
-  return pulse.every / towerSpeed(state.map, tile.col, tile.row);
+  return pulse.every / attackSpeed(state, tile);
 }
 
 // Stun towers (GDD): every few seconds, every Grunt within the pulse radius is stopped for a
@@ -398,9 +427,8 @@ function fireTowers(state, dt) {
     if (!target) continue;
 
     // Shoot: the hit lands at once, and a short line is drawn for a moment.
-    // A Buffing tower next to this one makes the shot stronger, and so does a higher level
-    // (level 2 = x1.5, level 3 = x2). The two multiply.
-    const damage = type.damage * damageMultiplier(state, tile) * levelFactor(levelOfIndex(state, index)) *
+    // A higher level makes the shot stronger (level 2 = x1.5, level 3 = x2).
+    const damage = type.damage * levelFactor(levelOfIndex(state, index)) *
       damageBonusFactor(state.damagePicks); // the "tower damage" picks of the run
     state.shots.push({ from: tile, at: enemyPosition(target), age: 0, type: id });
 
@@ -430,11 +458,11 @@ function fireTowers(state, dt) {
       }
       if (enemy.hp <= 0) enemy.gone = true;
     }
-    state.cooldowns.set(index, 1 / (type.shotsPerSecond * towerSpeed(state.map, tile.col, tile.row)));
+    state.cooldowns.set(index, 1 / (type.shotsPerSecond * attackSpeed(state, tile)));
   }
 }
 
-// Has the stage just been cleared? After the last wave of a stage (the boss wave) is survived.
+// Has the stage just been cleared? After the last wave of a stage is survived.
 export function stageEnded(state) {
   return state.wavesSurvived > 0 &&
     state.wavesSurvived % CONFIG.roguelike.stageWaves === 0;
@@ -452,10 +480,10 @@ function checkWaveEnd(state) {
   const comingLater = state.spawners.some((s) => s.remaining > 0);
   if (comingLater || state.enemies.length > 0) return;
 
-  // The bonus wave is over. It was not a numbered wave: the stage is cleared (it follows the boss)
+  // The bonus wave is over. It was not a numbered wave: the stage is cleared (it follows the last wave)
   if (state.bonus) {
     state.bonus = false;
-    state.activeSpawns = pickAllSpawns(state.map);
+    state.activeSpawns = pickAllSpawns(state.map, state.wave);
     endRound(state);
     return;
   }
@@ -463,11 +491,11 @@ function checkWaveEnd(state) {
   // Every Grunt is dead or has arrived: the build phase starts, with new towers
   state.wavesSurvived = state.wave;
   state.wave += 1;
-  // After a boss wave the bonus wave starts at once, by itself: one enemy from each spawn point,
+  // After the last wave of a stage the bonus wave starts at once, by itself: one enemy from each spawn point,
   // before anything else (no build phase yet)
-  if (isBossWave(state.wavesSurvived)) {
+  if (isLastWave(state.wavesSurvived)) {
     state.bonus = true;
-    state.activeSpawns = pickAllSpawns(state.map);
+    state.activeSpawns = pickAllSpawns(state.map, state.wave);
     state.phase = 'build'; // startWave only starts from the build phase
     state.castleFlash = 0;
     startWave(state);
@@ -476,13 +504,12 @@ function checkWaveEnd(state) {
   // The enemy uses an ability (it may add a spawn point, so it comes before the choice of who
   // attacks next)
   useEnemyAbility(state);
-  state.activeSpawns = pickAllSpawns(state.map);
+  state.activeSpawns = pickAllSpawns(state.map, state.wave);
   endRound(state);
 }
 
 // A wave (or the bonus wave) is over and the castle stands. When the last wave of a stage is over
-// (the boss wave, and the bonus wave after it), the stage is cleared, whether the boss was killed or
-// reached the castle. run.js starts the next one. Otherwise the build phase starts, with new gold.
+// (and the bonus wave after it), the stage is cleared. run.js starts the next one. Otherwise the build phase starts, with new gold.
 function endRound(state) {
   if (!state.bonus && stageEnded(state)) {
     state.phase = 'stagecleared';

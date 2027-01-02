@@ -27,7 +27,7 @@ function clearedStage(seed) {
   const state = app.state;
   state.wave = CONFIG.roguelike.stageWaves;
   state.wavesSurvived = state.wave - 1;
-  state.castleHp = 15;
+  state.castleHp = 1000;
   startWave(state);
   let ticks = 0;
   while (state.phase === 'enemy') {
@@ -111,10 +111,10 @@ describe('the terrain options', () => {
   it('a terrain at the most tiles, or at the highest strength, is no longer offered', () => {
     const terrain = oneOfEach();
     terrain.counts.buff = CONFIG.roguelike.maxTiles;
-    terrain.boost.lava = CONFIG.roguelike.maxBoost;
+    terrain.boost.water = CONFIG.roguelike.maxBoost;
     const options = allowedTerrainOptions(terrain);
     expect(options.find((o) => o.kind === 'tiles' && o.terrain === 'buff')).toBeUndefined();
-    expect(options.find((o) => o.kind === 'boost' && o.terrain === 'lava')).toBeUndefined();
+    expect(options.find((o) => o.kind === 'boost' && o.terrain === 'water')).toBeUndefined();
     expect(options).toHaveLength(5);
   });
 

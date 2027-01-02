@@ -12,12 +12,13 @@ import { createReveal, revealScroll, revealDone } from './reveal.js';
 import { hexToPixel, mapRows } from './hex.js';
 import { loadSprites } from './sprites.js';
 import { createController } from './controller.js';
-import { startWave, toggleSpeed, advance, bossNotice, bossHealth } from './combat.js';
+import { startWave, toggleSpeed, advance, lastWaveNotice, bossHealth } from './combat.js';
 import { toggleCheckpointOrder } from './abilities.js';
 import { towerTypeAt, levelAt, canBuild, incomeOf } from './towers.js';
 import { typeOf, attacks, sortTray } from './towertypes.js';
 import { tileKind, tileDescription } from './grid.js';
-import { isTerrainOption, isRareOption, describeTerrainOption, bonusProgress } from './picks.js';
+import { boosterSpawnIndex } from './spawns.js';
+import { isTerrainOption, isRareOption, isLegendaryOption, describeTerrainOption, bonusProgress } from './picks.js';
 
 const canvas = document.getElementById('game');
 const stage = document.getElementById('stage');
@@ -163,8 +164,10 @@ function levelText(level, typeId) {
   const max = CONFIG.tower.maxLevel;
   // A Lure tower does not get stronger: its radius grows
   const lure = typeOf(typeId).lure;
+  const speed = typeOf(typeId).aura?.speedBonus;
   const stronger = lure
     ? 'radius ' + (lure.radius + (level - 1) * lure.radiusPerLevel)
+    : speed ? Math.round(speed * level * 100) + '% faster'
     : Math.round(CONFIG.tower.levelBonus * (level - 1) * 100) + '% stronger';
   if (level >= max) return 'Level ' + level + ' of ' + max + ' (max): ' + stronger + '.';
   if (level === 1) return 'Level 1 of ' + max + '. Drop another one of the same type on it to upgrade.';
@@ -189,7 +192,7 @@ function updateUi() {
   orderButton.textContent = CONFIG.enemyAbilities.checkpoint.order === 'fixed' ? 'Order: 1-2-3' : 'Order: short';
   // A cleared stage already counts the wave after it, so show the wave that was last played
   const shownWave = state.phase === 'stagecleared' ? state.wavesSurvived : state.wave;
-  // The bonus wave after a boss is not a numbered wave
+  // The bonus wave is not a numbered wave
   const waveText = state.bonus && state.phase !== 'gameover' ? 'Bonus' : 'Wave ' + shownWave;
   hudWave.textContent = 'Stage ' + state.stage + ' \u00b7 ' + waveText;
   hudHp.textContent = 'Castle ' + state.castleHp + '/' + CONFIG.castleHp;
@@ -234,16 +237,29 @@ function updateUi() {
   } else if (view.infoTile) {
     // A tapped tile without a tower: what that kind of tile does (any phase)
     const kind = tileKind(state.map, view.infoTile.col, view.infoTile.row);
-    trayHint.textContent = tileDescription(kind, state.map);
+    const booster = state.map.spawns[boosterSpawnIndex(state.map)];
+    trayHint.textContent = booster && booster.col === view.infoTile.col && booster.row === view.infoTile.row
+      ? 'Booster spawn: one boss per wave from wave ' + CONFIG.booster.fromWave + '. It is slower than a Grunt, and every second it speeds up the Grunts on its tile and the tiles around it. No towers.'
+      : tileDescription(kind, state.map);
   } else if (building) {
     // Every spawn point of the stage attacks in every wave, so say so once there is more than one
     const spawns = state.map.spawns.length;
-    const spawnLine = spawns > 1 ? 'Stage ' + state.stage + ': all ' + spawns + ' spawn points attack in every wave.' : null;
+    let spawnLine = null;
+    const hasBooster = boosterSpawnIndex(state.map) >= 0;
+    const boosterLine = !hasBooster || state.wave < CONFIG.booster.fromWave ? null
+      : state.wave === CONFIG.booster.fromWave ? 'The booster boss comes this wave! ' : null;
+    if (hasBooster) {
+      spawnLine = state.wave < CONFIG.booster.fromWave
+        ? 'The green portal opens for a booster boss at wave ' + CONFIG.booster.fromWave + '.'
+        : 'Stage ' + state.stage + ': the green portal sends a booster boss in every wave.';
+    } else if (spawns > 1) {
+      spawnLine = 'Stage ' + state.stage + ': all ' + spawns + ' spawn points attack in every wave.';
+    }
     // What the last bonus wave scored stays in the hint until the next one
     const lastBonus = state.bonusDamage > 0 ? ' Last bonus wave: ' + Math.round(state.bonusDamage) + ' damage.' : '';
     // What the enemy did when the last wave ended (see abilities.js)
     const ability = state.lastAbility ? state.lastAbility.text + ' ' : '';
-    trayHint.textContent = ability + (bossNotice(state.wave, spawns) || spawnLine ||
+    trayHint.textContent = ability + (boosterLine || '') + (lastWaveNotice(state.wave) || spawnLine ||
       'Drag a tower onto the map to buy it. Drag it back here to sell it.') + lastBonus;
   }
   else if (state.phase === 'enemy' && state.bonus) {
@@ -277,6 +293,9 @@ function updateUi() {
   pickHeadingEl.textContent = state.picksTotal > 1 ? 'Pick ' + (state.picksTaken + 1) + ' of ' + state.picksTotal : 'Pick one';
   if (state.phase === 'stagecleared' && offersFor(state).some(isRareOption)) {
     pickHeadingEl.textContent = 'Rare! ' + pickHeadingEl.textContent;
+  }
+  if (state.phase === 'stagecleared' && offersFor(state).some(isLegendaryOption)) {
+    pickHeadingEl.textContent = 'Legendary! ' + pickHeadingEl.textContent;
   }
   if (state.phase === 'stagecleared') showPick();
 }
@@ -383,6 +402,10 @@ function showPick() {
       text.children[1].textContent = words.subtitle;
     }
     if (option.rare) text.children[1].textContent = 'Double effect: ' + text.children[1].textContent;
+    if (option.legendary) {
+      card.classList.add('legendary');
+      text.children[1].textContent = CONFIG.roguelike.legendarySteps + '\u00d7 effect: ' + text.children[1].textContent;
+    }
     card.appendChild(text);
     card.addEventListener('click', () => takePick(option));
     pickOptionsEl.appendChild(card);

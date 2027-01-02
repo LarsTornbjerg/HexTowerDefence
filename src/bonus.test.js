@@ -6,7 +6,7 @@ import { CONFIG } from './config.js';
 import { TILE } from './grid.js';
 import { placeTower } from './towers.js';
 import { richState } from './testkit.js';
-import { startWave, step, advance, gameSpeedOf } from './combat.js';
+import { startWave, step, advance, gameSpeedOf, waveSize } from './combat.js';
 
 // A plain 7 x 12 map: castle at (3,11), one spawn at (3,0)
 function makeState(change) {
@@ -178,7 +178,7 @@ describe('the bonus enemy', () => {
   it('cannot kill the castle even when it has 1 HP left', () => {
     const state = makeState();
     state.wave = 5;
-    state.castleHp = CONFIG.boss.parts * CONFIG.boss.castleDamage + 1; // the bosses leave 1
+    state.castleHp = waveSize(5) + 1; // the Grunts leave 1
     playWave(state, true);
     expect(state.castleHp).toBe(1);
     finish(state);
